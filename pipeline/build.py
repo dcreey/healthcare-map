@@ -138,7 +138,7 @@ def run(metro: Metro) -> None:
 
     # --- per code, per hospital -------------------------------------------------------
     # Only priced public codes; modifiers are kept out of the headline (a modifier changes the service).
-    medicare_file = paths.STAGED / "medicare_inpatient.parquet"
+    medicare_file = paths.NATIONAL / "medicare_inpatient.parquet"
     if medicare_file.exists():
         con.execute(f"create view medicare as select * from '{medicare_file}'")
     else:

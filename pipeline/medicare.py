@@ -4,7 +4,7 @@ Source: CMS "Medicare Inpatient Hospitals - by Provider and Service" (public, pe
 DRGs with 11+ discharges). Avg_Tot_Pymt_Amt is Medicare's payment plus the patient's cost
 sharing, i.e. the full allowed amount, which is the fair comparison to a negotiated rate.
 
-Output: staged/medicare_inpatient.parquet (national; the build step joins by CCN).
+Output: staged/_national/medicare_inpatient.parquet (national; the build step joins by CCN).
 """
 
 import duckdb
@@ -35,7 +35,7 @@ def run(metro: Metro) -> None:
                 resp.raise_for_status()
                 for chunk in resp.iter_bytes(1 << 20):
                     f.write(chunk)
-    dest = paths.ensure(paths.STAGED) / "medicare_inpatient.parquet"
+    dest = paths.ensure(paths.NATIONAL) / "medicare_inpatient.parquet"
     duckdb.execute(f"""
         copy (
           select Rndrng_Prvdr_CCN as ccn, lpad(DRG_Cd, 3, '0') as drg, DRG_Desc as description,

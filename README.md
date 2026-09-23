@@ -17,7 +17,7 @@ Cloud resources (GCS buckets, service account) are managed with Terraform; see [
 | `hospitals` | CMS hospital list for the metro, geocoded (Census, then OpenStreetMap) | `data/staged/{metro}/hospitals.parquet` |
 | `discover` | Reads each domain's `cms-hpt.txt`, peeks at each price file's header, matches files to hospitals by address | `mrf_index.parquet`, `mrf_listing.parquet` |
 | `ingest` | Downloads each file, parses CSV (tall/wide) or JSON to one schema, deletes the download; skips unchanged files | `charges/{file_id}.parquet` + `.meta.json` |
-| `medicare` | What Medicare actually paid each hospital per inpatient DRG (CMS, public) | `data/staged/medicare_inpatient.parquet` |
+| `medicare` | What Medicare actually paid each hospital per inpatient DRG (CMS, public) | `data/staged/_national/medicare_inpatient.parquet` |
 | `build` | Normalizes code types and payers, explodes codes, aggregates per code and per service | `rates/{file_id}.parquet` (open dataset), `data/out/{metro}/*.json` (static site) |
 
 Config lives in `config/`:

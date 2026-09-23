@@ -11,10 +11,11 @@ Everything runs in the GCP project **`healthcare-mapping-prod`** (region `us-cen
 Authenticate once per machine:
 
 ```sh
-mise exec -- gcloud auth login                         # for gcloud commands
-mise exec -- gcloud auth application-default login     # for Terraform and the pipeline
+mise exec -- gcloud auth login
 mise exec -- gcloud config set project healthcare-mapping-prod
 ```
+
+That one login is enough. The pipeline syncs through the `gcloud` CLI, and `infra/terraform/tf` runs Terraform with a short-lived token from it (`GOOGLE_OAUTH_ACCESS_TOKEN`), so no application-default credentials or key files are needed.
 
 ## Bootstrap (one time, by hand)
 
@@ -31,17 +32,19 @@ mise exec -- gcloud storage buckets update gs://healthcare-mapping-prod-tfstate 
 
 ```sh
 cd infra/terraform
-mise exec -- terraform init
-mise exec -- terraform plan -out=tfplan
-mise exec -- terraform apply tfplan
+./tf init
+./tf plan -out=tfplan
+./tf apply tfplan
 ```
+
+Always review the plan before applying. State lives in `gs://healthcare-mapping-prod-tfstate/terraform/state`.
 
 ## What Terraform manages
 
 | Resource | Purpose |
 | --- | --- |
 | `healthcare-mapping-prod-raw` | Price files as downloaded, only when the pipeline runs with `--keep-raw`. Deleted after 30 days, no soft delete; they can always be re-fetched. |
-| `healthcare-mapping-prod-staged` | The pipeline's working Parquet: `{metro}/hospitals.parquet`, `mrf_index.parquet`, `charges/`, `rates/` (the open dataset), and `_national/` (Medicare benchmark). Versioned: the 3 newest overwritten versions are kept for 14 days so a bad run can be rolled back. |
+| `healthcare-mapping-prod-staged` | The pipeline's working Parquet, mirroring `data/staged/`: `{metro}/hospitals.parquet`, `mrf_index.parquet`, `charges/`, `rates/` (the open dataset), and `_national/` (data shared by all metros, e.g. the Medicare benchmark). Versioned: the 3 newest overwritten versions are kept for 14 days so a bad run can be rolled back. |
 | `healthcare-mapping-prod-site` | Static output for the website: `{metro}/index.json`, `codes.json`, `hospitals.json`, `code/`, `service/`. Private until `site_public = true`. |
 | `healthcare-mapping-prod-models` | Large artifacts that don't belong in git (reference datasets, models, archives). Versioned. |
 | `pipeline@healthcare-mapping-prod.iam.gserviceaccount.com` | Identity for future scheduled runs; object admin on the four buckets. No keys are created. |
@@ -60,6 +63,12 @@ mise exec -- uv run pipeline push                       # upload staged data and
 ```
 
 `push` and `pull` use `gcloud storage rsync`, so only changed files move. Staged data and site output are mirrored, so files the pipeline deleted (e.g. a hospital whose file started failing) are deleted in the bucket too; the staged bucket's versioning keeps the old copies for 14 days.
+
+Measured for Chicago: first push 2 min 20 s (2.4 GB), an unchanged re-push about 20 s, and a `pull` into an empty folder 1 min 45 s.
+
+## Large files
+
+Anything too big for git (reference datasets, models, archives) goes in `gs://healthcare-mapping-prod-models`, never in the repo. Record in the repo what each object is and how it was produced.
 
 ## Making the site public
 

@@ -18,7 +18,6 @@ from . import paths
 from .metro import Metro
 
 MIRROR = ["--delete-unmatched-destination-objects"]  # deletions (stale outputs) propagate too
-TOP_LEVEL_ONLY = ["--exclude", r"^[^/]+/"]
 
 
 @dataclass
@@ -34,7 +33,7 @@ def trees(metro: Metro) -> list[Tree]:
     b = yaml.safe_load((paths.CONFIG / "gcp.yaml").read_text())["buckets"]
     return [
         Tree(paths.STAGED / metro.id, f"gs://{b['staged']}/{metro.id}", MIRROR),
-        Tree(paths.STAGED, f"gs://{b['staged']}/_national", TOP_LEVEL_ONLY),  # e.g. Medicare benchmark
+        Tree(paths.NATIONAL, f"gs://{b['staged']}/_national", MIRROR),  # e.g. Medicare benchmark
         Tree(paths.OUT / metro.id, f"gs://{b['site']}/{metro.id}",
              [*MIRROR, "--cache-control", "public, max-age=3600"]),
         Tree(paths.RAW / metro.id, f"gs://{b['raw']}/{metro.id}", [], pull=False),
