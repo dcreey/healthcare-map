@@ -1,0 +1,4 @@
+[tools]
+claude-code = "latest"
+python = "3.13"
+uv = "latest"

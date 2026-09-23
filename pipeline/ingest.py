@@ -1,0 +1,482 @@
+"""Step 3: download each price file and normalize it to Parquet.
+
+Every file becomes staged/{metro}/charges/{file_id}.parquet with one schema
+(CHARGE_SCHEMA): one row per item x setting x payer/plan, carrying the item's
+codes, gross and cash prices, and that payer's negotiated rate. Items with no
+payer rows keep a single row with payer_name null.
+
+Files are streamed to disk, parsed, and the raw download deleted (unless
+--keep-raw). A small {file_id}.meta.json next to each Parquet records the
+source's ETag/Last-Modified so unchanged files are skipped on the next run.
+"""
+
+import csv
+import gzip
+import hashlib
+import json
+import os
+import re
+import shutil
+import time
+import zipfile
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+
+# Each worker process parses one file; cap per-process threads so workers share the CPU.
+os.environ.setdefault("POLARS_MAX_THREADS", "4")
+
+import duckdb
+import httpx
+import polars as pl
+import ijson
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from . import paths
+from .discover import BROWSER_AGENT, USER_AGENT
+from .metro import Metro
+
+# Bump a format's version when its parser changes; only files of that format are redone.
+PARSER_VERSION = {"csv": 6, "json": 3}
+WORKERS = 4
+DUCKDB_THREADS = 2
+BATCH_ROWS = 200_000
+
+CHARGE_SCHEMA = pa.schema([
+    ("file_id", pa.string()),
+    ("description", pa.string()),
+    ("codes", pa.list_(pa.struct([("code", pa.string()), ("type", pa.string())]))),
+    ("modifiers", pa.string()),
+    ("setting", pa.string()),
+    ("billing_class", pa.string()),
+    ("drug_unit", pa.float64()),
+    ("drug_unit_type", pa.string()),
+    ("gross", pa.float64()),
+    ("cash", pa.float64()),
+    ("min", pa.float64()),
+    ("max", pa.float64()),
+    ("payer_name", pa.string()),
+    ("plan_name", pa.string()),
+    ("negotiated_dollar", pa.float64()),
+    ("negotiated_percentage", pa.float64()),
+    ("negotiated_algorithm", pa.string()),
+    ("methodology", pa.string()),
+    ("median_amount", pa.float64()),
+    ("p10_amount", pa.float64()),
+    ("p90_amount", pa.float64()),
+    ("allowed_count", pa.string()),
+    ("notes", pa.string()),
+])
+
+
+def file_id(url: str) -> str:
+    return hashlib.sha1(url.encode()).hexdigest()[:12]
+
+
+# --- download -------------------------------------------------------------------
+
+def download(url: str, dest_dir: Path) -> tuple[Path, int]:
+    """Stream url to disk and unwrap gzip/zip. Returns (plain file path, bytes downloaded)."""
+    raw = dest_dir / "download"
+    with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(60, read=300)) as client:
+        # Bot filters differ: some sites reject our honest agent, others reject browser look-alikes.
+        for agent in (USER_AGENT, BROWSER_AGENT):
+            with client.stream("GET", url, headers={"User-Agent": agent}) as resp:
+                if resp.status_code == 403 and agent != BROWSER_AGENT:
+                    continue
+                resp.raise_for_status()
+                with raw.open("wb") as f:
+                    for chunk in resp.iter_bytes(1 << 20):  # decodes HTTP content-encoding
+                        f.write(chunk)
+                break
+    n = raw.stat().st_size
+    with raw.open("rb") as f:
+        magic = f.read(4)
+    if magic[:2] == b"\x1f\x8b":
+        plain = dest_dir / "payload"
+        with gzip.open(raw) as src, plain.open("wb") as dst:
+            shutil.copyfileobj(src, dst, 1 << 20)
+        raw.unlink()
+        return plain, n
+    if magic == b"PK\x03\x04":
+        with zipfile.ZipFile(raw) as z:
+            member = max((i for i in z.infolist() if not i.is_dir()), key=lambda i: i.file_size)
+            plain = dest_dir / "payload"
+            with z.open(member) as src, plain.open("wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+        raw.unlink()
+        return plain, n
+    return raw, n
+
+
+def sniff(path: Path) -> str:
+    with path.open("rb") as f:
+        head = f.read(4096).lstrip(b"\xef\xbb\xbf \t\r\n")
+    if head[:1] in (b"{", b"["):
+        return "json"
+    if head[:1] == b"<":
+        return "html"
+    return "csv"
+
+
+# --- CSV (tall and wide) ---------------------------------------------------------
+
+def norm_col(name: str) -> str:
+    """'STANDARD_CHARGE | AETNA | PPO  | NEGOTIATED_DOLLAR' -> 'standard_charge|aetna|ppo|negotiated_dollar'."""
+    return "|".join(re.sub(r"\s+", " ", p).strip() for p in name.split("|")).lower()
+
+
+def _q(col: str) -> str:
+    return '"' + col.replace('"', '""') + '"'
+
+
+def _num(col: str | None) -> str:
+    if not col:
+        return "null::double"
+    return f"try_cast(regexp_replace(trim({_q(col)}), '[$,\\s]', '', 'g') as double)"
+
+
+def _str(col: str | None) -> str:
+    return f"nullif(trim({_q(col)}), '')" if col else "null::varchar"
+
+
+_PAYER_FIELDS = {
+    # normalized field name -> output column
+    "negotiated_dollar": "negotiated_dollar",
+    "negotiated_percentage": "negotiated_percentage",
+    "negotiated_algorithm": "negotiated_algorithm",
+    "methodology": "methodology",
+    "median_amount": "median_amount",
+    "estimated_amount": "median_amount",  # v2 name
+    "10th_percentile": "p10_amount",
+    "90th_percentile": "p90_amount",
+    "count": "allowed_count",
+    "additional_payer_notes": "notes",
+}
+_NUMERIC = {"negotiated_dollar", "negotiated_percentage", "median_amount", "p10_amount", "p90_amount"}
+
+
+def count_lines(path: Path) -> int:
+    n = 0
+    with path.open("rb") as f:
+        while chunk := f.read(1 << 24):
+            n += chunk.count(b"\n")
+    return n
+
+
+def csv_to_parquet(path: Path, dest: Path, con: duckdb.DuckDBPyConnection) -> str:
+    """Convert a price CSV (rows 1-2: file header, row 3: column names) to all-text Parquet.
+
+    Polars is ~50x faster on wide files but can't split files whose quoted fields contain
+    newlines; DuckDB handles those, in parallel if it can and single-threaded if it must.
+    Short rows are padded with nulls in every path (dropping them would lose prices).
+    Returns the reader used.
+    """
+    try:
+        pl.scan_csv(path, skip_rows=2, infer_schema=False, truncate_ragged_lines=True,
+                    encoding="utf8-lossy", low_memory=True).sink_parquet(dest, compression="zstd")
+        return "polars"
+    except pl.exceptions.PolarsError:
+        dest.unlink(missing_ok=True)
+
+    with path.open(newline="", encoding="utf-8-sig", errors="replace") as f:
+        reader = csv.reader(f)
+        next(reader), next(reader)
+        header = next(reader)
+    names, seen = [], set()
+    for i, h in enumerate(header):
+        h = h.strip() or f"column{i}"
+        while h in seen:
+            h += "_dup"
+        seen.add(h)
+        names.append(h)
+    columns = "{" + ", ".join(f"'{n.replace(chr(39), chr(39) * 2)}': 'VARCHAR'" for n in names) + "}"
+    # Sniffing is off: it can mistake "|" (used in column names) for the delimiter.
+    opts = (f"auto_detect = false, columns = {columns}, delim = ',', quote = '\"', escape = '\"', "
+            "skip = 3, header = false, strict_mode = false, ignore_errors = true, null_padding = true, "
+            "max_line_size = 16777216")
+    copy = f"copy (select * from read_csv('{path}', {{opts}})) to '{dest}' (format parquet, compression zstd)"
+    try:
+        con.execute(copy.format(opts=opts))
+        return "duckdb"
+    except duckdb.Error as e:
+        if "quoted new line" not in str(e):
+            raise
+    con.execute(copy.format(opts=opts + ", parallel = false"))
+    return "duckdb-serial"
+
+
+def parse_csv(path: Path, fid: str, out: Path, con: duckdb.DuckDBPyConnection) -> tuple[int, str]:
+    staged = out.with_suffix(".src.parquet")
+    reader = csv_to_parquet(path, staged, con)
+    con.execute(f"create or replace temp view src as select * from '{staged}'")
+    raw_cols = [r[0] for r in con.execute("describe src").fetchall()]
+    col = {}  # normalized -> original (first wins)
+    for c in raw_cols:
+        col.setdefault(norm_col(c), c)
+    g = col.get
+    if "description" not in col:
+        raise ValueError(f"non-standard layout (columns: {', '.join(raw_cols[:6])}...)")
+
+    code_idx = sorted({int(m.group(1)) for c in col if (m := re.fullmatch(r"code\|(\d+)", c))})
+    codes = "list_filter([" + ", ".join(
+        f"{{'code': {_str(g(f'code|{i}'))}, 'type': upper({_str(g(f'code|{i}|type'))})}}" for i in code_idx
+    ) + "], x -> x.code is not null)" if code_idx else "[]"
+
+    common = f"""
+        '{fid}' as file_id,
+        {_str(g('description'))} as description,
+        {codes} as codes,
+        {_str(g('modifiers'))} as modifiers,
+        lower({_str(g('setting'))}) as setting,
+        lower({_str(g('billing_class'))}) as billing_class,
+        {_num(g('drug_unit_of_measurement'))} as drug_unit,
+        {_str(g('drug_type_of_measurement'))} as drug_unit_type,
+        {_num(g('standard_charge|gross'))} as gross,
+        {_num(g('standard_charge|discounted_cash'))} as cash,
+        {_num(g('standard_charge|min'))} as min,
+        {_num(g('standard_charge|max'))} as max"""
+
+    if "payer_name" in col:  # tall
+        payer = f"""
+            {_str(g('payer_name'))} as payer_name,
+            {_str(g('plan_name'))} as plan_name,
+            {_num(g('standard_charge|negotiated_dollar'))} as negotiated_dollar,
+            {_num(g('standard_charge|negotiated_percentage'))} as negotiated_percentage,
+            {_str(g('standard_charge|negotiated_algorithm'))} as negotiated_algorithm,
+            lower({_str(g('standard_charge|methodology'))}) as methodology,
+            {_num(g('median_amount') or g('estimated_amount'))} as median_amount,
+            {_num(g('10th_percentile'))} as p10_amount,
+            {_num(g('90th_percentile'))} as p90_amount,
+            {_str(g('count'))} as allowed_count,
+            concat_ws(' | ', {_str(g('additional_generic_notes'))}, {_str(g('additional_payer_notes'))}) as notes"""
+        sql = f"select {common}, {payer} from src"
+    else:  # wide: payer/plan are encoded in column names
+        plans: dict[tuple[str, str], dict[str, str]] = {}
+        for n, orig in col.items():
+            parts = n.split("|")
+            if parts[0] == "standard_charge" and len(parts) == 4 and parts[3] in _PAYER_FIELDS:
+                key, field = (parts[1], parts[2]), parts[3]
+            elif len(parts) == 3 and parts[0] in _PAYER_FIELDS:
+                key, field = (parts[1], parts[2]), parts[0]
+            else:
+                continue
+            plans.setdefault(key, {})[_PAYER_FIELDS[field]] = orig
+        # Keep the file's original payer/plan spelling from the raw header.
+        display = {}
+        for orig in raw_cols:
+            parts = [p.strip() for p in orig.split("|")]
+            if len(parts) == 4 and parts[0].lower() == "standard_charge":
+                display.setdefault((re.sub(r"\s+", " ", parts[1]).lower(), re.sub(r"\s+", " ", parts[2]).lower()),
+                                   (parts[1], parts[2]))
+
+        lit = lambda v: "'" + v.replace("'", "''") + "'"
+
+        def rate_exprs(fields):
+            vals = {o: (_num(fields.get(o)) if o in _NUMERIC else _str(fields.get(o)))
+                    for o in sorted(set(_PAYER_FIELDS.values()))}
+            vals["methodology"] = f"lower({vals['methodology']})"
+            has_rate = " or ".join(f"{vals[k]} is not null"
+                                   for k in ("negotiated_dollar", "negotiated_percentage", "negotiated_algorithm"))
+            return vals, has_rate
+
+        generic = _str(g("additional_generic_notes"))
+        no_payer = f"""select {common}, null::varchar as payer_name, null::varchar as plan_name,
+                      null::double as negotiated_dollar, null::double as negotiated_percentage,
+                      null::varchar as negotiated_algorithm, null::varchar as methodology,
+                      null::double as median_amount, null::double as p10_amount, null::double as p90_amount,
+                      null::varchar as allowed_count, {generic} as notes from src"""
+        if plans:
+            # One pass per plan over the columnar staging file: a single query building a list of
+            # ~100 payer structs per row runs out of memory on 2 GB files.
+            parts, any_rate = [], []
+            for key, fields in plans.items():
+                name, plan = display.get(key, key)
+                vals, has_rate = rate_exprs(fields)
+                any_rate.append(f"({has_rate})")
+                parts.append(f"""select {common}, {lit(name)} as payer_name, {lit(plan)} as plan_name,
+                    {vals['negotiated_dollar']} as negotiated_dollar, {vals['negotiated_percentage']} as negotiated_percentage,
+                    {vals['negotiated_algorithm']} as negotiated_algorithm, {vals['methodology']} as methodology,
+                    {vals['median_amount']} as median_amount, {vals['p10_amount']} as p10_amount,
+                    {vals['p90_amount']} as p90_amount, {vals['allowed_count']} as allowed_count,
+                    concat_ws(' | ', {generic}, {vals['notes']}) as notes
+                    from src where {has_rate}""")
+            parts.append(f"{no_payer} where not ({' or '.join(any_rate)})")
+            sql = "\nunion all\n".join(parts)
+        else:
+            sql = no_payer
+
+    cols = ", ".join(_q(f.name) for f in CHARGE_SCHEMA)
+    copy = f"""copy (select {cols} from ({sql}) where description is not null or len(codes) > 0)
+               to '{out}' (format parquet, compression zstd, row_group_size {BATCH_ROWS})"""
+    con.execute(copy)
+    staged.unlink(missing_ok=True)
+    return con.execute(f"select count(*) from '{out}'").fetchone()[0], reader
+
+
+# --- JSON -----------------------------------------------------------------------
+
+def _f(v):
+    if v is None or v == "":
+        return None
+    try:
+        return float(str(v).replace("$", "").replace(",", "").strip())
+    except ValueError:
+        return None
+
+
+def _s(v):
+    if v is None:
+        return None
+    s = (", ".join(map(str, v)) if isinstance(v, list) else str(v)).strip()
+    return s or None
+
+
+def json_rows(fid: str, f):
+    for item in ijson.items(f, "standard_charge_information.item", use_float=True):
+        codes = [{"code": _s(c.get("code")), "type": (_s(c.get("type")) or "").upper() or None}
+                 for c in item.get("code_information") or [] if c.get("code") not in (None, "")]
+        drug = item.get("drug_information") or {}
+        base = {
+            "file_id": fid,
+            "description": _s(item.get("description")),
+            "codes": codes,
+            "drug_unit": _f(drug.get("unit")),
+            "drug_unit_type": _s(drug.get("type")),
+        }
+        for sc in item.get("standard_charges") or []:
+            row = base | {
+                "modifiers": _s(sc.get("modifier_code") or item.get("modifier_code")),
+                "setting": (_s(sc.get("setting")) or "").lower() or None,
+                "billing_class": (_s(sc.get("billing_class")) or "").lower() or None,
+                "gross": _f(sc.get("gross_charge")),
+                "cash": _f(sc.get("discounted_cash")),
+                "min": _f(sc.get("minimum")),
+                "max": _f(sc.get("maximum")),
+            }
+            generic = _s(sc.get("additional_generic_notes"))
+            payers = sc.get("payers_information") or []
+            if not payers:
+                yield row | {"notes": generic}
+            for p in payers:
+                yield row | {
+                    "payer_name": _s(p.get("payer_name")),
+                    "plan_name": _s(p.get("plan_name")),
+                    "negotiated_dollar": _f(p.get("standard_charge_dollar")),
+                    "negotiated_percentage": _f(p.get("standard_charge_percentage")),
+                    "negotiated_algorithm": _s(p.get("standard_charge_algorithm")),
+                    "methodology": (_s(p.get("methodology")) or "").lower() or None,
+                    "median_amount": _f(p.get("median_amount", p.get("estimated_amount"))),
+                    "p10_amount": _f(p.get("10th_percentile")),
+                    "p90_amount": _f(p.get("90th_percentile")),
+                    "allowed_count": _s(p.get("count")),
+                    "notes": " | ".join(x for x in (generic, _s(p.get("additional_payer_notes"))) if x) or None,
+                }
+
+
+def parse_json(path: Path, fid: str, out: Path) -> int:
+    n, batch = 0, []
+    with path.open("rb") as f, pq.ParquetWriter(out, CHARGE_SCHEMA, compression="zstd") as w:
+        if f.read(3) != b"\xef\xbb\xbf":  # skip a UTF-8 byte-order mark
+            f.seek(0)
+        for row in json_rows(fid, f):
+            batch.append(row)
+            if len(batch) >= BATCH_ROWS:
+                w.write_table(pa.Table.from_pylist(batch, CHARGE_SCHEMA))
+                n += len(batch)
+                batch = []
+        if batch:
+            w.write_table(pa.Table.from_pylist(batch, CHARGE_SCHEMA))
+            n += len(batch)
+    return n
+
+
+# --- orchestration --------------------------------------------------------------
+
+def ingest_one(src: dict, charges_dir: str, raw_dir: str, keep_raw: bool) -> dict:
+    fid = file_id(src["mrf_url"])
+    out = Path(charges_dir) / f"{fid}.parquet"
+    work = paths.ensure(Path(raw_dir) / fid)
+    meta = {"file_id": fid,
+            **{k: src[k] for k in ("mrf_url", "etag", "last_modified", "content_length", "last_updated_on")}}
+    t0 = time.time()
+    tmp = out.with_suffix(".tmp.parquet")
+    try:
+        plain, meta["download_bytes"] = download(src["mrf_url"], work)
+        meta["payload_bytes"] = plain.stat().st_size
+        meta["format"] = sniff(plain)
+        meta["parser_version"] = PARSER_VERSION.get(meta["format"])
+        if meta["format"] == "json":
+            meta["rows"] = parse_json(plain, fid, tmp)
+        elif meta["format"] == "csv":
+            con = duckdb.connect(config={"threads": DUCKDB_THREADS, "memory_limit": "3GB",
+                                         "temp_directory": str(work / "duckdb_tmp")})
+            con.execute("set enable_progress_bar = false")
+            con.execute("set preserve_insertion_order = false")  # lets COPY stream instead of buffer
+            meta["rows"], meta["reader"] = parse_csv(plain, fid, tmp, con)
+            meta["lines"] = count_lines(plain)  # rows well below lines means dropped rows
+            con.close()
+        else:
+            raise ValueError(f"not a price file ({meta['format']})")
+        tmp.replace(out)
+        meta["parquet_bytes"] = out.stat().st_size
+        meta["error"] = ""
+    except Exception as e:  # one bad file must not stop the run
+        tmp.unlink(missing_ok=True)
+        tmp.with_suffix(".src.parquet").unlink(missing_ok=True)
+        out.unlink(missing_ok=True)  # never publish data from an older attempt next to a failed one
+        meta["error"] = f"{type(e).__name__}: {e}"[:500]
+    finally:
+        if not keep_raw:
+            shutil.rmtree(work, ignore_errors=True)
+    meta["seconds"] = round(time.time() - t0, 1)
+    (Path(charges_dir) / f"{fid}.meta.json").write_text(json.dumps(meta, indent=1))
+    return meta
+
+
+def is_current(src: dict, meta_path: Path) -> bool:
+    if not meta_path.exists():
+        return False
+    meta = json.loads(meta_path.read_text())
+    if meta.get("error") or meta.get("parser_version") != PARSER_VERSION.get(meta.get("format")):
+        return False
+    # Compare whichever validators the server gave us; with none, trust the file's own date.
+    keys = [k for k in ("etag", "last_modified", "content_length") if src.get(k)] or ["last_updated_on"]
+    return all(meta.get(k) == src.get(k) for k in keys)
+
+
+def run(metro: Metro, keep_raw: bool = False, force: bool = False, workers: int = WORKERS) -> None:
+    staged = paths.STAGED / metro.id
+    charges = paths.ensure(staged / "charges")
+    raw = paths.ensure(paths.RAW / metro.id / "mrf")
+    con = duckdb.connect()
+    sources = [dict(zip(("mrf_url", "etag", "last_modified", "content_length", "last_updated_on"), r))
+               for r in con.execute(f"""
+                   select mrf_url, any_value(etag), any_value(last_modified), any_value(content_length),
+                          any_value(last_updated_on)
+                   from '{staged / 'mrf_index.parquet'}' where http_status = 200 group by mrf_url
+                   order by any_value(content_length) desc nulls first""").fetchall()]
+    todo = [s for s in sources if force or not is_current(s, charges / f"{file_id(s['mrf_url'])}.meta.json")]
+    print(f"ingest: {len(todo)} of {len(sources)} files need fetching ({len(sources) - len(todo)} unchanged)")
+
+    t0 = time.time()
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(ingest_one, s, str(charges), str(raw), keep_raw) for s in todo]
+        for i, fut in enumerate(as_completed(futures), 1):
+            m = fut.result()
+            status = f"ERROR {m['error'][:120]}" if m["error"] else (
+                f"{m['format']:<4} {m['rows']:>11,} rows  {m['download_bytes'] / 1e6:>8.1f} MB -> "
+                f"{m['parquet_bytes'] / 1e6:>7.1f} MB")
+            print(f"  [{i:>3}/{len(todo)}] {m['file_id']} {m['seconds']:>6.1f}s  {status}", flush=True)
+    print(f"ingest: done in {time.time() - t0:,.0f}s")
+    summarize(charges)
+
+
+def summarize(charges: Path) -> None:
+    metas = [json.loads(p.read_text()) for p in charges.glob("*.meta.json")]
+    ok = [m for m in metas if not m["error"]]
+    print(f"\n{len(ok)}/{len(metas)} files parsed, {sum(m['rows'] for m in ok):,} rows, "
+          f"{sum(m['payload_bytes'] for m in ok) / 1e9:.1f} GB raw -> {sum(m['parquet_bytes'] for m in ok) / 1e9:.2f} GB Parquet")
+    for m in metas:
+        if m["error"]:
+            print(f"  failed {m['file_id']}: {m['error'][:150]}  ({m['mrf_url'][:90]})")

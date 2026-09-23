@@ -1,0 +1,76 @@
+# Chicago-Naperville-Elgin, IL-IN-WI metropolitan statistical area (CBSA 16980).
+id: chicago
+name: Chicago
+cbsa: "16980"
+
+# County names as they appear in CMS Hospital General Information,
+# compared after removing spaces (so "DU PAGE" == "DUPAGE").
+counties:
+  IL: [COOK, DEKALB, DUPAGE, GRUNDY, KANE, KENDALL, LAKE, MCHENRY, WILL]
+  IN: [JASPER, LAKE, NEWTON, PORTER]
+  WI: [KENOSHA]
+
+# CMS "Hospital Type" values to include. VA hospitals are federal and exempt
+# from the price transparency rule; psychiatric hospitals rarely offer the
+# shoppable services we map.
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt (45 CFR 180.50(d)(6)).
+# Both the bare and www. host are tried.
+domains:
+  - adventhealth.com
+  - advocatehealth.com
+  - aurorahealthcare.org
+  - healthcare.ascension.org
+  - cfmedicalcenter.com
+  - cityofhope.org
+  - insightchicago.com
+  - larabida.org
+  - comhs.org
+  - cookcountyhealth.org
+  - endeavorhealth.org
+  - franciscanhealth.org
+  - froedtertsouth.com
+  - froedtert.com
+  - hospital.uillinois.edu
+  - humboldtparkhealth.org
+  - jacksonparkhospital.org
+  - loyolamedicine.org
+  - lorettohospital.org
+  - luriechildrens.org
+  - mercyhealthsystem.org
+  - methodisthospitals.org
+  - morrishospital.org
+  - nm.org
+  - nwhealthin.com
+  - osfhealthcare.org
+  - resurrectionmedicalcenter.com
+  - roselandhospital.org
+  - rush.edu
+  - saintjosephelgin.com
+  - sahchicago.org
+  - shrinerschildrens.org
+  - silvercross.org
+  - sinaichicago.org
+  - southshorehospital.com
+  - thorek.org
+  - uchicagomedicine.org
+  - uihealth.care
+  - vistahealth.com
+  - weisshospital.com
+
+# Manual coordinates for hospitals neither geocoder can place, keyed by CCN.
+coordinates:
+  "143301": [41.7801, -87.5747]  # La Rabida Children's, 6501 S Promontory Dr
+
+# cms-hpt.txt location-name -> CCN, for files whose own header can't be matched.
+mrf_overrides:
+  # File header has the wrong ZIP (53027 instead of 53142).
+  Aurora Medical Center Kenosha: "520189"
+  # Froedtert South (CCN 520021) publishes one file under its Pleasant Prairie campus name.
+  Froedtert Pleasant Prairie Hospital: "520021"
+  # Address off by one (1302 vs CMS 1301 N Main St) and renamed.
+  Northwestern Medicine Valley West Hospital: "141340"

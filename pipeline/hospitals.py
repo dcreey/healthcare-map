@@ -1,0 +1,111 @@
+"""Step 1: the metro's hospitals, from CMS Hospital General Information, geocoded.
+
+Output: staged/{metro}/hospitals.parquet, one row per CMS Certification Number (CCN).
+"""
+
+import csv
+import io
+import time
+
+import duckdb
+import httpx
+
+from . import paths
+from .metro import Metro
+
+CMS_DATASET = "https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/xubh-q36u"
+CENSUS_BATCH = "https://geocoding.geo.census.gov/geocoder/locations/addressbatch"
+NOMINATIM = "https://nominatim.openstreetmap.org/search"
+USER_AGENT = "medical-cost-map/0.1 (public price transparency research)"
+
+
+def fetch_cms_list(client: httpx.Client) -> str:
+    """Download the current Hospital General Information CSV (cached by release date)."""
+    meta = client.get(CMS_DATASET).raise_for_status().json()
+    dest = paths.ensure(paths.RAW / "cms") / f"hospital_general_information_{meta['modified']}.csv"
+    if not dest.exists():
+        url = meta["distribution"][0]["downloadURL"]
+        dest.write_bytes(client.get(url).raise_for_status().content)
+    return str(dest)
+
+
+def geocode(client: httpx.Client, rows: list[tuple]) -> dict[str, tuple[float, float]]:
+    """Batch-geocode (ccn, street, city, state, zip) rows with the free Census geocoder."""
+    buf = io.StringIO()
+    csv.writer(buf).writerows(rows)
+    resp = client.post(
+        CENSUS_BATCH,
+        data={"benchmark": "Public_AR_Current"},
+        files={"addressFile": ("addresses.csv", buf.getvalue(), "text/csv")},
+        timeout=300,
+    ).raise_for_status()
+    out = {}
+    for rec in csv.reader(io.StringIO(resp.text)):
+        # id, input, match, exact/non_exact, matched address, "lon,lat", tiger id, side
+        if len(rec) > 5 and rec[2] == "Match":
+            lon, lat = rec[5].split(",")
+            out[rec[0]] = (float(lat), float(lon))
+    return out
+
+
+def geocode_osm(client: httpx.Client, name: str, address: str, city: str, state: str, zip_: str) -> tuple[float, float] | None:
+    """Fallback for campuses the Census geocoder can't place: try the address, then the hospital name.
+
+    Nominatim's usage policy allows at most one request per second.
+    """
+    for q in (f"{address}, {city}, {state} {zip_}", f"{name}, {city}, {state}"):
+        time.sleep(1)
+        hits = client.get(NOMINATIM, params={"q": q, "format": "json", "limit": 1, "countrycodes": "us"},
+                          headers={"User-Agent": USER_AGENT}).raise_for_status().json()
+        if hits:
+            return float(hits[0]["lat"]), float(hits[0]["lon"])
+    return None
+
+
+def run(metro: Metro) -> None:
+    with httpx.Client(follow_redirects=True, timeout=60) as client:
+        src = fetch_cms_list(client)
+        con = duckdb.connect()
+        con.execute(
+            """
+            create table h as
+            select
+                "Facility ID"           as ccn,
+                "Facility Name"         as name,
+                "Address"               as address,
+                "City/Town"             as city,
+                "State"                 as state,
+                "ZIP Code"              as zip,
+                "County/Parish"         as county,
+                "Telephone Number"      as phone,
+                "Hospital Type"         as hospital_type,
+                "Hospital Ownership"    as ownership,
+                "Emergency Services" = 'Yes' as emergency,
+                try_cast("Hospital overall rating" as int) as cms_star_rating
+            from read_csv(?, all_varchar = true)
+            where "Hospital Type" in (select unnest(?))
+              and State || '|' || replace("County/Parish", ' ', '') in (select unnest(?))
+            """,
+            [src, metro.hospital_types, [f"{s}|{c}" for s, c in metro.county_pairs()]],
+        )
+        rows = con.execute("select ccn, address, city, state, zip from h").fetchall()
+        coords = geocode(client, rows) | metro.coordinates
+        for ccn, name, address, city, state, zip_ in con.execute(
+            "select ccn, name, address, city, state, zip from h"
+        ).fetchall():
+            if ccn not in coords and (hit := geocode_osm(client, name, address, city, state, zip_)):
+                coords[ccn] = hit
+
+    con.execute("create table g (ccn varchar, lat double, lon double)")
+    con.executemany("insert into g values (?, ?, ?)", [(k, *v) for k, v in coords.items()])
+    dest = paths.ensure(paths.STAGED / metro.id) / "hospitals.parquet"
+    con.execute(
+        f"copy (select h.*, g.lat, g.lon from h left join g using (ccn) order by ccn) to '{dest}' (format parquet)"
+    )
+    n, missing = con.execute(
+        "select count(*), count(*) filter (where g.ccn is null) from h left join g using (ccn)"
+    ).fetchone()
+    print(f"hospitals: {n} in {metro.name} metro, {n - missing} geocoded -> {dest}")
+    if missing:
+        for (name,) in con.execute("select name from h anti join g using (ccn)").fetchall():
+            print(f"  not geocoded: {name}")

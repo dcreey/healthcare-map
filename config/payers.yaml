@@ -1,0 +1,40 @@
+# Normalize hospital-reported payer/plan names to a canonical insurer and product line.
+# Rules are case-insensitive regexes tried in order against "payer_name | plan_name";
+# the first match wins. Unmatched names keep their raw text and insurer "Other".
+
+insurers:
+  - {name: Blue Cross Blue Shield, pattern: '\b(bcbs|blue ?cross|blue ?shield|bcbsil|anthem|unicare|blue precision|blue choice|blue advantage|hcsc)\b'}
+  - {name: UnitedHealthcare, pattern: '\b(united ?health ?care|uhc|umr|united medical resources|optum|golden rule|oxford|surest)\b'}
+  - {name: Aetna, pattern: '\baetna\b'}
+  - {name: Cigna, pattern: '\bcigna\b'}
+  - {name: Humana, pattern: '\bhumana\b'}
+  - {name: Molina, pattern: '\bmolina\b'}
+  - {name: Meridian, pattern: '\b(meridian|youthcare)\b'}
+  - {name: Ambetter, pattern: '\bambetter\b'}
+  - {name: Wellcare, pattern: '\bwell ?care\b'}
+  - {name: CountyCare, pattern: '\bcounty ?care\b'}
+  - {name: Oscar, pattern: '\boscar\b'}
+  - {name: Devoted Health, pattern: '\bdevoted\b'}
+  - {name: Clear Spring Health, pattern: '\bclear ?spring\b'}
+  - {name: Zing Health, pattern: '\bzing\b'}
+  - {name: Essence Healthcare, pattern: '\bessence\b'}
+  - {name: Health Alliance, pattern: '\bhealth alliance\b'}
+  - {name: MDwise, pattern: '\bmdwise\b'}
+  - {name: CareSource, pattern: '\bcaresource\b'}
+  - {name: Anthem, pattern: '\banthem\b'}
+  - {name: Quartz, pattern: '\bquartz\b'}
+  - {name: Network Health, pattern: '\bnetwork health\b'}
+  - {name: MultiPlan, pattern: '\b(multiplan|phcs|beech ?street|private healthcare systems)\b'}
+  - {name: HealthLink, pattern: '\bhealthlink\b'}
+  - {name: First Health, pattern: '\bfirst health\b'}
+  - {name: Medicare, pattern: '^\s*medicare\b(?!.*(adv|replacement|hmo|ppo))'}
+  - {name: Medicaid, pattern: '^\s*(medicaid|illinois medicaid|hfs)\b'}
+
+# Product line, checked in order.
+products:
+  - {name: workers_comp, pattern: '\b(workers?.? ?comp|wc)\b'}
+  - {name: medicare_advantage, pattern: '\b(mcr ?adv|medicare ?adv\w*|medicare replacement|ma ?pd|d-?snp|dual|mapd|medicare hmo|medicare ppo|senior|essence|devoted|clear ?spring|zing)\b'}
+  - {name: medicare, pattern: '^\s*medicare\b'}
+  - {name: medicaid, pattern: '\b(mcaid|medicaid|managed medicaid|countycare|county care|youthcare|meridian|better health|hfs|mdwise|hip|hoosier|caresource|managed health services)\b'}
+  - {name: marketplace, pattern: '\b(exchange|marketplace|ambetter|ifp|individual|oscar|aca|health insurance marketplace)\b'}
+  - {name: commercial, pattern: '.'}

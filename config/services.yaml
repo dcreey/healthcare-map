@@ -1,0 +1,395 @@
+# Service catalog: plain-language services and the billing codes that mean "the same thing".
+#
+# Each service lists components. A component is one bill (facility or professional) and the
+# codes a hospital may use for it. Codes within a component are alternatives, not a bundle:
+# `primary` is the typical uncomplicated case, used for the headline price; the others widen
+# the range (e.g. with complications).
+#
+# Every mapping must be checked by a person before it goes live (reviewed: true), because a
+# wrong mapping shows wrong prices. Code types: CPT, HCPCS, MS-DRG, APR-DRG.
+
+services:
+  - id: vaginal-birth
+    name: {en: Vaginal birth, es: Parto vaginal}
+    synonyms:
+      en: [having a baby, giving birth, labor and delivery, childbirth, natural birth, delivery]
+      es: [tener un bebé, dar a luz, parto, parto natural]
+    category: pregnancy
+    reviewed: false
+    components:
+      - role: facility
+        setting: inpatient
+        primary: {type: MS-DRG, code: "807"}  # vaginal delivery without CC/MCC
+        alternates:
+          - {type: MS-DRG, code: "806"}  # with CC
+          - {type: MS-DRG, code: "805"}  # with MCC
+          - {type: APR-DRG, code: "560"}
+      - role: professional
+        setting: inpatient
+        primary: {type: CPT, code: "59409"}  # vaginal delivery only
+        alternates:
+          - {type: CPT, code: "59400"}  # with prenatal and postpartum care
+          - {type: CPT, code: "59410"}  # with postpartum care
+    not_included: [Anesthesia (epidural), Newborn care, Prenatal visits unless billed as 59400]
+
+  - id: c-section
+    name: {en: C-section, es: Cesárea}
+    synonyms:
+      en: [cesarean, caesarean, cesarean section, planned c-section, having a baby by c-section]
+      es: [cesárea, parto por cesárea]
+    category: pregnancy
+    reviewed: false
+    components:
+      - role: facility
+        setting: inpatient
+        primary: {type: MS-DRG, code: "788"}  # cesarean without sterilization, without CC/MCC
+        alternates:
+          - {type: MS-DRG, code: "787"}
+          - {type: MS-DRG, code: "786"}
+          - {type: MS-DRG, code: "785"}  # with sterilization
+          - {type: MS-DRG, code: "784"}
+          - {type: MS-DRG, code: "783"}
+          - {type: APR-DRG, code: "540"}
+      - role: professional
+        setting: inpatient
+        primary: {type: CPT, code: "59514"}  # cesarean delivery only
+        alternates:
+          - {type: CPT, code: "59510"}
+          - {type: CPT, code: "59515"}
+    not_included: [Anesthesia, Newborn care]
+
+  - id: screening-mammogram
+    name: {en: Screening mammogram, es: Mamografía de detección}
+    synonyms:
+      en: [mammogram, breast cancer screening, routine mammogram, 3d mammogram]
+      es: [mamografía, examen de mama]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "77067"}
+        alternates:
+          - {type: CPT, code: "77063"}  # 3D (tomosynthesis) add-on
+    notes: Most insurance plans cover screening mammograms at no cost to you.
+
+  - id: diagnostic-mammogram
+    name: {en: Diagnostic mammogram, es: Mamografía de diagnóstico}
+    synonyms:
+      en: [follow-up mammogram, breast lump imaging]
+      es: [mamografía de seguimiento]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "77066"}  # both breasts
+        alternates:
+          - {type: CPT, code: "77065"}  # one breast
+
+  - id: mri-brain
+    name: {en: Brain MRI, es: Resonancia magnética del cerebro}
+    synonyms:
+      en: [head mri, mri of the brain]
+      es: [resonancia de cabeza, rm cerebral]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "70551"}  # without contrast
+        alternates:
+          - {type: CPT, code: "70553"}  # without and with contrast
+          - {type: CPT, code: "70552"}  # with contrast
+
+  - id: mri-knee
+    name: {en: Knee MRI, es: Resonancia magnética de rodilla}
+    synonyms:
+      en: [mri of the knee, knee scan]
+      es: [resonancia de rodilla]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "73721"}  # without contrast
+
+  - id: mri-lower-back
+    name: {en: Lower back MRI, es: Resonancia magnética de la espalda baja}
+    synonyms:
+      en: [lumbar mri, mri lower back, back mri, spine mri]
+      es: [resonancia lumbar, resonancia de columna]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "72148"}  # without contrast
+
+  - id: ct-head
+    name: {en: Head CT scan, es: Tomografía de cabeza}
+    synonyms:
+      en: [ct scan head, cat scan head, brain ct]
+      es: [tomografía cerebral, tac de cabeza]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "70450"}  # without contrast
+
+  - id: ct-abdomen-pelvis
+    name: {en: CT scan of abdomen and pelvis, es: Tomografía de abdomen y pelvis}
+    synonyms:
+      en: [belly ct, abdominal ct, ct abdomen]
+      es: [tomografía abdominal, tac de abdomen]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "74177"}  # with contrast
+        alternates:
+          - {type: CPT, code: "74176"}  # without contrast
+
+  - id: chest-x-ray
+    name: {en: Chest X-ray, es: Radiografía de tórax}
+    synonyms:
+      en: [chest xray, lung x-ray]
+      es: [rayos x de pecho, radiografía de pecho]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "71046"}  # 2 views
+
+  - id: colonoscopy
+    name: {en: Colonoscopy, es: Colonoscopia}
+    synonyms:
+      en: [colon cancer screening, screening colonoscopy, colon scope]
+      es: [colonoscopía, examen de colon]
+    category: procedures
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "45378"}  # diagnostic
+        alternates:
+          - {type: HCPCS, code: "G0121"}  # screening, not high risk
+          - {type: HCPCS, code: "G0105"}  # screening, high risk
+          - {type: CPT, code: "45380"}  # with biopsy
+          - {type: CPT, code: "45385"}  # with polyp removal (snare)
+    not_included: [Anesthesia, Pathology if a biopsy is taken]
+
+  - id: upper-endoscopy
+    name: {en: Upper endoscopy (EGD), es: Endoscopia superior}
+    synonyms:
+      en: [egd, upper gi endoscopy, stomach scope]
+      es: [endoscopía, endoscopia digestiva alta]
+    category: procedures
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "43235"}
+        alternates:
+          - {type: CPT, code: "43239"}  # with biopsy
+
+  - id: knee-replacement
+    name: {en: Knee replacement, es: Reemplazo de rodilla}
+    synonyms:
+      en: [total knee replacement, knee arthroplasty, tkr, new knee]
+      es: [prótesis de rodilla, artroplastia de rodilla]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: inpatient
+        primary: {type: MS-DRG, code: "470"}  # major hip and knee joint replacement without MCC
+        alternates:
+          - {type: MS-DRG, code: "469"}
+          - {type: APR-DRG, code: "302"}
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "27447"}
+      - role: professional
+        setting: inpatient
+        primary: {type: CPT, code: "27447"}
+
+  - id: hip-replacement
+    name: {en: Hip replacement, es: Reemplazo de cadera}
+    synonyms:
+      en: [total hip replacement, hip arthroplasty, thr, new hip]
+      es: [prótesis de cadera, artroplastia de cadera]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: inpatient
+        primary: {type: MS-DRG, code: "470"}
+        alternates:
+          - {type: MS-DRG, code: "469"}
+          - {type: APR-DRG, code: "301"}
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "27130"}
+      - role: professional
+        setting: inpatient
+        primary: {type: CPT, code: "27130"}
+
+  - id: gallbladder-removal
+    name: {en: Gallbladder removal, es: Extirpación de la vesícula biliar}
+    synonyms:
+      en: [cholecystectomy, lap chole, gallbladder surgery]
+      es: [colecistectomía, cirugía de vesícula]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "47562"}  # laparoscopic
+
+  - id: cataract-surgery
+    name: {en: Cataract surgery, es: Cirugía de cataratas}
+    synonyms:
+      en: [cataract removal, lens replacement]
+      es: [operación de cataratas]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "66984"}
+
+  - id: emergency-visit
+    name: {en: Emergency room visit, es: Visita a la sala de emergencias}
+    synonyms:
+      en: [er visit, emergency room, ed visit, urgent hospital visit]
+      es: [sala de emergencias, visita a urgencias]
+    category: visits
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "99284"}  # moderate-high severity
+        alternates:
+          - {type: CPT, code: "99283"}
+          - {type: CPT, code: "99285"}
+          - {type: CPT, code: "99282"}
+    notes: The level (1-5) is set after your visit based on how complex your care was.
+
+  - id: office-visit-new
+    name: {en: Doctor visit (new patient), es: Consulta médica (paciente nuevo)}
+    synonyms:
+      en: [new patient visit, first doctor visit, checkup new patient]
+      es: [primera consulta, cita con el doctor]
+    category: visits
+    reviewed: false
+    components:
+      - role: professional
+        setting: outpatient
+        primary: {type: CPT, code: "99203"}
+        alternates:
+          - {type: CPT, code: "99204"}
+
+  - id: office-visit-established
+    name: {en: Doctor visit (returning patient), es: Consulta médica (paciente establecido)}
+    synonyms:
+      en: [follow-up visit, doctor appointment, office visit]
+      es: [consulta de seguimiento, cita médica]
+    category: visits
+    reviewed: false
+    components:
+      - role: professional
+        setting: outpatient
+        primary: {type: CPT, code: "99213"}
+        alternates:
+          - {type: CPT, code: "99214"}
+
+  - id: blood-test-cbc
+    name: {en: Complete blood count (CBC), es: Hemograma completo}
+    synonyms:
+      en: [cbc, blood count, blood test]
+      es: [biometría hemática, análisis de sangre]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "85025"}
+
+  - id: metabolic-panel
+    name: {en: Comprehensive metabolic panel, es: Panel metabólico completo}
+    synonyms:
+      en: [cmp, chemistry panel, blood chemistry]
+      es: [química sanguínea]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "80053"}
+
+  - id: lipid-panel
+    name: {en: Cholesterol test (lipid panel), es: Prueba de colesterol}
+    synonyms:
+      en: [cholesterol test, lipid panel, lipids]
+      es: [perfil de lípidos, colesterol]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "80061"}
+
+  - id: a1c
+    name: {en: Diabetes test (A1C), es: Prueba de diabetes (A1C)}
+    synonyms:
+      en: [hemoglobin a1c, hba1c, blood sugar test]
+      es: [hemoglobina glicosilada, prueba de azúcar]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "83036"}
+
+  - id: pregnancy-ultrasound
+    name: {en: Pregnancy ultrasound, es: Ultrasonido de embarazo}
+    synonyms:
+      en: [ob ultrasound, baby ultrasound, sonogram]
+      es: [ecografía de embarazo, sonograma]
+    category: pregnancy
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "76805"}  # after first trimester
+        alternates:
+          - {type: CPT, code: "76801"}  # first trimester
+
+  - id: echocardiogram
+    name: {en: Heart ultrasound (echocardiogram), es: Ecocardiograma}
+    synonyms:
+      en: [echo, heart echo, echocardiogram]
+      es: [eco del corazón]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "93306"}
+
+  - id: physical-therapy
+    name: {en: Physical therapy session, es: Sesión de fisioterapia}
+    synonyms:
+      en: [pt, physical therapy, therapeutic exercise]
+      es: [terapia física, rehabilitación]
+    category: therapy
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "97110"}  # therapeutic exercise, per 15 minutes
+    notes: Priced per 15 minutes; a session is usually several units.
