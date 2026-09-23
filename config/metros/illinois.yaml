@@ -1,0 +1,117 @@
+# State of Illinois: every county. Superset of the Chicago area's Illinois hospitals.
+id: illinois
+name: Illinois
+counties:
+  IL: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt. Chicago-area systems first, then the rest of
+# the state (found via Wikidata's hospital websites and checked for a cms-hpt.txt).
+domains:
+  - adventhealth.com
+  - advocatehealth.com
+  - andersonhospital.org
+  - aurorahealthcare.org
+  - bjc.org
+  - blessinghealth.org
+  - cahcare.com
+  - carle.org
+  - cfmedicalcenter.com
+  - cityofhope.org
+  - claycountyhospital.org
+  - cmhospital.com
+  - comhs.org
+  - cookcountyhealth.org
+  - deaconess.com
+  - eehealth.org
+  - endeavorhealth.org
+  - fairfieldmemorial.org
+  - ferrellhosp.org
+  - franciscanhealth.org
+  - froedtert.com
+  - froedtertsouth.com
+  - gatewayregional.net
+  - gibsonhospital.org
+  - grahamhealthsystem.org
+  - hammondhenry.com
+  - healthcare.ascension.org
+  - hospital.uillinois.edu
+  - hph.care
+  - hshs.org
+  - humboldtparkhealth.org
+  - insightchicago.com
+  - iroquoismemorial.com
+  - jacksonparkhospital.org
+  - jch.org
+  - kirbyhealth.org
+  - larabida.org
+  - lcmhosp.org
+  - lorettohospital.org
+  - loyolamedicine.org
+  - luriechildrens.org
+  - masondistricthospital.org
+  - mdh.org
+  - memorial.health
+  - mercyhealthsystem.org
+  - mercymedcenter.com
+  - methodisthospitals.org
+  - midwestmedicalcenter.org
+  - morrishospital.org
+  - morrisonhospital.com
+  - nm.org
+  - northshore.org
+  - nwhealthin.com
+  - osfhealthcare.org
+  - panahospital.com
+  - redbudregional.com
+  - resurrectionmedicalcenter.com
+  - riversidehealthcare.org
+  - rmlspecialtyhospital.org
+  - rochellehospital.com
+  - roselandhospital.org
+  - rush.edu
+  - sahchicago.org
+  - saintfrancisevanston.org
+  - saintjosephelgin.com
+  - sarahbush.org
+  - shrinerschildrens.org
+  - sih.net
+  - silvercross.org
+  - sinaichicago.org
+  - southshorehospital.com
+  - ssmhealth.com
+  - thorek.org
+  - uchicagokidshospital.org
+  - uchicagomedicine.org
+  - uihealth.care
+  - unitypoint.org
+  - uwhealth.org
+  - vistahealth.com
+  - wabashgeneral.com
+  - washingtoncountyhospital.org
+  - weisshospital.com
+  - westsuburbanmc.com
+
+# Manual coordinates for hospitals neither geocoder can place, keyed by CCN.
+coordinates:
+  "141328": [37.4287, -88.3462]  # Hardin County General, Rosiclare
+  "143301": [41.7801, -87.5747]  # La Rabida Children's, 6501 S Promontory Dr
+
+# cms-hpt.txt location-name -> CCN, for files whose own header can't be matched.
+mrf_overrides:
+  # File header has the wrong ZIP (53027 instead of 53142).
+  Aurora Medical Center Kenosha: "520189"
+  # Froedtert South (CCN 520021) publishes one file under its Pleasant Prairie campus name.
+  Froedtert Pleasant Prairie Hospital: "520021"
+  # Address off by one (1302 vs CMS 1301 N Main St) and renamed.
+  Northwestern Medicine Valley West Hospital: "141340"
+  # CMS lists Proctor under ZIP 61354; the hospital's file (correctly) says 61614.
+  Carle Health Proctor Hospital: "140013"
+  # File uses the hospital's PO-box ZIP 62781 instead of its street ZIP 62702.
+  Springfield Memorial Hospital: "140148"
+  # File's ZIP is 62202; the hospital is in Alton, 62002.
+  Alton Memorial Hospital: "140002"

@@ -84,9 +84,10 @@ def run(metro: Metro) -> None:
                 try_cast("Hospital overall rating" as int) as cms_star_rating
             from read_csv(?, all_varchar = true)
             where "Hospital Type" in (select unnest(?))
-              and State || '|' || replace("County/Parish", ' ', '') in (select unnest(?))
+              and (State || '|' || replace("County/Parish", ' ', '') in (select unnest(?))
+                   or State || '|*' in (select unnest(?)))  -- "*" = every county in the state
             """,
-            [src, metro.hospital_types, [f"{s}|{c}" for s, c in metro.county_pairs()]],
+            [src, metro.hospital_types, *[[f"{s}|{c}" for s, c in metro.county_pairs()]] * 2],
         )
         rows = con.execute("select ccn, address, city, state, zip from h").fetchall()
         coords = geocode(client, rows) | metro.coordinates

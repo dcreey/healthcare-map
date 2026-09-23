@@ -39,6 +39,7 @@ def trees(metro: Metro) -> list[Tree]:
              [*MIRROR, "--cache-control", "public, max-age=3600"]),
         Tree(paths.RAW / metro.id, f"gs://{b['raw']}/{metro.id}", [], pull=False),
         Tree(paths.OUT / "_basemap", f"gs://{b['site']}/basemap", MIRROR, pull=False),
+        Tree(paths.OUT / "_index", f"gs://{b['site']}/index", ["--cache-control", "no-cache"], pull=False),
         # The web app lives at the site bucket's root, next to the metro folders. Not mirrored:
         # deleting unmatched objects at the root would delete the metro data.
         Tree(paths.ROOT / "web", f"gs://{b['site']}", ["--cache-control", "no-cache"], pull=False),

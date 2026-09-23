@@ -178,6 +178,11 @@ def run(metro: Metro) -> None:
                  negotiated_dollar > 0 and coalesce(methodology, '') <> 'per diem' as priced
           from '{rates}'
           where code_type in {PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '')
+            -- Only well-formed codes: hospital files contain junk like "G0/16" in code columns.
+            and case code_type when 'CPT' then regexp_full_match(code, '[0-9]{{4}}[0-9A-Z]')
+                               when 'HCPCS' then regexp_full_match(code, '[A-Z][0-9]{{4}}')
+                               when 'MS-DRG' then regexp_full_match(code, '[0-9]{{3}}')
+                               when 'APR-DRG' then regexp_full_match(code, '[0-9]{{3}}(-[1-4])?') end
         ),
         base as (
           select code_type, code, ccn, setting_ as setting,
@@ -253,6 +258,7 @@ def run(metro: Metro) -> None:
     n_services = write_services(con, out)
     write_zips(con, out)
     write_meta(con, metro, out)
+    write_metro_index()
     print(f"published: {n_codes:,} code files, {n_services} service files -> {out}")
     size = sum(p.stat().st_size for p in out.rglob("*.json"))
     print(f"static output: {size / 1e6:,.1f} MB across {sum(1 for _ in out.rglob('*.json')):,} files")
@@ -417,6 +423,15 @@ def write_zips(con, out) -> None:
         from read_csv('{cached}', delim = '\t', header = true, types = {{'GEOID': 'VARCHAR'}}), b
         where INTPTLAT between b.s and b.n and trim(INTPTLONG)::double between b.w and b.e""").fetchall()
     _dump(out / "zips.json", {z: [lat, lon] for z, lat, lon in rows})
+
+
+def write_metro_index() -> None:
+    """index/metros.json: every built area, for the website's area picker."""
+    metros = []
+    for meta in sorted(paths.OUT.glob("*/meta.json")):
+        m = json.loads(meta.read_text())
+        metros.append({"id": m["id"], "name": m["name"], "bounds": m["bounds"]})
+    _dump(paths.OUT / "_index" / "metros.json", metros)
 
 
 def write_meta(con, metro: Metro, out) -> None:

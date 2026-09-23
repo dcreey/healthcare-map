@@ -24,34 +24,38 @@ domains:
   - adventhealth.com
   - advocatehealth.com
   - aurorahealthcare.org
-  - healthcare.ascension.org
   - cfmedicalcenter.com
   - cityofhope.org
-  - insightchicago.com
-  - larabida.org
   - comhs.org
   - cookcountyhealth.org
+  - eehealth.org
   - endeavorhealth.org
   - franciscanhealth.org
-  - froedtertsouth.com
   - froedtert.com
+  - froedtertsouth.com
+  - healthcare.ascension.org
   - hospital.uillinois.edu
   - humboldtparkhealth.org
+  - insightchicago.com
   - jacksonparkhospital.org
-  - loyolamedicine.org
+  - larabida.org
   - lorettohospital.org
+  - loyolamedicine.org
   - luriechildrens.org
   - mercyhealthsystem.org
+  - mercymedcenter.com
   - methodisthospitals.org
   - morrishospital.org
   - nm.org
+  - northshore.org
   - nwhealthin.com
   - osfhealthcare.org
   - resurrectionmedicalcenter.com
   - roselandhospital.org
   - rush.edu
-  - saintjosephelgin.com
   - sahchicago.org
+  - saintfrancisevanston.org
+  - saintjosephelgin.com
   - shrinerschildrens.org
   - silvercross.org
   - sinaichicago.org
@@ -61,6 +65,7 @@ domains:
   - uihealth.care
   - vistahealth.com
   - weisshospital.com
+  - westsuburbanmc.com
 
 # Manual coordinates for hospitals neither geocoder can place, keyed by CCN.
 coordinates:

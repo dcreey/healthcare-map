@@ -1,13 +1,13 @@
 // Medical Cost Map — static front end. Reads the JSON the pipeline publishes to {metro}/.
 "use strict";
 
-const METRO = "chicago";
-const DATA = `${METRO}/`;
+// The area comes from the URL (#m=illinois), then the last one used, then the first built.
+let METRO = new URLSearchParams(location.hash.slice(1)).get("m") || localGet("metro") || "chicago";
+let DATA = `${METRO}/`;
 
 const STRINGS = {
   en: {
     title: "Medical Cost Map",
-    area: "Chicago area",
     searchLabel: "What do you need?",
     searchPlaceholder: "Try “having a baby” or “mammogram”",
     insuranceLabel: "Insurance",
@@ -51,7 +51,6 @@ const STRINGS = {
   },
   es: {
     title: "Mapa de Costos Médicos",
-    area: "Área de Chicago",
     searchLabel: "¿Qué necesita?",
     searchPlaceholder: "Pruebe “tener un bebé” o “mamografía”",
     insuranceLabel: "Seguro",
@@ -163,6 +162,9 @@ function haversineMiles(a, b) {
 // --- loading -------------------------------------------------------------------------
 
 async function init() {
+  const metros = await fetch("index/metros.json").then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  if (metros.length && !metros.some((m) => m.id === METRO)) { METRO = metros[0].id; DATA = `${METRO}/`; }
+  buildMetroPicker(metros);
   const [index, hospitals, meta] = await Promise.all([getJSON("index.json"), getJSON("hospitals.json"), getJSON("meta.json")]);
   state.services = index.services.filter((s) => s.reviewed);
   state.hospitals = hospitals.filter((h) => h.lat != null);
@@ -177,6 +179,25 @@ async function init() {
   if (params.get("zip")) { state.zip = params.get("zip"); $("zip").value = state.zip; await ensureZips(); }
   if (params.get("s")) await selectService(params.get("s"));
   else if (params.get("c")) { const [type, code] = params.get("c").split(":"); await selectCode(type, code); }
+}
+
+function buildMetroPicker(metros) {
+  const sel = $("metro");
+  sel.innerHTML = "";
+  for (const m of metros.length ? metros : [{ id: METRO, name: METRO }]) {
+    const o = document.createElement("option");
+    o.value = m.id; o.textContent = m.name;
+    sel.appendChild(o);
+  }
+  sel.value = METRO;
+  sel.hidden = metros.length < 2;
+  sel.addEventListener("change", () => {
+    localSet("metro", sel.value);
+    const p = new URLSearchParams(location.hash.slice(1));
+    p.set("m", sel.value);
+    location.hash = p.toString();
+    location.reload();
+  });
 }
 
 async function ensureCodes() {
@@ -585,6 +606,7 @@ function highlight(ccn) {
 
 function writeHash() {
   const p = new URLSearchParams();
+  p.set("m", METRO);
   if (state.item) p.set(state.item.kind === "service" ? "s" : "c", state.item.id);
   if (state.insurance !== "typical") p.set("ins", state.insurance);
   if (state.zip) p.set("zip", state.zip);
@@ -598,7 +620,7 @@ function applyLang() {
   document.querySelectorAll("[data-i18n]").forEach((e) => { e.textContent = S[e.dataset.i18n]; });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((e) => { e.placeholder = S[e.dataset.i18nPlaceholder]; });
   document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
-  $("area-name").textContent = S.area;
+  $("area-name").textContent = state.meta?.name || "";
   const ex = $("examples");
   ex.innerHTML = "";
   for (const label of S.examples) {
