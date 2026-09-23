@@ -29,6 +29,10 @@ from .ingest import file_id
 from .metro import Metro
 
 PUBLIC_CODE_TYPES = ("CPT", "HCPCS", "MS-DRG", "APR-DRG")
+# Code sets owned by the AMA (CPT) and 3M (APR-DRG): the site publishes only codes in our
+# service catalog, under our own labels. Everything else stays in the staged data, ready to
+# publish if we get a license. See docs/data-licensing.md.
+CATALOG_ONLY_TYPES = ("CPT", "APR-DRG")
 
 # Explode codes, normalize code types and codes, attach hospital, payer and source.
 RATES_SQL = """
@@ -282,13 +286,16 @@ def write_hospitals(con, staged, out) -> None:
 
 
 def write_codes(con, out) -> int:
-    descs = {(t, c): (d, src, n) for t, c, d, src, n in con.execute("select * from code_desc").fetchall()}
+    published = f"""code_type not in {CATALOG_ONLY_TYPES}
+                     or exists (select 1 from our_labels o where o.code_type = h.code_type and o.code = h.code)"""
+    descs = {(t, c): (d, src, n)
+             for t, c, d, src, n in con.execute(f"select * from code_desc h where {published}").fetchall()}
     # [type, code, label or null, hospitals]: codes without a label are found by number.
     _dump(out / "codes.json", sorted([[t, c, d, n] for (t, c), (d, _, n) in descs.items()]))
     national = {drg: {"avg_paid": avg, "patients": n, "year": year}
                 for drg, avg, n, year in con.execute("select * from medicare_national").fetchall()}
     # Stream the (large) result; no other query may run on `con` until it is consumed.
-    cur = con.execute("select * from code_hosp order by code_type, code, ccn")
+    cur = con.execute(f"select * from code_hosp h where {published} order by code_type, code, ccn")
     cols = [d[0] for d in cur.description]
     n, key, group = 0, None, []
 

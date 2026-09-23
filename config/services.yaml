@@ -296,6 +296,7 @@ services:
         primary: {type: CPT, code: "99203", label: "New patient visit, simple"}
         alternates:
           - {type: CPT, code: "99204", label: "New patient visit, moderately complex"}
+          - {type: CPT, code: "99205", label: "New patient visit, highly complex"}
 
   - id: office-visit-established
     name: {en: Doctor visit (returning patient), es: Consulta médica (paciente establecido)}
@@ -322,6 +323,8 @@ services:
       - role: facility
         setting: outpatient
         primary: {type: CPT, code: "85025", label: "Complete blood count (CBC)"}
+        alternates:
+          - {type: CPT, code: "85027", label: "Complete blood count (CBC) without white cell breakdown"}
 
   - id: metabolic-panel
     name: {en: Comprehensive metabolic panel, es: Panel metabólico completo}
@@ -397,3 +400,502 @@ services:
         setting: outpatient
         primary: {type: CPT, code: "97110", label: "Physical therapy exercises, per 15 minutes"}  # therapeutic exercise, per 15 minutes
     notes: Priced per 15 minutes; a session is usually several units.
+
+  # --- Added from CMS's 70 required shoppable services (45 CFR 180.60; 84 FR 65571, Table 3).
+  # CMS's list decides which codes to cover; names and labels are our own wording.
+
+  - id: therapy-session
+    name: {en: Therapy session, es: Sesión de terapia}
+    synonyms:
+      en: [psychotherapy, counseling, talk therapy, mental health visit, therapist]
+      es: [psicoterapia, consejería, terapia psicológica, salud mental]
+    category: mental-health
+    reviewed: false
+    components:
+      - role: professional
+        setting: outpatient
+        primary: {type: CPT, code: "90834", label: "Therapy session, about 45 minutes"}
+        alternates:
+          - {type: CPT, code: "90832", label: "Therapy session, about 30 minutes"}
+          - {type: CPT, code: "90837", label: "Therapy session, about 60 minutes"}
+
+  - id: family-therapy
+    name: {en: Family therapy session, es: Sesión de terapia familiar}
+    synonyms:
+      en: [family counseling, couples therapy, family psychotherapy]
+      es: [terapia de familia, consejería familiar]
+    category: mental-health
+    reviewed: false
+    components:
+      - role: professional
+        setting: outpatient
+        primary: {type: CPT, code: "90847", label: "Family therapy with the patient present, about 50 minutes"}
+        alternates:
+          - {type: CPT, code: "90846", label: "Family therapy without the patient, about 50 minutes"}
+
+  - id: group-therapy
+    name: {en: Group therapy session, es: Sesión de terapia de grupo}
+    synonyms:
+      en: [group counseling, support group therapy]
+      es: [terapia grupal]
+    category: mental-health
+    reviewed: false
+    components:
+      - role: professional
+        setting: outpatient
+        primary: {type: CPT, code: "90853", label: "Group therapy session"}
+
+  - id: specialist-consultation
+    name: {en: Specialist consultation, es: Consulta con especialista}
+    synonyms:
+      en: [specialist visit, second opinion, consult]
+      es: [consulta de especialidad, segunda opinión]
+    category: visits
+    reviewed: false
+    components:
+      - role: professional
+        setting: outpatient
+        primary: {type: CPT, code: "99243", label: "Specialist consultation, about 40 minutes"}
+        alternates:
+          - {type: CPT, code: "99244", label: "Specialist consultation, about 60 minutes"}
+
+  - id: annual-physical-new
+    name: {en: Annual physical (new patient), es: Examen físico anual (paciente nuevo)}
+    synonyms:
+      en: [physical exam, yearly checkup, wellness visit, preventive visit]
+      es: [chequeo anual, examen de rutina, consulta preventiva]
+    category: visits
+    reviewed: false
+    components:
+      - role: professional
+        setting: outpatient
+        primary: {type: CPT, code: "99386", label: "Annual physical for a new patient, age 40 to 64"}
+        alternates:
+          - {type: CPT, code: "99385", label: "Annual physical for a new patient, age 18 to 39"}
+    notes: Most insurance plans cover one preventive visit a year at no cost to you.
+
+  - id: basic-metabolic-panel
+    name: {en: Basic metabolic panel, es: Panel metabólico básico}
+    synonyms:
+      en: [bmp, basic blood chemistry, electrolytes]
+      es: [química sanguínea básica, electrolitos]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "80048", label: "Basic metabolic panel"}
+
+  - id: prenatal-blood-panel
+    name: {en: Prenatal blood tests, es: Análisis de sangre prenatales}
+    synonyms:
+      en: [obstetric panel, pregnancy blood work, prenatal labs]
+      es: [panel obstétrico, análisis de embarazo]
+    category: pregnancy
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "80055", label: "Prenatal blood test panel"}
+
+  - id: kidney-panel
+    name: {en: Kidney function test, es: Prueba de función renal}
+    synonyms:
+      en: [renal panel, kidney blood test]
+      es: [panel renal, prueba de riñón]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "80069", label: "Kidney function blood panel"}
+
+  - id: liver-panel
+    name: {en: Liver function test, es: Prueba de función hepática}
+    synonyms:
+      en: [hepatic panel, liver blood test, lfts]
+      es: [panel hepático, prueba del hígado]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "80076", label: "Liver function blood panel"}
+
+  - id: urinalysis
+    name: {en: Urine test (urinalysis), es: Análisis de orina}
+    synonyms:
+      en: [urinalysis, urine sample test, ua]
+      es: [examen general de orina, prueba de orina]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "81003", label: "Urine test by machine, no microscope"}
+        alternates:
+          - {type: CPT, code: "81001", label: "Urine test with microscope"}
+          - {type: CPT, code: "81000", label: "Urine test by hand, with microscope"}
+          - {type: CPT, code: "81002", label: "Urine test by hand, no microscope"}
+
+  - id: psa-test
+    name: {en: Prostate cancer blood test (PSA), es: Prueba de antígeno prostático (PSA)}
+    synonyms:
+      en: [psa, prostate specific antigen, prostate screening]
+      es: [antígeno prostático, examen de próstata]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "84153", label: "PSA blood test, total"}
+        alternates:
+          - {type: CPT, code: "84154", label: "PSA blood test, free"}
+
+  - id: thyroid-test
+    name: {en: Thyroid test (TSH), es: Prueba de tiroides (TSH)}
+    synonyms:
+      en: [tsh, thyroid blood test, thyroid stimulating hormone]
+      es: [hormona estimulante de la tiroides, examen de tiroides]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "84443", label: "Thyroid (TSH) blood test"}
+
+  - id: clotting-test-pt
+    name: {en: Blood clotting test (PT/INR), es: Prueba de coagulación (TP/INR)}
+    synonyms:
+      en: [pt inr, protime, prothrombin time, coumadin test, warfarin test]
+      es: [tiempo de protrombina, inr]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "85610", label: "Blood clotting time test (PT/INR)"}
+
+  - id: clotting-test-ptt
+    name: {en: Blood clotting test (PTT), es: Prueba de coagulación (TTP)}
+    synonyms:
+      en: [ptt, aptt, partial thromboplastin time]
+      es: [tiempo de tromboplastina parcial]
+    category: lab
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "85730", label: "Blood clotting test (PTT)"}
+
+  - id: lower-back-x-ray
+    name: {en: Lower back X-ray, es: Radiografía de la espalda baja}
+    synonyms:
+      en: [lumbar x-ray, spine x-ray, back xray]
+      es: [rayos x de columna lumbar, radiografía lumbar]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "72110", label: "Lower back X-ray, at least four views"}
+
+  - id: ct-pelvis
+    name: {en: Pelvis CT scan, es: Tomografía de pelvis}
+    synonyms:
+      en: [pelvic ct, cat scan pelvis]
+      es: [tac de pelvis, tomografía pélvica]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "72193", label: "Pelvis CT scan with contrast dye"}
+
+  - id: abdominal-ultrasound
+    name: {en: Abdominal ultrasound, es: Ultrasonido abdominal}
+    synonyms:
+      en: [belly ultrasound, abdomen sonogram, gallbladder ultrasound]
+      es: [ecografía abdominal, ultrasonido de abdomen]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "76700", label: "Complete abdominal ultrasound"}
+
+  - id: pelvic-ultrasound
+    name: {en: Transvaginal ultrasound, es: Ultrasonido transvaginal}
+    synonyms:
+      en: [pelvic ultrasound, vaginal ultrasound, internal ultrasound]
+      es: [ecografía transvaginal, ultrasonido pélvico]
+    category: imaging
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "76830", label: "Pelvic ultrasound through the vagina"}
+
+  - id: heart-valve-surgery
+    name: {en: Heart valve surgery with catheterization, es: Cirugía de válvula cardíaca con cateterismo}
+    synonyms:
+      en: [valve replacement, open heart surgery, heart valve repair]
+      es: [reemplazo de válvula, cirugía de corazón abierto]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: inpatient
+        primary: {type: MS-DRG, code: "216", label: "Heart valve or major chest surgery with catheterization, hospital stay, with major complications"}
+        alternates:
+          - {type: MS-DRG, code: "217", label: "Heart valve or major chest surgery with catheterization, hospital stay, with complications"}
+          - {type: MS-DRG, code: "218", label: "Heart valve or major chest surgery with catheterization, hospital stay, no complications"}
+
+  - id: back-fusion
+    name: {en: Spinal fusion (back), es: Fusión espinal (espalda)}
+    synonyms:
+      en: [lumbar fusion, back fusion surgery, spine surgery]
+      es: [fusión lumbar, cirugía de columna]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: inpatient
+        # CMS's 2019 list names DRG 460; in FY2024 CMS split it by number of levels fused.
+        primary: {type: MS-DRG, code: "451", label: "Spinal fusion (not neck), one level, hospital stay, no major complications"}
+        alternates:
+          - {type: MS-DRG, code: "450", label: "Spinal fusion (not neck), one level, hospital stay, with major complications"}
+          - {type: MS-DRG, code: "448", label: "Spinal fusion (not neck), several levels, hospital stay, no major complications"}
+          - {type: MS-DRG, code: "447", label: "Spinal fusion (not neck), several levels, hospital stay, with major complications"}
+          - {type: MS-DRG, code: "460", label: "Spinal fusion (not neck) hospital stay, no major complications (code used before 2024)"}
+          - {type: MS-DRG, code: "459", label: "Spinal fusion (not neck) hospital stay, with major complications (code used before 2024)"}
+
+  - id: neck-fusion
+    name: {en: Spinal fusion (neck), es: Fusión espinal (cuello)}
+    synonyms:
+      en: [cervical fusion, neck fusion surgery, acdf]
+      es: [fusión cervical, cirugía de cuello]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: inpatient
+        primary: {type: MS-DRG, code: "473", label: "Neck spinal fusion hospital stay, no complications"}
+        alternates:
+          - {type: MS-DRG, code: "472", label: "Neck spinal fusion hospital stay, with complications"}
+          - {type: MS-DRG, code: "471", label: "Neck spinal fusion hospital stay, with major complications"}
+
+  - id: uterus-ovary-surgery
+    name: {en: Hysterectomy or ovary surgery (non-cancer), es: Histerectomía o cirugía de ovarios (no cáncer)}
+    synonyms:
+      en: [hysterectomy, uterus removal, fibroid surgery, ovarian cyst surgery]
+      es: [histerectomía, extirpación del útero, cirugía de miomas]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: inpatient
+        primary: {type: MS-DRG, code: "743", label: "Uterus or ovary surgery (non-cancer) hospital stay, no complications"}
+        alternates:
+          - {type: MS-DRG, code: "742", label: "Uterus or ovary surgery (non-cancer) hospital stay, with complications"}
+
+  - id: breast-lump-removal
+    name: {en: Breast lump removal, es: Extirpación de bulto en el seno}
+    synonyms:
+      en: [lumpectomy, breast biopsy surgery, remove breast lump]
+      es: [lumpectomía, cirugía de seno]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "19120", label: "Surgery to remove one or more breast lumps"}
+
+  - id: shoulder-arthroscopy
+    name: {en: Shoulder arthroscopy, es: Artroscopia de hombro}
+    synonyms:
+      en: [shoulder scope, shoulder decompression, impingement surgery]
+      es: [cirugía de hombro, artroscopía de hombro]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "29826", label: "Shoulder scope to shave bone (decompression)"}
+
+  - id: knee-arthroscopy
+    name: {en: Knee arthroscopy (meniscus), es: Artroscopia de rodilla (menisco)}
+    synonyms:
+      en: [knee scope, torn meniscus surgery, meniscectomy]
+      es: [cirugía de menisco, artroscopía de rodilla]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "29881", label: "Knee scope to remove torn cartilage (meniscus)"}
+
+  - id: tonsillectomy
+    name: {en: Tonsil and adenoid removal, es: Extirpación de amígdalas y adenoides}
+    synonyms:
+      en: [tonsillectomy, adenoidectomy, tonsils out]
+      es: [amigdalectomía, operación de anginas]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "42820", label: "Tonsil and adenoid removal, child under 12"}
+        alternates:
+          - {type: CPT, code: "42821", label: "Tonsil and adenoid removal, age 12 or older"}
+
+  - id: rectal-ultrasound-scope
+    name: {en: Lower bowel scope with ultrasound, es: Endoscopia del intestino bajo con ultrasonido}
+    synonyms:
+      en: [endoscopic ultrasound rectum, rectal eus]
+      es: [ultrasonido endoscópico rectal]
+    category: procedures
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "45391", label: "Lower bowel scope with ultrasound"}
+
+  - id: hernia-repair
+    name: {en: Groin hernia repair, es: Reparación de hernia inguinal}
+    synonyms:
+      en: [inguinal hernia surgery, hernia operation]
+      es: [operación de hernia, cirugía de hernia]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "49505", label: "Groin hernia repair, open, age 5 or older"}
+        alternates:
+          - {type: CPT, code: "49650", label: "Groin hernia repair through small incisions (laparoscopic)"}
+
+  - id: prostate-biopsy
+    name: {en: Prostate biopsy, es: Biopsia de próstata}
+    synonyms:
+      en: [prostate needle biopsy]
+      es: [biopsia prostática]
+    category: procedures
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "55700", label: "Prostate biopsy"}
+
+  - id: prostate-removal
+    name: {en: Prostate removal surgery, es: Extirpación de la próstata}
+    synonyms:
+      en: [prostatectomy, robotic prostatectomy, prostate cancer surgery]
+      es: [prostatectomía, cirugía de cáncer de próstata]
+    category: surgery
+    reviewed: false
+    components:
+      - role: facility
+        setting: inpatient
+        primary: {type: CPT, code: "55866", label: "Prostate and nearby lymph node removal through small incisions"}
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "55866", label: "Prostate and nearby lymph node removal through small incisions"}
+
+  - id: vbac
+    name: {en: Vaginal birth after a C-section (VBAC), es: Parto vaginal después de cesárea}
+    synonyms:
+      en: [vbac, birth after cesarean, tolac]
+      es: [parto vaginal tras cesárea]
+    category: pregnancy
+    reviewed: false
+    components:
+      - role: facility
+        setting: inpatient
+        primary: {type: MS-DRG, code: "807", label: "Vaginal birth hospital stay, no complications"}
+        alternates:
+          - {type: MS-DRG, code: "806", label: "Vaginal birth hospital stay, with complications"}
+          - {type: MS-DRG, code: "805", label: "Vaginal birth hospital stay, with major complications"}
+      - role: professional
+        setting: inpatient
+        primary: {type: CPT, code: "59610", label: "Doctor's fee: vaginal birth after C-section, with prenatal and after-birth care"}
+        alternates:
+          - {type: CPT, code: "59612", label: "Doctor's fee: vaginal birth after C-section, delivery only"}
+          - {type: CPT, code: "59614", label: "Doctor's fee: vaginal birth after C-section, with after-birth care"}
+    not_included: [Anesthesia (epidural), Newborn care]
+
+  - id: lower-back-injection
+    name: {en: Epidural steroid injection (lower back), es: Inyección epidural de esteroides (espalda baja)}
+    synonyms:
+      en: [epidural injection, back injection, spinal injection, esi]
+      es: [inyección en la columna, inyección epidural]
+    category: procedures
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "62323", label: "Lower back epidural injection, with imaging guidance"}
+        alternates:
+          - {type: CPT, code: "62322", label: "Lower back epidural injection, without imaging guidance"}
+
+  - id: nerve-root-injection
+    name: {en: Nerve root injection (lower back), es: Inyección en la raíz nerviosa (espalda baja)}
+    synonyms:
+      en: [transforaminal injection, nerve block, sciatica injection]
+      es: [bloqueo nervioso, inyección para ciática]
+    category: procedures
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "64483", label: "Lower back nerve root injection, with imaging guidance"}
+
+  - id: after-cataract-laser
+    name: {en: Laser treatment after cataract surgery, es: Tratamiento láser después de cirugía de cataratas}
+    synonyms:
+      en: [yag laser, posterior capsulotomy, cloudy vision after cataract]
+      es: [láser yag, capsulotomía]
+    category: procedures
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "66821", label: "Laser to clear cloudy vision after cataract surgery"}
+
+  - id: ekg
+    name: {en: Heart rhythm test (EKG), es: Electrocardiograma (EKG)}
+    synonyms:
+      en: [ekg, ecg, electrocardiogram, heart tracing]
+      es: [electrocardiograma, ecg]
+    category: procedures
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "93000", label: "EKG with doctor's reading"}
+
+  - id: heart-catheterization
+    name: {en: Heart catheterization, es: Cateterismo cardíaco}
+    synonyms:
+      en: [cardiac cath, heart cath, angiogram]
+      es: [cateterismo del corazón, angiografía]
+    category: procedures
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "93452", label: "Left heart catheterization to diagnose a problem"}
+        alternates:
+          - {type: CPT, code: "93458", label: "Left heart catheterization with imaging of heart arteries"}
+
+  - id: sleep-study
+    name: {en: Sleep study, es: Estudio del sueño}
+    synonyms:
+      en: [polysomnography, sleep apnea test, overnight sleep test]
+      es: [polisomnografía, prueba de apnea del sueño]
+    category: procedures
+    reviewed: false
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "95810", label: "Overnight sleep study in a sleep lab"}
