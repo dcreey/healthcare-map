@@ -81,7 +81,9 @@ then open http://localhost:8080. The proxy signs requests with your gcloud login
 
 The site is `web/` (plain HTML/CSS/JS, no build step) at the site bucket's root, next to `{metro}/` data folders. After `pipeline push`, changes can take up to a minute to appear (the bucket mount caches file listings).
 
-Before a public launch: swap the map tiles from OpenStreetMap's servers to a keyless vector tile service (OSM's tile policy doesn't allow heavy use), put a CDN in front, and review `docs/data-licensing.md`.
+The base map is self-hosted: `pipeline basemap` extracts the area from Protomaps' daily OpenStreetMap build into `basemap/{metro}.pmtiles` (about 125 MB for Chicago at zoom 14) plus fonts and icons, all served from the site bucket. No third-party tile service; refresh with `pipeline basemap --force` (monthly is plenty).
+
+Before a public launch: put a CDN in front and review `docs/data-licensing.md`.
 
 ## Making the site public
 

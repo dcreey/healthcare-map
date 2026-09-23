@@ -102,7 +102,7 @@ const state = {
   insurance: "typical",
   comp: 0,             // which bill (component) the list and map compare
   zip: "", distance: 25,
-  map: null, markers: new Map(),
+  map: null, mapReady: null, lastRows: [], activeCcn: null,
 };
 
 function localGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
@@ -168,8 +168,8 @@ async function init() {
   state.hospitals = hospitals.filter((h) => h.lat != null);
   state.byCcn = new Map(state.hospitals.map((h) => [h.ccn, h]));
   state.meta = meta;
-  initMap();
   bindUI();
+  initMap();
   applyLang();
   buildInsuranceOptions();
   const params = new URLSearchParams(location.hash.slice(1));
@@ -495,41 +495,90 @@ function openCard(ccn) {
 }
 
 // --- map -----------------------------------------------------------------------------
+//
+// Self-hosted base map: vector tiles in basemap/{metro}.pmtiles (read with HTTP range
+// requests), fonts and icons in basemap/assets. Hospitals are one GeoJSON layer.
+
+const BAND_COLORS = { low: "#1b9e77", mid: "#e6a117", high: "#d95f3b", none: "#9aa4b2" };
 
 function initMap() {
-  state.map = L.map("map", { zoomControl: true, attributionControl: true });
-  // OpenStreetMap's own tiles: fine for a private preview; use a keyless vector tile service
-  // (e.g. OpenFreeMap) before public launch, per OSM's tile usage policy.
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 18,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(state.map);
-  state.map.fitBounds(state.meta.bounds, { padding: [20, 20] });
-  drawMarkers(state.hospitals.map((h) => ({ h, price: null, band: "none" })));
+  const protocol = new pmtiles.Protocol();
+  maplibregl.addProtocol("pmtiles", protocol.tile);
+  const base = new URL("basemap/", location.href).href;
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  state.map = new maplibregl.Map({
+    container: "map",
+    bounds: state.meta.bounds.map(([lat, lon]) => [lon, lat]),
+    fitBoundsOptions: { padding: 20 },
+    attributionControl: { compact: true },
+    style: {
+      version: 8,
+      glyphs: base + "assets/fonts/{fontstack}/{range}.pbf",
+      sprite: base + `assets/sprites/v4/${dark ? "dark" : "light"}`,
+      sources: {
+        protomaps: {
+          type: "vector",
+          url: `pmtiles://${base}${METRO}.pmtiles`,
+          attribution: '<a href="https://protomaps.com">Protomaps</a> © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
+        },
+      },
+      layers: basemaps.layers("protomaps", basemaps.namedFlavor(dark ? "dark" : "light"), { lang: "en" }),
+    },
+  });
+  state.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
+  state.mapReady = new Promise((resolve) => state.map.on("load", resolve));
+  state.mapReady.then(() => {
+    state.map.addSource("hospitals", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    state.map.addLayer({
+      id: "hospitals", type: "circle", source: "hospitals",
+      layout: { "circle-sort-key": ["get", "sort"] },
+      paint: {
+        "circle-color": ["get", "color"],
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, ["case", ["get", "priced"], 5, 3.5], 13, ["case", ["get", "priced"], 9, 6]],
+        "circle-stroke-color": ["case", ["get", "active"], "#1f5fbf", "#ffffff"],
+        "circle-stroke-width": ["case", ["get", "active"], 3, 1.5],
+      },
+    });
+    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
+    state.map.on("mousemove", "hospitals", (e) => {
+      state.map.getCanvas().style.cursor = state.item ? "pointer" : "";
+      const f = e.features[0];
+      popup.setLngLat(f.geometry.coordinates).setText(f.properties.label).addTo(state.map);
+    });
+    state.map.on("mouseleave", "hospitals", () => { state.map.getCanvas().style.cursor = ""; popup.remove(); });
+    state.map.on("click", "hospitals", (e) => { if (state.item) openCard(e.features[0].properties.ccn); });
+    drawMarkers(state.lastRows || []);
+  });
 }
 
 function drawMarkers(rowsIn) {
-  for (const m of state.markers.values()) m.remove();
-  state.markers.clear();
+  state.lastRows = rowsIn;
+  const src = state.map?.getSource?.("hospitals");
+  if (!src) return;
   const items = rowsIn.length ? rowsIn : state.hospitals.map((h) => ({ h, price: null, band: "none" }));
-  // Unpriced pins first so priced ones are drawn on top.
-  items.sort((a, b) => (b.band === "none") - (a.band === "none"));
-  for (const r of items) {
-    const icon = L.divIcon({ className: "", html: `<div class="pin ${r.band}"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] });
-    const m = L.marker([r.h.lat, r.h.lon], { icon, title: titleCase(r.h.name), keyboard: false })
-      .bindTooltip(`${titleCase(r.h.name)}${r.price != null ? " · " + money(r.price) : ""}`);
-    if (state.item) m.on("click", () => openCard(r.h.ccn));
-    m.addTo(state.map);
-    state.markers.set(r.h.ccn, m);
-  }
+  src.setData({
+    type: "FeatureCollection",
+    features: items.map((r) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [r.h.lon, r.h.lat] },
+      properties: {
+        ccn: r.h.ccn, color: BAND_COLORS[r.band], priced: r.price != null, sort: r.price != null ? 1 : 0,
+        active: r.h.ccn === state.activeCcn,
+        label: `${titleCase(r.h.name)}${r.price != null ? " · " + money(r.price) : ""}`,
+      },
+    })),
+  });
   const origin = state.zip && state.zips?.[state.zip];
   if (origin && state.item) {
-    const within = items.filter((r) => r.price != null).map((r) => [r.h.lat, r.h.lon]);
-    if (within.length) state.map.fitBounds([origin, ...within], { padding: [30, 30], maxZoom: 13 });
+    const pts = [origin, ...items.filter((r) => r.price != null).map((r) => [r.h.lat, r.h.lon])];
+    const lats = pts.map((p) => p[0]), lons = pts.map((p) => p[1]);
+    state.map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+      { padding: 40, maxZoom: 13, duration: 0 });
   }
 }
 function highlight(ccn) {
-  for (const [id, m] of state.markers) m.getElement()?.firstChild?.classList.toggle("active", id === ccn);
+  state.activeCcn = ccn;
+  drawMarkers(state.lastRows || []);
 }
 
 // --- wiring ----------------------------------------------------------------------------
@@ -602,6 +651,7 @@ function bindUI() {
     state.lang = b.dataset.lang; localSet("lang", state.lang); applyLang();
   }));
   $("card-close").addEventListener("click", () => $("card").close());
+  $("card").addEventListener("close", () => highlight(null));
   $("card").addEventListener("click", (e) => { if (e.target === $("card")) $("card").close(); });
 }
 

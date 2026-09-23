@@ -1,9 +1,9 @@
 import argparse
 
-from . import build, discover, estimate, hospitals, ingest, medicare, storage
+from . import basemap, build, discover, estimate, hospitals, ingest, medicare, storage
 from .metro import Metro
 
-STEPS = ["hospitals", "discover", "ingest", "medicare", "build"]
+STEPS = ["hospitals", "discover", "ingest", "medicare", "build", "basemap"]
 EXTRA = ["estimate", "push", "pull"]
 
 
@@ -12,7 +12,7 @@ def main() -> None:
     parser.add_argument("steps", nargs="+", choices=[*STEPS, *EXTRA, "all"])
     parser.add_argument("--metro", default="chicago")
     parser.add_argument("--keep-raw", action="store_true", help="keep downloaded price files after parsing")
-    parser.add_argument("--force", action="store_true", help="re-ingest files even if unchanged")
+    parser.add_argument("--force", action="store_true", help="redo work even if inputs are unchanged (ingest: re-fetch files; basemap: rebuild tiles)")
     parser.add_argument("--workers", type=int, default=ingest.WORKERS)
     args = parser.parse_args()
 
@@ -32,6 +32,8 @@ def main() -> None:
             storage.push(metro)
         elif step == "pull":
             storage.pull(metro)
+        elif step == "basemap":
+            basemap.run(metro, force=args.force)
         elif step == "estimate":
             estimate.run(metro)
 

@@ -20,6 +20,7 @@ Cloud resources (GCS buckets, Cloud Run, service accounts) are managed with Terr
 | `discover` | Reads each domain's `cms-hpt.txt`, peeks at each price file's header, matches files to hospitals by address | `mrf_index.parquet`, `mrf_listing.parquet` |
 | `ingest` | Downloads each file, parses CSV (tall/wide) or JSON to one schema, deletes the download; skips unchanged files | `charges/{file_id}.parquet` + `.meta.json` |
 | `medicare` | What Medicare actually paid each hospital per inpatient DRG (CMS, public) | `data/staged/_national/medicare_inpatient.parquet` |
+| `basemap` | Self-hosted map tiles (PMTiles extract of OpenStreetMap via Protomaps), fonts and icons | `data/out/_basemap/` |
 | `build` | Normalizes code types and payers, explodes codes, aggregates per code and per service | `rates/{file_id}.parquet` (open dataset), `data/out/{metro}/*.json` (static site) |
 
 Config lives in `config/`:
