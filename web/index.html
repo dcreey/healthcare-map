@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Medical Cost Map</title>
+  <meta name="description" content="What medical care costs at hospitals near you, from prices hospitals are required to publish.">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name" data-i18n="title">Medical Cost Map</span>
+      <span class="brand-area" id="area-name"></span>
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en" aria-pressed="true">English</button>
+      <button type="button" data-lang="es" aria-pressed="false">Español</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel" aria-labelledby="search-label">
+      <form class="search" id="search-form" autocomplete="off" role="search">
+        <label id="search-label" for="q" data-i18n="searchLabel">What do you need?</label>
+        <div class="combo">
+          <input id="q" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Try “having a baby” or “mammogram”"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions">
+          <ul id="suggestions" role="listbox" hidden></ul>
+        </div>
+
+        <div class="filters">
+          <label>
+            <span data-i18n="insuranceLabel">Insurance</span>
+            <select id="insurance"></select>
+          </label>
+          <label class="zip">
+            <span data-i18n="zipLabel">Near ZIP</span>
+            <input id="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="60611">
+          </label>
+          <label>
+            <span data-i18n="distanceLabel">Within</span>
+            <select id="distance">
+              <option value="">—</option>
+              <option value="5">5 mi</option>
+              <option value="10">10 mi</option>
+              <option value="25" selected>25 mi</option>
+              <option value="50">50 mi</option>
+            </select>
+          </label>
+        </div>
+      </form>
+
+      <div id="summary" class="summary" aria-live="polite"></div>
+      <ol id="results" class="results"></ol>
+      <div id="intro" class="intro">
+        <p data-i18n="intro">Search for a medical service to compare what hospitals in the area charge. Every price comes from files hospitals are required by law to publish.</p>
+        <p class="examples" id="examples"></p>
+      </div>
+    </section>
+
+    <section class="map-wrap" aria-label="Map of hospitals">
+      <div id="map"></div>
+      <div class="legend" id="legend" hidden>
+        <span><i class="dot low"></i><span data-i18n="lower">Lower</span></span>
+        <span><i class="dot mid"></i><span data-i18n="middle">Middle</span></span>
+        <span><i class="dot high"></i><span data-i18n="higher">Higher</span></span>
+        <span><i class="dot none"></i><span data-i18n="noPrice">No price</span></span>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="card" class="card" aria-labelledby="card-title">
+    <button type="button" class="close" id="card-close" aria-label="Close">×</button>
+    <div id="card-body"></div>
+  </dialog>
+
+  <footer class="footer">
+    <p data-i18n="disclaimer">Prices are what hospitals say they charge or have agreed with insurers. They are not your bill: what you pay depends on your deductible, copay or coinsurance, and doctors may bill separately.</p>
+    <p class="meta" id="data-meta"></p>
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

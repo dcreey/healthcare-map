@@ -10,6 +10,7 @@ resource "google_project_service" "apis" {
     "storage.googleapis.com",
     "iam.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    "run.googleapis.com",
   ])
   service            = each.value
   disable_on_destroy = false
@@ -139,4 +140,76 @@ resource "google_storage_bucket_iam_member" "pipeline_rw" {
   bucket = each.value
   role   = "roles/storage.objectAdmin"
   member = "serviceAccount:${google_service_account.pipeline.email}"
+}
+
+# --- Private website ----------------------------------------------------------------
+#
+# Cloud Run serves the site bucket with a stock nginx image; the bucket is mounted
+# read-only (Cloud Storage volume), so publishing is just `pipeline push`. Only
+# var.web_viewers may invoke it; they open it with `gcloud run services proxy`.
+
+resource "google_service_account" "web" {
+  account_id   = "web-site"
+  display_name = "Medical Cost Map website (reads the site bucket)"
+  depends_on   = [google_project_service.apis]
+}
+
+resource "google_storage_bucket_iam_member" "web_read_site" {
+  bucket = google_storage_bucket.site.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.web.email}"
+}
+
+resource "google_cloud_run_v2_service" "web" {
+  name                = "web"
+  location            = var.region
+  deletion_protection = false
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  labels              = local.labels
+
+  template {
+    service_account       = google_service_account.web.email
+    execution_environment = "EXECUTION_ENVIRONMENT_GEN2" # required for Cloud Storage volumes
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 2
+    }
+
+    containers {
+      image = var.web_image
+      ports {
+        container_port = 80
+      }
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "512Mi"
+        }
+        cpu_idle = true
+      }
+      volume_mounts {
+        name       = "site"
+        mount_path = "/usr/share/nginx/html"
+      }
+    }
+
+    volumes {
+      name = "site"
+      gcs {
+        bucket    = google_storage_bucket.site.name
+        read_only = true
+      }
+    }
+  }
+
+  depends_on = [google_project_service.apis, google_storage_bucket_iam_member.web_read_site]
+}
+
+resource "google_cloud_run_v2_service_iam_member" "web_viewers" {
+  for_each = toset(var.web_viewers)
+  name     = google_cloud_run_v2_service.web.name
+  location = google_cloud_run_v2_service.web.location
+  role     = "roles/run.invoker"
+  member   = each.value
 }

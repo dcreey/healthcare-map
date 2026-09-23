@@ -21,3 +21,15 @@ variable "raw_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "web_viewers" {
+  description = "Principals allowed to open the private website through `gcloud run services proxy`."
+  type        = list(string)
+  default     = ["user:dcreey@gmail.com"]
+}
+
+variable "web_image" {
+  description = "Stock nginx image that serves the site bucket (mounted read-only); no custom build needed."
+  type        = string
+  default     = "nginx:1.27-alpine"
+}

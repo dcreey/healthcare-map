@@ -1,6 +1,7 @@
 """Sync pipeline data with the GCS buckets defined in infra/terraform.
 
   push   local data/ -> buckets (staged Parquet, static site output, raw downloads if kept)
+         and web/ -> the site bucket root (the website itself)
   pull   buckets -> local data/ (fresh machine: restore staged data so steps run incrementally)
 
 Uses `gcloud storage rsync`: incremental (only changed files move) and parallel.
@@ -37,6 +38,9 @@ def trees(metro: Metro) -> list[Tree]:
         Tree(paths.OUT / metro.id, f"gs://{b['site']}/{metro.id}",
              [*MIRROR, "--cache-control", "public, max-age=3600"]),
         Tree(paths.RAW / metro.id, f"gs://{b['raw']}/{metro.id}", [], pull=False),
+        # The web app lives at the site bucket's root, next to the metro folders. Not mirrored:
+        # deleting unmatched objects at the root would delete the metro data.
+        Tree(paths.ROOT / "web", f"gs://{b['site']}", ["--cache-control", "no-cache"], pull=False),
     ]
 
 

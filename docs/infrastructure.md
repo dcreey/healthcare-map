@@ -48,7 +48,8 @@ Always review the plan before applying. State lives in `gs://healthcare-mapping-
 | `healthcare-mapping-prod-site` | Static output for the website: `{metro}/index.json`, `codes.json`, `hospitals.json`, `code/`, `service/`. Private until `site_public = true`. |
 | `healthcare-mapping-prod-models` | Large artifacts that don't belong in git (reference datasets, models, archives). Versioned. |
 | `pipeline@healthcare-mapping-prod.iam.gserviceaccount.com` | Identity for future scheduled runs; object admin on the four buckets. No keys are created. |
-| APIs | Storage, IAM, Cloud Resource Manager |
+| Cloud Run service `web` | The private website: stock `nginx` image with the site bucket mounted read-only. No container build; publishing is `pipeline push`. Only `web_viewers` (default: dcreey@gmail.com) may invoke it. Its identity `web-site@` can only read the site bucket. |
+| APIs | Storage, IAM, Cloud Resource Manager, Cloud Run |
 
 The bucket names are mirrored in [`config/gcp.yaml`](../config/gcp.yaml), which the pipeline reads. Change Terraform first, then that file.
 
@@ -69,6 +70,18 @@ Measured for Chicago: first push 2 min 20 s (2.4 GB), an unchanged re-push about
 ## Large files
 
 Anything too big for git (reference datasets, models, archives) goes in `gs://healthcare-mapping-prod-models`, never in the repo. Record in the repo what each object is and how it was produced.
+
+## Viewing the private website
+
+```sh
+mise exec -- gcloud run services proxy web --region us-central1 --port 8080
+```
+
+then open http://localhost:8080. The proxy signs requests with your gcloud login; the service itself rejects anonymous requests (403). To give someone else access, add `user:their@email` to `web_viewers` and apply.
+
+The site is `web/` (plain HTML/CSS/JS, no build step) at the site bucket's root, next to `{metro}/` data folders. After `pipeline push`, changes can take up to a minute to appear (the bucket mount caches file listings).
+
+Before a public launch: swap the map tiles from OpenStreetMap's servers to a keyless vector tile service (OSM's tile policy doesn't allow heavy use), put a CDN in front, and review `docs/data-licensing.md`.
 
 ## Making the site public
 

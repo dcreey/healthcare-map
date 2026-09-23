@@ -10,13 +10,17 @@ Outputs:
   out/{metro}/codes.json                every code with a price: [type, code, description, hospitals]
   out/{metro}/code/{TYPE}/{code}.json   prices for one code at each hospital
   out/{metro}/service/{id}.json         prices for one service at each hospital
+  out/{metro}/zips.json                 ZIP code centers in the area (Census), for "distance from ZIP"
+  out/{metro}/meta.json                 area name, map bounds, data dates
 
 Every price in the output is a published number (or a median/min/max of published
 numbers). Nothing is estimated. Medicare benchmarks are what Medicare actually paid
 (CMS Medicare Inpatient Hospitals by Provider and Service), where CMS reports them.
 """
 
+import datetime
 import hashlib
+import inspect
 import json
 import re
 import shutil
@@ -78,6 +82,16 @@ copy (
 """
 
 
+def iso_date(value: str | None) -> str | None:
+    """Hospitals write last_updated_on as 2026-03-31, 3/31/2026 or 03/31/26; return YYYY-MM-DD."""
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%Y/%m/%d", "%m-%d-%Y"):
+        try:
+            return datetime.datetime.strptime((value or "").strip(), fmt).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
 def load_payer_rules() -> tuple[list[tuple[str, re.Pattern]], list[tuple[str, re.Pattern]]]:
     cfg = yaml.safe_load((paths.CONFIG / "payers.yaml").read_text())
     compile_ = lambda rules: [(r["name"], re.compile(r["pattern"], re.I)) for r in rules]
@@ -103,7 +117,7 @@ def run(metro: Metro) -> None:
         select mrf_url, ccn, any_value(last_updated_on) as last_updated_on, any_value(source_page_url) as source_page_url
         from '{staged / 'mrf_index.parquet'}' where http_status = 200 group by all""").fetchall()
     con.execute("create table files (file_id varchar, ccn varchar, mrf_url varchar, last_updated_on varchar, source_page_url varchar)")
-    con.executemany("insert into files values (?, ?, ?, ?, ?)", [(file_id(u), c, u, d, s) for u, c, d, s in idx])
+    con.executemany("insert into files values (?, ?, ?, ?, ?)", [(file_id(u), c, u, iso_date(d), s) for u, c, d, s in idx])
     con.execute(f"create view charges as select * from read_parquet('{staged / 'charges'}/*.parquet')")
 
     # Payer normalization on distinct names only (~1.5k pairs, not 50M rows).
@@ -117,7 +131,8 @@ def run(metro: Metro) -> None:
     # charges (or the payer rules) changed are rebuilt.
     rates_dir = paths.ensure(staged / "rates")
     # Rebuild everything when the SQL or payer rules change; otherwise only changed charge files.
-    version = hashlib.sha1((RATES_SQL + (paths.CONFIG / "payers.yaml").read_text()).encode()).hexdigest()
+    version = hashlib.sha1((RATES_SQL + inspect.getsource(iso_date)
+                            + (paths.CONFIG / "payers.yaml").read_text()).encode()).hexdigest()
     version_file = rates_dir / "_version"
     if not version_file.exists() or version_file.read_text() != version:
         for old in rates_dir.glob("*.parquet"):
@@ -236,6 +251,8 @@ def run(metro: Metro) -> None:
     write_hospitals(con, staged, out)
     n_codes = write_codes(con, out)
     n_services = write_services(con, out)
+    write_zips(con, out)
+    write_meta(con, metro, out)
     print(f"published: {n_codes:,} code files, {n_services} service files -> {out}")
     size = sum(p.stat().st_size for p in out.rglob("*.json"))
     print(f"static output: {size / 1e6:,.1f} MB across {sum(1 for _ in out.rglob('*.json')):,} files")
@@ -283,6 +300,8 @@ def write_hospitals(con, staged, out) -> None:
     cols = ["ccn", "name", "address", "city", "state", "zip", "county", "type", "lat", "lon",
             "price_files", "source_date", "has_insurer_rates"]
     _dump(out / "hospitals.json", [dict(zip(cols, r)) for r in rows])
+    con.execute("create or replace table hospitals_out (ccn varchar, type varchar, lat double, lon double, source_date varchar)")
+    con.executemany("insert into hospitals_out values (?, ?, ?, ?, ?)", [(r[0], r[7], r[8], r[9], r[11]) for r in rows])
 
 
 def write_codes(con, out) -> int:
@@ -339,6 +358,7 @@ def catalog_labels() -> dict[tuple[str, str], str]:
 
 def write_services(con, out) -> int:
     catalog = yaml.safe_load((paths.CONFIG / "services.yaml").read_text())["services"]
+    hospital_type = dict(con.execute("select ccn, type from hospitals_out").fetchall())
     index = []
     for svc in catalog:
         comps = []
@@ -362,7 +382,9 @@ def write_services(con, out) -> int:
                 rank = order[(r["code_type"], r["code"])]
                 if r["ccn"] not in best or rank < best[r["ccn"]]["_rank"]:
                     best[r["ccn"]] = r | {"_rank": rank}
-            hospitals = [_price(r) | {"code_type": r["code_type"], "code": r["code"]} for r in best.values()]
+            excluded = set(svc.get("exclude_hospital_types") or [])
+            hospitals = [_price(r) | {"code_type": r["code_type"], "code": r["code"]} for r in best.values()
+                         if hospital_type.get(r["ccn"]) not in excluded]
             comps.append({"role": comp["role"], "setting": comp["setting"], "codes": codes,
                           "hospitals": sorted(hospitals, key=lambda h: h["ccn"])})
         _dump(out / "service" / f"{svc['id']}.json",
@@ -371,3 +393,38 @@ def write_services(con, out) -> int:
                      | {"hospitals": len({h["ccn"] for c in comps for h in c["hospitals"]})})
     _dump(out / "index.json", {"services": index})
     return len(catalog)
+
+
+ZCTA_GAZETTEER = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip"
+
+
+def write_zips(con, out) -> None:
+    """ZIP code centers (Census ZCTA gazetteer) within ~30 km of the area's hospitals."""
+    import io
+    import zipfile
+
+    import httpx
+
+    cached = paths.ensure(paths.RAW / "census") / "zcta_gazetteer.txt"
+    if not cached.exists():
+        data = httpx.get(ZCTA_GAZETTEER, follow_redirects=True, timeout=120).raise_for_status().content
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            cached.write_bytes(z.read(next(n for n in z.namelist() if n.endswith(".txt"))))
+    rows = con.execute(f"""
+        with b as (select min(lat) - 0.3 as s, max(lat) + 0.3 as n, min(lon) - 0.4 as w, max(lon) + 0.4 as e
+                   from hospitals_out)
+        select trim(GEOID), round(INTPTLAT, 4), round(trim(INTPTLONG)::double, 4)
+        from read_csv('{cached}', delim = '\t', header = true, types = {{'GEOID': 'VARCHAR'}}), b
+        where INTPTLAT between b.s and b.n and trim(INTPTLONG)::double between b.w and b.e""").fetchall()
+    _dump(out / "zips.json", {z: [lat, lon] for z, lat, lon in rows})
+
+
+def write_meta(con, metro: Metro, out) -> None:
+    s, n, w, e, newest, oldest = con.execute(
+        "select min(lat), max(lat), min(lon), max(lon), max(source_date), min(source_date) from hospitals_out"
+    ).fetchone()
+    _dump(out / "meta.json", {
+        "id": metro.id, "name": metro.name, "bounds": [[s, w], [n, e]],
+        "data_dates": {"oldest": oldest, "newest": newest},
+        "built": datetime.date.today().isoformat(),
+    })

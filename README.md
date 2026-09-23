@@ -10,7 +10,9 @@ mise exec -- uv run pipeline push                   # upload staged data + site 
 mise exec -- uv run pipeline estimate               # storage estimate per state / US
 ```
 
-Cloud resources (GCS buckets, service account) are managed with Terraform; see [docs/infrastructure.md](docs/infrastructure.md). What we can publish (CPT codes are AMA-copyrighted) is in [docs/data-licensing.md](docs/data-licensing.md).
+The website is in `web/` (static; reads the JSON in `data/out/{metro}/`). A private version runs on Cloud Run: `mise exec -- gcloud run services proxy web --region us-central1 --port 8080`, then open http://localhost:8080.
+
+Cloud resources (GCS buckets, Cloud Run, service accounts) are managed with Terraform; see [docs/infrastructure.md](docs/infrastructure.md). What we can publish (CPT codes are AMA-copyrighted) is in [docs/data-licensing.md](docs/data-licensing.md).
 
 | Step | What it does | Output |
 | --- | --- | --- |

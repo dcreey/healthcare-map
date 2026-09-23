@@ -8,6 +8,7 @@
 # Every mapping must be checked by a person before it goes live (reviewed: true), because a
 # wrong mapping shows wrong prices. Code types: CPT, HCPCS, MS-DRG, APR-DRG.
 #
+# `exclude_hospital_types` drops hospitals that publish a rate but don't offer the service.
 # `label` is our own plain-language wording. The site shows it instead of the official CPT
 # descriptions, which the AMA copyrights (see docs/data-licensing.md). APR-DRG codes without a
 # severity match the lowest severity ("560" matches "560-1") as well as the bare code.
@@ -20,6 +21,8 @@ services:
       es: [tener un bebé, dar a luz, parto, parto natural]
     category: pregnancy
     reviewed: true
+    # Children's hospitals list birth rates from insurer contracts but don't deliver babies.
+    exclude_hospital_types: [Childrens]
     components:
       - role: facility
         setting: inpatient
@@ -43,6 +46,8 @@ services:
       es: [cesárea, parto por cesárea]
     category: pregnancy
     reviewed: true
+    # Children's hospitals list birth rates from insurer contracts but don't deliver babies.
+    exclude_hospital_types: [Childrens]
     components:
       - role: facility
         setting: inpatient
@@ -410,7 +415,7 @@ services:
       en: [psychotherapy, counseling, talk therapy, mental health visit, therapist]
       es: [psicoterapia, consejería, terapia psicológica, salud mental]
     category: mental-health
-    reviewed: false
+    reviewed: true
     components:
       - role: professional
         setting: outpatient
@@ -425,7 +430,7 @@ services:
       en: [family counseling, couples therapy, family psychotherapy]
       es: [terapia de familia, consejería familiar]
     category: mental-health
-    reviewed: false
+    reviewed: true
     components:
       - role: professional
         setting: outpatient
@@ -439,7 +444,7 @@ services:
       en: [group counseling, support group therapy]
       es: [terapia grupal]
     category: mental-health
-    reviewed: false
+    reviewed: true
     components:
       - role: professional
         setting: outpatient
@@ -451,7 +456,7 @@ services:
       en: [specialist visit, second opinion, consult]
       es: [consulta de especialidad, segunda opinión]
     category: visits
-    reviewed: false
+    reviewed: true
     components:
       - role: professional
         setting: outpatient
@@ -465,7 +470,7 @@ services:
       en: [physical exam, yearly checkup, wellness visit, preventive visit]
       es: [chequeo anual, examen de rutina, consulta preventiva]
     category: visits
-    reviewed: false
+    reviewed: true
     components:
       - role: professional
         setting: outpatient
@@ -480,7 +485,7 @@ services:
       en: [bmp, basic blood chemistry, electrolytes]
       es: [química sanguínea básica, electrolitos]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -492,7 +497,7 @@ services:
       en: [obstetric panel, pregnancy blood work, prenatal labs]
       es: [panel obstétrico, análisis de embarazo]
     category: pregnancy
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -504,7 +509,7 @@ services:
       en: [renal panel, kidney blood test]
       es: [panel renal, prueba de riñón]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -516,7 +521,7 @@ services:
       en: [hepatic panel, liver blood test, lfts]
       es: [panel hepático, prueba del hígado]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -528,7 +533,7 @@ services:
       en: [urinalysis, urine sample test, ua]
       es: [examen general de orina, prueba de orina]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -544,7 +549,7 @@ services:
       en: [psa, prostate specific antigen, prostate screening]
       es: [antígeno prostático, examen de próstata]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -558,7 +563,7 @@ services:
       en: [tsh, thyroid blood test, thyroid stimulating hormone]
       es: [hormona estimulante de la tiroides, examen de tiroides]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -570,7 +575,7 @@ services:
       en: [pt inr, protime, prothrombin time, coumadin test, warfarin test]
       es: [tiempo de protrombina, inr]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -582,7 +587,7 @@ services:
       en: [ptt, aptt, partial thromboplastin time]
       es: [tiempo de tromboplastina parcial]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -594,7 +599,7 @@ services:
       en: [lumbar x-ray, spine x-ray, back xray]
       es: [rayos x de columna lumbar, radiografía lumbar]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -606,7 +611,7 @@ services:
       en: [pelvic ct, cat scan pelvis]
       es: [tac de pelvis, tomografía pélvica]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -618,7 +623,7 @@ services:
       en: [belly ultrasound, abdomen sonogram, gallbladder ultrasound]
       es: [ecografía abdominal, ultrasonido de abdomen]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -630,7 +635,7 @@ services:
       en: [pelvic ultrasound, vaginal ultrasound, internal ultrasound]
       es: [ecografía transvaginal, ultrasonido pélvico]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -642,7 +647,7 @@ services:
       en: [valve replacement, open heart surgery, heart valve repair]
       es: [reemplazo de válvula, cirugía de corazón abierto]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: inpatient
@@ -657,7 +662,7 @@ services:
       en: [lumbar fusion, back fusion surgery, spine surgery]
       es: [fusión lumbar, cirugía de columna]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: inpatient
@@ -676,7 +681,7 @@ services:
       en: [cervical fusion, neck fusion surgery, acdf]
       es: [fusión cervical, cirugía de cuello]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: inpatient
@@ -691,7 +696,7 @@ services:
       en: [hysterectomy, uterus removal, fibroid surgery, ovarian cyst surgery]
       es: [histerectomía, extirpación del útero, cirugía de miomas]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: inpatient
@@ -705,7 +710,7 @@ services:
       en: [lumpectomy, breast biopsy surgery, remove breast lump]
       es: [lumpectomía, cirugía de seno]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -717,7 +722,7 @@ services:
       en: [shoulder scope, shoulder decompression, impingement surgery]
       es: [cirugía de hombro, artroscopía de hombro]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -729,7 +734,7 @@ services:
       en: [knee scope, torn meniscus surgery, meniscectomy]
       es: [cirugía de menisco, artroscopía de rodilla]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -741,7 +746,7 @@ services:
       en: [tonsillectomy, adenoidectomy, tonsils out]
       es: [amigdalectomía, operación de anginas]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -755,7 +760,7 @@ services:
       en: [endoscopic ultrasound rectum, rectal eus]
       es: [ultrasonido endoscópico rectal]
     category: procedures
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -767,7 +772,7 @@ services:
       en: [inguinal hernia surgery, hernia operation]
       es: [operación de hernia, cirugía de hernia]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -781,7 +786,7 @@ services:
       en: [prostate needle biopsy]
       es: [biopsia prostática]
     category: procedures
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -793,7 +798,7 @@ services:
       en: [prostatectomy, robotic prostatectomy, prostate cancer surgery]
       es: [prostatectomía, cirugía de cáncer de próstata]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: inpatient
@@ -808,7 +813,9 @@ services:
       en: [vbac, birth after cesarean, tolac]
       es: [parto vaginal tras cesárea]
     category: pregnancy
-    reviewed: false
+    reviewed: true
+    # Children's hospitals list birth rates from insurer contracts but don't deliver babies.
+    exclude_hospital_types: [Childrens]
     components:
       - role: facility
         setting: inpatient
@@ -830,7 +837,7 @@ services:
       en: [epidural injection, back injection, spinal injection, esi]
       es: [inyección en la columna, inyección epidural]
     category: procedures
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -844,7 +851,7 @@ services:
       en: [transforaminal injection, nerve block, sciatica injection]
       es: [bloqueo nervioso, inyección para ciática]
     category: procedures
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -856,7 +863,7 @@ services:
       en: [yag laser, posterior capsulotomy, cloudy vision after cataract]
       es: [láser yag, capsulotomía]
     category: procedures
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -868,7 +875,7 @@ services:
       en: [ekg, ecg, electrocardiogram, heart tracing]
       es: [electrocardiograma, ecg]
     category: procedures
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -880,7 +887,7 @@ services:
       en: [cardiac cath, heart cath, angiogram]
       es: [cateterismo del corazón, angiografía]
     category: procedures
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
@@ -894,7 +901,7 @@ services:
       en: [polysomnography, sleep apnea test, overnight sleep test]
       es: [polisomnografía, prueba de apnea del sueño]
     category: procedures
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
