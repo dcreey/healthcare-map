@@ -10,7 +10,7 @@ mise exec -- uv run pipeline push                   # upload staged data + site 
 mise exec -- uv run pipeline estimate               # storage estimate per state / US
 ```
 
-Cloud resources (GCS buckets, service account) are managed with Terraform; see [docs/infrastructure.md](docs/infrastructure.md).
+Cloud resources (GCS buckets, service account) are managed with Terraform; see [docs/infrastructure.md](docs/infrastructure.md). What we can publish (CPT codes are AMA-copyrighted) is in [docs/data-licensing.md](docs/data-licensing.md).
 
 | Step | What it does | Output |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Cloud resources (GCS buckets, service account) are managed with Terraform; see [
 
 Config lives in `config/`:
 - `metros/{metro}.yaml`: counties, hospital types, health-system domains, and manual fixes for hospitals' own data errors (each commented)
-- `services.yaml`: plain-language services and the codes that count as the same service; `reviewed: true` only after a person checks it
+- `services.yaml`: plain-language services, the codes that count as the same service, and our own label for each code; `reviewed: true` only after a person checks it
 - `payers.yaml`: regex rules mapping raw payer/plan names to an insurer and product line
 
 Static output (`data/out/{metro}/`): `index.json` (services), `codes.json` (every priced code), `hospitals.json`, `code/{TYPE}/{code}.json`, `service/{id}.json`. Every number is a published price or a median/min/max of published prices. Per-diem rates are counted but excluded from headline statistics.

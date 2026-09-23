@@ -173,7 +173,8 @@ def run(metro: Metro) -> None:
                  median(negotiated_dollar) filter (priced) as neg_median,
                  quantile_cont(negotiated_dollar, 0.75) filter (priced) as neg_p75,
                  max(negotiated_dollar) filter (priced) as neg_max,
-                 any_value(source_date) as source_date
+                 any_value(source_date) as source_date,
+                 mode(description) as hospital_label  -- the hospital's own wording for this code
           from r group by all
         ),
         by_insurer as (
@@ -197,11 +198,33 @@ def run(metro: Metro) -> None:
         left join by_insurer i using (code_type, code, ccn, setting)
         left join medicare m on b.code_type = 'MS-DRG' and m.drg = b.code and m.ccn = b.ccn
         where b.gross is not null or b.cash is not null or b.n_rates > 0""")
+    # Code labels. CPT descriptions (and APR-DRG titles) are copyrighted by the AMA (and 3M), so for
+    # those we show only our own catalog label; MS-DRG titles and HCPCS Level II descriptions are
+    # CMS's and public domain. See docs/data-licensing.md.
+    labels = catalog_labels()
+    con.execute("create table our_labels (code_type varchar, code varchar, label varchar)")
+    con.executemany("insert into our_labels values (?, ?, ?)", [(t, c, l) for (t, c), l in labels.items()])
     con.execute(f"""
         create table code_desc as
-        select r.code_type, r.code, mode(r.description) as description, count(distinct r.ccn) as hospitals
-        from '{rates}' r semi join (select distinct code_type, code from code_hosp) c using (code_type, code)
-        group by all""")
+        with used as (select code_type, code, count(distinct ccn) as hospitals from code_hosp group by all),
+        hosp_text as (
+          select r.code_type, r.code, mode(r.description) as text
+          from '{rates}' r semi join used using (code_type, code)
+          where r.code_type in ('MS-DRG', 'HCPCS') group by all
+        ),
+        cms_drg as (select drg as code, any_value(description) as text from medicare group by 1)
+        select u.code_type, u.code,
+               coalesce(o.label,
+                        case when u.code_type = 'MS-DRG' then coalesce(d.text, h.text)
+                             when u.code_type = 'HCPCS' then h.text end) as description,
+               case when o.label is not null then 'ours'
+                    when u.code_type = 'MS-DRG' and d.text is not null then 'cms'
+                    when u.code_type in ('MS-DRG', 'HCPCS') and h.text is not null then 'hospitals' end as description_source,
+               u.hospitals
+        from used u
+        left join our_labels o using (code_type, code)
+        left join hosp_text h using (code_type, code)
+        left join cms_drg d on u.code_type = 'MS-DRG' and d.code = u.code""")
 
     if out.exists():
         shutil.rmtree(out)
@@ -221,6 +244,8 @@ def _round(v, nd=2):
 def _price(r: dict) -> dict:
     """Compact price record for JSON."""
     p = {"ccn": r["ccn"], "setting": r["setting"]}
+    if r.get("hospital_label"):
+        p["hospital_label"] = r["hospital_label"]
     for k in ("gross", "cash", "min_rate", "max_rate", "neg_min", "neg_p25", "neg_median", "neg_p75", "neg_max"):
         if r.get(k) is not None:
             p[k] = _round(r[k])
@@ -257,8 +282,9 @@ def write_hospitals(con, staged, out) -> None:
 
 
 def write_codes(con, out) -> int:
-    descs = {(t, c): (d, n) for t, c, d, n in con.execute("select * from code_desc").fetchall()}
-    _dump(out / "codes.json", sorted([[t, c, d, n] for (t, c), (d, n) in descs.items()]))
+    descs = {(t, c): (d, src, n) for t, c, d, src, n in con.execute("select * from code_desc").fetchall()}
+    # [type, code, label or null, hospitals]: codes without a label are found by number.
+    _dump(out / "codes.json", sorted([[t, c, d, n] for (t, c), (d, _, n) in descs.items()]))
     national = {drg: {"avg_paid": avg, "patients": n, "year": year}
                 for drg, avg, n, year in con.execute("select * from medicare_national").fetchall()}
     # Stream the (large) result; no other query may run on `con` until it is consumed.
@@ -268,8 +294,8 @@ def write_codes(con, out) -> int:
 
     def flush():
         t, c = key
-        d, _ = descs.get(key, ("", 0))
-        doc = {"type": t, "code": c, "description": d}
+        d, src, _ = descs.get(key, (None, None, 0))
+        doc = {"type": t, "code": c, "description": d, "description_source": src}
         if t == "MS-DRG" and c in national:
             doc["medicare_national"] = national[c]
         _dump(out / "code" / t / f"{c}.json", doc | {"hospitals": group})
@@ -290,6 +316,20 @@ def write_codes(con, out) -> int:
     return n
 
 
+def catalog_labels() -> dict[tuple[str, str], str]:
+    """Our own plain-language label for every code in the service catalog."""
+    catalog = yaml.safe_load((paths.CONFIG / "services.yaml").read_text())["services"]
+    labels = {}
+    for svc in catalog:
+        for comp in svc["components"]:
+            for c in [comp["primary"], *comp.get("alternates", [])]:
+                if c.get("label"):
+                    labels[(c["type"], c["code"])] = c["label"]
+                    if c["type"] == "APR-DRG" and "-" not in c["code"]:
+                        labels.setdefault((c["type"], f"{c['code']}-1"), c["label"] + ", minor severity")
+    return labels
+
+
 def write_services(con, out) -> int:
     catalog = yaml.safe_load((paths.CONFIG / "services.yaml").read_text())["services"]
     index = []
@@ -297,12 +337,16 @@ def write_services(con, out) -> int:
         comps = []
         for comp in svc["components"]:
             codes = [comp["primary"], *comp.get("alternates", [])]
-            order = {(c["type"], c["code"]): i for i, c in enumerate(codes)}
+            order = {}
+            for i, c in enumerate(codes):
+                order.setdefault((c["type"], c["code"]), i)
+                if c["type"] == "APR-DRG" and "-" not in c["code"]:
+                    order.setdefault((c["type"], f"{c['code']}-1"), i)  # lowest severity
             rows = con.execute("""
                 select h.* from code_hosp h
                 semi join (select unnest(?::varchar[]) as code_type, unnest(?::varchar[]) as code) w using (code_type, code)
                 where h.setting in (?, 'both')""",
-                [[c["type"] for c in codes], [c["code"] for c in codes], comp["setting"]]).fetchall()
+                [[t for t, _ in order], [c for _, c in order], comp["setting"]]).fetchall()
             cols = [d[0] for d in con.description]
             # Per hospital: the headline uses the most preferred code the hospital publishes.
             best: dict[str, dict] = {}

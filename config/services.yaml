@@ -7,6 +7,10 @@
 #
 # Every mapping must be checked by a person before it goes live (reviewed: true), because a
 # wrong mapping shows wrong prices. Code types: CPT, HCPCS, MS-DRG, APR-DRG.
+#
+# `label` is our own plain-language wording. The site shows it instead of the official CPT
+# descriptions, which the AMA copyrights (see docs/data-licensing.md). APR-DRG codes without a
+# severity match the lowest severity ("560" matches "560-1") as well as the bare code.
 
 services:
   - id: vaginal-birth
@@ -15,21 +19,21 @@ services:
       en: [having a baby, giving birth, labor and delivery, childbirth, natural birth, delivery]
       es: [tener un bebé, dar a luz, parto, parto natural]
     category: pregnancy
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: inpatient
-        primary: {type: MS-DRG, code: "807"}  # vaginal delivery without CC/MCC
+        primary: {type: MS-DRG, code: "807", label: "Vaginal birth hospital stay, no complications"}  # vaginal delivery without CC/MCC
         alternates:
-          - {type: MS-DRG, code: "806"}  # with CC
-          - {type: MS-DRG, code: "805"}  # with MCC
-          - {type: APR-DRG, code: "560"}
+          - {type: MS-DRG, code: "806", label: "Vaginal birth hospital stay, with complications"}  # with CC
+          - {type: MS-DRG, code: "805", label: "Vaginal birth hospital stay, with major complications"}  # with MCC
+          - {type: APR-DRG, code: "560", label: "Vaginal birth hospital stay"}
       - role: professional
         setting: inpatient
-        primary: {type: CPT, code: "59409"}  # vaginal delivery only
+        primary: {type: CPT, code: "59409", label: "Doctor's fee: vaginal delivery only"}  # vaginal delivery only
         alternates:
-          - {type: CPT, code: "59400"}  # with prenatal and postpartum care
-          - {type: CPT, code: "59410"}  # with postpartum care
+          - {type: CPT, code: "59400", label: "Doctor's fee: vaginal delivery with prenatal and after-birth care"}  # with prenatal and postpartum care
+          - {type: CPT, code: "59410", label: "Doctor's fee: vaginal delivery with after-birth care"}  # with postpartum care
     not_included: [Anesthesia (epidural), Newborn care, Prenatal visits unless billed as 59400]
 
   - id: c-section
@@ -38,24 +42,24 @@ services:
       en: [cesarean, caesarean, cesarean section, planned c-section, having a baby by c-section]
       es: [cesárea, parto por cesárea]
     category: pregnancy
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: inpatient
-        primary: {type: MS-DRG, code: "788"}  # cesarean without sterilization, without CC/MCC
+        primary: {type: MS-DRG, code: "788", label: "C-section hospital stay, no complications"}  # cesarean without sterilization, without CC/MCC
         alternates:
-          - {type: MS-DRG, code: "787"}
-          - {type: MS-DRG, code: "786"}
-          - {type: MS-DRG, code: "785"}  # with sterilization
-          - {type: MS-DRG, code: "784"}
-          - {type: MS-DRG, code: "783"}
-          - {type: APR-DRG, code: "540"}
+          - {type: MS-DRG, code: "787", label: "C-section hospital stay, with complications"}
+          - {type: MS-DRG, code: "786", label: "C-section hospital stay, with major complications"}
+          - {type: MS-DRG, code: "785", label: "C-section with tubes tied, hospital stay, no complications"}  # with sterilization
+          - {type: MS-DRG, code: "784", label: "C-section with tubes tied, hospital stay, with complications"}
+          - {type: MS-DRG, code: "783", label: "C-section with tubes tied, hospital stay, with major complications"}
+          - {type: APR-DRG, code: "540", label: "C-section hospital stay"}
       - role: professional
         setting: inpatient
-        primary: {type: CPT, code: "59514"}  # cesarean delivery only
+        primary: {type: CPT, code: "59514", label: "Doctor's fee: C-section delivery only"}  # cesarean delivery only
         alternates:
-          - {type: CPT, code: "59510"}
-          - {type: CPT, code: "59515"}
+          - {type: CPT, code: "59510", label: "Doctor's fee: C-section with prenatal and after-birth care"}
+          - {type: CPT, code: "59515", label: "Doctor's fee: C-section with after-birth care"}
     not_included: [Anesthesia, Newborn care]
 
   - id: screening-mammogram
@@ -64,13 +68,13 @@ services:
       en: [mammogram, breast cancer screening, routine mammogram, 3d mammogram]
       es: [mamografía, examen de mama]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "77067"}
+        primary: {type: CPT, code: "77067", label: "Screening mammogram, both breasts"}
         alternates:
-          - {type: CPT, code: "77063"}  # 3D (tomosynthesis) add-on
+          - {type: CPT, code: "77063", label: "3D screening mammogram (add-on)"}  # 3D (tomosynthesis) add-on
     notes: Most insurance plans cover screening mammograms at no cost to you.
 
   - id: diagnostic-mammogram
@@ -79,13 +83,13 @@ services:
       en: [follow-up mammogram, breast lump imaging]
       es: [mamografía de seguimiento]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "77066"}  # both breasts
+        primary: {type: CPT, code: "77066", label: "Diagnostic mammogram, both breasts"}  # both breasts
         alternates:
-          - {type: CPT, code: "77065"}  # one breast
+          - {type: CPT, code: "77065", label: "Diagnostic mammogram, one breast"}  # one breast
 
   - id: mri-brain
     name: {en: Brain MRI, es: Resonancia magnética del cerebro}
@@ -93,14 +97,14 @@ services:
       en: [head mri, mri of the brain]
       es: [resonancia de cabeza, rm cerebral]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "70551"}  # without contrast
+        primary: {type: CPT, code: "70551", label: "Brain MRI without contrast dye"}  # without contrast
         alternates:
-          - {type: CPT, code: "70553"}  # without and with contrast
-          - {type: CPT, code: "70552"}  # with contrast
+          - {type: CPT, code: "70553", label: "Brain MRI without and then with contrast dye"}  # without and with contrast
+          - {type: CPT, code: "70552", label: "Brain MRI with contrast dye"}  # with contrast
 
   - id: mri-knee
     name: {en: Knee MRI, es: Resonancia magnética de rodilla}
@@ -108,11 +112,11 @@ services:
       en: [mri of the knee, knee scan]
       es: [resonancia de rodilla]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "73721"}  # without contrast
+        primary: {type: CPT, code: "73721", label: "Knee MRI without contrast dye"}  # without contrast
 
   - id: mri-lower-back
     name: {en: Lower back MRI, es: Resonancia magnética de la espalda baja}
@@ -120,11 +124,11 @@ services:
       en: [lumbar mri, mri lower back, back mri, spine mri]
       es: [resonancia lumbar, resonancia de columna]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "72148"}  # without contrast
+        primary: {type: CPT, code: "72148", label: "Lower back MRI without contrast dye"}  # without contrast
 
   - id: ct-head
     name: {en: Head CT scan, es: Tomografía de cabeza}
@@ -132,11 +136,11 @@ services:
       en: [ct scan head, cat scan head, brain ct]
       es: [tomografía cerebral, tac de cabeza]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "70450"}  # without contrast
+        primary: {type: CPT, code: "70450", label: "Head CT scan without contrast dye"}  # without contrast
 
   - id: ct-abdomen-pelvis
     name: {en: CT scan of abdomen and pelvis, es: Tomografía de abdomen y pelvis}
@@ -144,13 +148,13 @@ services:
       en: [belly ct, abdominal ct, ct abdomen]
       es: [tomografía abdominal, tac de abdomen]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "74177"}  # with contrast
+        primary: {type: CPT, code: "74177", label: "Abdomen and pelvis CT scan with contrast dye"}  # with contrast
         alternates:
-          - {type: CPT, code: "74176"}  # without contrast
+          - {type: CPT, code: "74176", label: "Abdomen and pelvis CT scan without contrast dye"}  # without contrast
 
   - id: chest-x-ray
     name: {en: Chest X-ray, es: Radiografía de tórax}
@@ -158,11 +162,11 @@ services:
       en: [chest xray, lung x-ray]
       es: [rayos x de pecho, radiografía de pecho]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "71046"}  # 2 views
+        primary: {type: CPT, code: "71046", label: "Chest X-ray, two views"}  # 2 views
 
   - id: colonoscopy
     name: {en: Colonoscopy, es: Colonoscopia}
@@ -170,16 +174,16 @@ services:
       en: [colon cancer screening, screening colonoscopy, colon scope]
       es: [colonoscopía, examen de colon]
     category: procedures
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "45378"}  # diagnostic
+        primary: {type: CPT, code: "45378", label: "Colonoscopy to look for a problem"}  # diagnostic
         alternates:
-          - {type: HCPCS, code: "G0121"}  # screening, not high risk
-          - {type: HCPCS, code: "G0105"}  # screening, high risk
-          - {type: CPT, code: "45380"}  # with biopsy
-          - {type: CPT, code: "45385"}  # with polyp removal (snare)
+          - {type: HCPCS, code: "G0121", label: "Screening colonoscopy, average risk"}  # screening, not high risk
+          - {type: HCPCS, code: "G0105", label: "Screening colonoscopy, high risk"}  # screening, high risk
+          - {type: CPT, code: "45380", label: "Colonoscopy with biopsy"}  # with biopsy
+          - {type: CPT, code: "45385", label: "Colonoscopy with polyp removal"}  # with polyp removal (snare)
     not_included: [Anesthesia, Pathology if a biopsy is taken]
 
   - id: upper-endoscopy
@@ -188,13 +192,13 @@ services:
       en: [egd, upper gi endoscopy, stomach scope]
       es: [endoscopía, endoscopia digestiva alta]
     category: procedures
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "43235"}
+        primary: {type: CPT, code: "43235", label: "Upper endoscopy to look for a problem"}
         alternates:
-          - {type: CPT, code: "43239"}  # with biopsy
+          - {type: CPT, code: "43239", label: "Upper endoscopy with biopsy"}  # with biopsy
 
   - id: knee-replacement
     name: {en: Knee replacement, es: Reemplazo de rodilla}
@@ -202,20 +206,20 @@ services:
       en: [total knee replacement, knee arthroplasty, tkr, new knee]
       es: [prótesis de rodilla, artroplastia de rodilla]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: inpatient
-        primary: {type: MS-DRG, code: "470"}  # major hip and knee joint replacement without MCC
+        primary: {type: MS-DRG, code: "470", label: "Hip or knee replacement hospital stay, no major complications"}  # major hip and knee joint replacement without MCC
         alternates:
-          - {type: MS-DRG, code: "469"}
-          - {type: APR-DRG, code: "302"}
+          - {type: MS-DRG, code: "469", label: "Hip or knee replacement hospital stay, with major complications"}
+          - {type: APR-DRG, code: "302", label: "Knee replacement hospital stay"}
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "27447"}
+        primary: {type: CPT, code: "27447", label: "Total knee replacement surgery"}
       - role: professional
         setting: inpatient
-        primary: {type: CPT, code: "27447"}
+        primary: {type: CPT, code: "27447", label: "Total knee replacement surgery"}
 
   - id: hip-replacement
     name: {en: Hip replacement, es: Reemplazo de cadera}
@@ -223,20 +227,20 @@ services:
       en: [total hip replacement, hip arthroplasty, thr, new hip]
       es: [prótesis de cadera, artroplastia de cadera]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: inpatient
-        primary: {type: MS-DRG, code: "470"}
+        primary: {type: MS-DRG, code: "470", label: "Hip or knee replacement hospital stay, no major complications"}
         alternates:
-          - {type: MS-DRG, code: "469"}
-          - {type: APR-DRG, code: "301"}
+          - {type: MS-DRG, code: "469", label: "Hip or knee replacement hospital stay, with major complications"}
+          - {type: APR-DRG, code: "301", label: "Hip replacement hospital stay"}
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "27130"}
+        primary: {type: CPT, code: "27130", label: "Total hip replacement surgery"}
       - role: professional
         setting: inpatient
-        primary: {type: CPT, code: "27130"}
+        primary: {type: CPT, code: "27130", label: "Total hip replacement surgery"}
 
   - id: gallbladder-removal
     name: {en: Gallbladder removal, es: Extirpación de la vesícula biliar}
@@ -244,11 +248,11 @@ services:
       en: [cholecystectomy, lap chole, gallbladder surgery]
       es: [colecistectomía, cirugía de vesícula]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "47562"}  # laparoscopic
+        primary: {type: CPT, code: "47562", label: "Gallbladder removal through small incisions (laparoscopic)"}  # laparoscopic
 
   - id: cataract-surgery
     name: {en: Cataract surgery, es: Cirugía de cataratas}
@@ -256,11 +260,11 @@ services:
       en: [cataract removal, lens replacement]
       es: [operación de cataratas]
     category: surgery
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "66984"}
+        primary: {type: CPT, code: "66984", label: "Cataract removal with new lens"}
 
   - id: emergency-visit
     name: {en: Emergency room visit, es: Visita a la sala de emergencias}
@@ -268,15 +272,15 @@ services:
       en: [er visit, emergency room, ed visit, urgent hospital visit]
       es: [sala de emergencias, visita a urgencias]
     category: visits
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "99284"}  # moderate-high severity
+        primary: {type: CPT, code: "99284", label: "Emergency room visit, level 4"}  # moderate-high severity
         alternates:
-          - {type: CPT, code: "99283"}
-          - {type: CPT, code: "99285"}
-          - {type: CPT, code: "99282"}
+          - {type: CPT, code: "99283", label: "Emergency room visit, level 3"}
+          - {type: CPT, code: "99285", label: "Emergency room visit, level 5 (most serious)"}
+          - {type: CPT, code: "99282", label: "Emergency room visit, level 2"}
     notes: The level (1-5) is set after your visit based on how complex your care was.
 
   - id: office-visit-new
@@ -285,13 +289,13 @@ services:
       en: [new patient visit, first doctor visit, checkup new patient]
       es: [primera consulta, cita con el doctor]
     category: visits
-    reviewed: false
+    reviewed: true
     components:
       - role: professional
         setting: outpatient
-        primary: {type: CPT, code: "99203"}
+        primary: {type: CPT, code: "99203", label: "New patient visit, simple"}
         alternates:
-          - {type: CPT, code: "99204"}
+          - {type: CPT, code: "99204", label: "New patient visit, moderately complex"}
 
   - id: office-visit-established
     name: {en: Doctor visit (returning patient), es: Consulta médica (paciente establecido)}
@@ -299,13 +303,13 @@ services:
       en: [follow-up visit, doctor appointment, office visit]
       es: [consulta de seguimiento, cita médica]
     category: visits
-    reviewed: false
+    reviewed: true
     components:
       - role: professional
         setting: outpatient
-        primary: {type: CPT, code: "99213"}
+        primary: {type: CPT, code: "99213", label: "Returning patient visit, simple"}
         alternates:
-          - {type: CPT, code: "99214"}
+          - {type: CPT, code: "99214", label: "Returning patient visit, moderately complex"}
 
   - id: blood-test-cbc
     name: {en: Complete blood count (CBC), es: Hemograma completo}
@@ -313,11 +317,11 @@ services:
       en: [cbc, blood count, blood test]
       es: [biometría hemática, análisis de sangre]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "85025"}
+        primary: {type: CPT, code: "85025", label: "Complete blood count (CBC)"}
 
   - id: metabolic-panel
     name: {en: Comprehensive metabolic panel, es: Panel metabólico completo}
@@ -325,11 +329,11 @@ services:
       en: [cmp, chemistry panel, blood chemistry]
       es: [química sanguínea]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "80053"}
+        primary: {type: CPT, code: "80053", label: "Comprehensive metabolic panel"}
 
   - id: lipid-panel
     name: {en: Cholesterol test (lipid panel), es: Prueba de colesterol}
@@ -337,11 +341,11 @@ services:
       en: [cholesterol test, lipid panel, lipids]
       es: [perfil de lípidos, colesterol]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "80061"}
+        primary: {type: CPT, code: "80061", label: "Cholesterol (lipid) panel"}
 
   - id: a1c
     name: {en: Diabetes test (A1C), es: Prueba de diabetes (A1C)}
@@ -349,11 +353,11 @@ services:
       en: [hemoglobin a1c, hba1c, blood sugar test]
       es: [hemoglobina glicosilada, prueba de azúcar]
     category: lab
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "83036"}
+        primary: {type: CPT, code: "83036", label: "Hemoglobin A1C diabetes test"}
 
   - id: pregnancy-ultrasound
     name: {en: Pregnancy ultrasound, es: Ultrasonido de embarazo}
@@ -361,13 +365,13 @@ services:
       en: [ob ultrasound, baby ultrasound, sonogram]
       es: [ecografía de embarazo, sonograma]
     category: pregnancy
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "76805"}  # after first trimester
+        primary: {type: CPT, code: "76805", label: "Pregnancy ultrasound after the first trimester"}  # after first trimester
         alternates:
-          - {type: CPT, code: "76801"}  # first trimester
+          - {type: CPT, code: "76801", label: "Pregnancy ultrasound in the first trimester"}  # first trimester
 
   - id: echocardiogram
     name: {en: Heart ultrasound (echocardiogram), es: Ecocardiograma}
@@ -375,11 +379,11 @@ services:
       en: [echo, heart echo, echocardiogram]
       es: [eco del corazón]
     category: imaging
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "93306"}
+        primary: {type: CPT, code: "93306", label: "Heart ultrasound (echocardiogram), complete"}
 
   - id: physical-therapy
     name: {en: Physical therapy session, es: Sesión de fisioterapia}
@@ -387,9 +391,9 @@ services:
       en: [pt, physical therapy, therapeutic exercise]
       es: [terapia física, rehabilitación]
     category: therapy
-    reviewed: false
+    reviewed: true
     components:
       - role: facility
         setting: outpatient
-        primary: {type: CPT, code: "97110"}  # therapeutic exercise, per 15 minutes
+        primary: {type: CPT, code: "97110", label: "Physical therapy exercises, per 15 minutes"}  # therapeutic exercise, per 15 minutes
     notes: Priced per 15 minutes; a session is usually several units.
