@@ -4,15 +4,20 @@ Turns hospital price transparency files into a static, queryable dataset. See `C
 
 ```sh
 mise install                                        # Python 3.13 + uv
-mise exec -- uv run pipeline all --metro chicago    # hospitals, discover, ingest, build
+mise exec -- uv run pipeline pull                   # restore staged data from GCS (fresh machine)
+mise exec -- uv run pipeline all --metro chicago    # hospitals, discover, ingest, medicare, build
+mise exec -- uv run pipeline push                   # upload staged data + site output to GCS
 mise exec -- uv run pipeline estimate               # storage estimate per state / US
 ```
+
+Cloud resources (GCS buckets, service account) are managed with Terraform; see [docs/infrastructure.md](docs/infrastructure.md).
 
 | Step | What it does | Output |
 | --- | --- | --- |
 | `hospitals` | CMS hospital list for the metro, geocoded (Census, then OpenStreetMap) | `data/staged/{metro}/hospitals.parquet` |
 | `discover` | Reads each domain's `cms-hpt.txt`, peeks at each price file's header, matches files to hospitals by address | `mrf_index.parquet`, `mrf_listing.parquet` |
 | `ingest` | Downloads each file, parses CSV (tall/wide) or JSON to one schema, deletes the download; skips unchanged files | `charges/{file_id}.parquet` + `.meta.json` |
+| `medicare` | What Medicare actually paid each hospital per inpatient DRG (CMS, public) | `data/staged/medicare_inpatient.parquet` |
 | `build` | Normalizes code types and payers, explodes codes, aggregates per code and per service | `rates/{file_id}.parquet` (open dataset), `data/out/{metro}/*.json` (static site) |
 
 Config lives in `config/`:

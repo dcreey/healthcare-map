@@ -1,10 +1,10 @@
 import argparse
 
-from . import build, discover, estimate, hospitals, ingest
+from . import build, discover, estimate, hospitals, ingest, medicare, storage
 from .metro import Metro
 
-STEPS = ["hospitals", "discover", "ingest", "build"]
-EXTRA = ["estimate"]
+STEPS = ["hospitals", "discover", "ingest", "medicare", "build"]
+EXTRA = ["estimate", "push", "pull"]
 
 
 def main() -> None:
@@ -24,8 +24,14 @@ def main() -> None:
             discover.run(metro)
         elif step == "ingest":
             ingest.run(metro, keep_raw=args.keep_raw, force=args.force, workers=args.workers)
+        elif step == "medicare":
+            medicare.run(metro)
         elif step == "build":
             build.run(metro)
+        elif step == "push":
+            storage.push(metro)
+        elif step == "pull":
+            storage.pull(metro)
         elif step == "estimate":
             estimate.run(metro)
 

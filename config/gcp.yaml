@@ -1,0 +1,9 @@
+# Mirrors `terraform output` in infra/terraform. Change there first, then here.
+project: healthcare-mapping-prod
+region: us-central1
+buckets:
+  tfstate: healthcare-mapping-prod-tfstate  # created by hand (bootstrap), not by Terraform
+  raw: healthcare-mapping-prod-raw
+  staged: healthcare-mapping-prod-staged
+  site: healthcare-mapping-prod-site
+  models: healthcare-mapping-prod-models

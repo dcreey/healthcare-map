@@ -1,0 +1,70 @@
+# Infrastructure
+
+Everything runs in the GCP project **`healthcare-mapping-prod`** (region `us-central1`). All resources are managed by Terraform in [`infra/terraform`](../infra/terraform), except the Terraform state bucket, which has to exist before Terraform can run.
+
+**Rule: don't create or change resources in the console or with `gcloud`.** Change the Terraform and apply it. The only exception is the one-time bootstrap below.
+
+## Tools
+
+`mise install` installs pinned versions of Terraform and the Google Cloud SDK (see `mise.toml`). Run them through mise, e.g. `mise exec -- terraform ...`.
+
+Authenticate once per machine:
+
+```sh
+mise exec -- gcloud auth login                         # for gcloud commands
+mise exec -- gcloud auth application-default login     # for Terraform and the pipeline
+mise exec -- gcloud config set project healthcare-mapping-prod
+```
+
+## Bootstrap (one time, by hand)
+
+The state bucket is versioned so every state change can be recovered.
+
+```sh
+mise exec -- gcloud storage buckets create gs://healthcare-mapping-prod-tfstate \
+  --project=healthcare-mapping-prod --location=us-central1 \
+  --uniform-bucket-level-access --public-access-prevention
+mise exec -- gcloud storage buckets update gs://healthcare-mapping-prod-tfstate --versioning
+```
+
+## Apply
+
+```sh
+cd infra/terraform
+mise exec -- terraform init
+mise exec -- terraform plan -out=tfplan
+mise exec -- terraform apply tfplan
+```
+
+## What Terraform manages
+
+| Resource | Purpose |
+| --- | --- |
+| `healthcare-mapping-prod-raw` | Price files as downloaded, only when the pipeline runs with `--keep-raw`. Deleted after 30 days, no soft delete; they can always be re-fetched. |
+| `healthcare-mapping-prod-staged` | The pipeline's working Parquet: `{metro}/hospitals.parquet`, `mrf_index.parquet`, `charges/`, `rates/` (the open dataset), and `_national/` (Medicare benchmark). Versioned: the 3 newest overwritten versions are kept for 14 days so a bad run can be rolled back. |
+| `healthcare-mapping-prod-site` | Static output for the website: `{metro}/index.json`, `codes.json`, `hospitals.json`, `code/`, `service/`. Private until `site_public = true`. |
+| `healthcare-mapping-prod-models` | Large artifacts that don't belong in git (reference datasets, models, archives). Versioned. |
+| `pipeline@healthcare-mapping-prod.iam.gserviceaccount.com` | Identity for future scheduled runs; object admin on the four buckets. No keys are created. |
+| APIs | Storage, IAM, Cloud Resource Manager |
+
+The bucket names are mirrored in [`config/gcp.yaml`](../config/gcp.yaml), which the pipeline reads. Change Terraform first, then that file.
+
+## Data flow
+
+The pipeline runs locally and syncs with the buckets:
+
+```sh
+mise exec -- uv run pipeline pull                       # fresh machine: restore staged data
+mise exec -- uv run pipeline all                        # incremental: only changed price files are fetched
+mise exec -- uv run pipeline push                       # upload staged data and site output
+```
+
+`push` and `pull` use `gcloud storage rsync`, so only changed files move. Staged data and site output are mirrored, so files the pipeline deleted (e.g. a hospital whose file started failing) are deleted in the bucket too; the staged bucket's versioning keeps the old copies for 14 days.
+
+## Making the site public
+
+Set `site_public = true` (in a `terraform.tfvars` or with `-var`) and apply. This grants `allUsers` read access on the site bucket only. Put a CDN (Cloud CDN or Cloudflare) in front before launch.
+
+## Costs
+
+At Chicago scale everything is well under $1/month: about 2 GB staged + 0.4 GB site output in Standard storage. At US scale the estimate is ~55 GB staged + ~30 GB site output (see `pipeline estimate`), about $2/month storage plus egress when the site serves traffic.

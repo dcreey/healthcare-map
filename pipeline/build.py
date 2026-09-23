@@ -12,7 +12,8 @@ Outputs:
   out/{metro}/service/{id}.json         prices for one service at each hospital
 
 Every price in the output is a published number (or a median/min/max of published
-numbers). Nothing is estimated.
+numbers). Nothing is estimated. Medicare benchmarks are what Medicare actually paid
+(CMS Medicare Inpatient Hospitals by Provider and Service), where CMS reports them.
 """
 
 import hashlib
@@ -137,6 +138,18 @@ def run(metro: Metro) -> None:
 
     # --- per code, per hospital -------------------------------------------------------
     # Only priced public codes; modifiers are kept out of the headline (a modifier changes the service).
+    medicare_file = paths.STAGED / "medicare_inpatient.parquet"
+    if medicare_file.exists():
+        con.execute(f"create view medicare as select * from '{medicare_file}'")
+    else:
+        con.execute("create table medicare (ccn varchar, drg varchar, description varchar, discharges int, "
+                    "avg_charge double, avg_total_payment double, avg_medicare_payment double, data_year varchar)")
+    # National Medicare average per DRG, discharge-weighted: context where a hospital has none.
+    con.execute("""create table medicare_national as
+        select drg, round(sum(avg_total_payment * discharges) / sum(discharges), 2) as avg,
+               sum(discharges)::int as n, any_value(data_year) as year
+        from medicare group by drg""")
+
     # A negotiated dollar amount counts toward the headline only when it is a price for the whole
     # service: per-diem rates are per day, so they are counted but kept out of the statistics.
     con.execute(f"""
@@ -177,10 +190,12 @@ def run(metro: Metro) -> None:
                 from r where priced and product is not null group by all)
           group by all
         )
-        select b.*, p.products, i.insurers
+        select b.*, p.products, i.insurers,
+               m.avg_total_payment as medicare_avg, m.discharges as medicare_n, m.data_year as medicare_year
         from base b
         left join by_product p using (code_type, code, ccn, setting)
         left join by_insurer i using (code_type, code, ccn, setting)
+        left join medicare m on b.code_type = 'MS-DRG' and m.drg = b.code and m.ccn = b.ccn
         where b.gross is not null or b.cash is not null or b.n_rates > 0""")
     con.execute(f"""
         create table code_desc as
@@ -216,6 +231,8 @@ def _price(r: dict) -> dict:
         p["products"] = dict(sorted(r["products"].items()))
     if r.get("insurers"):
         p["insurers"] = dict(sorted(r["insurers"].items()))
+    if r.get("medicare_avg"):
+        p["medicare"] = {"avg_paid": _round(r["medicare_avg"]), "patients": r["medicare_n"], "year": r["medicare_year"]}
     if r.get("source_date"):
         p["source_date"] = r["source_date"]
     return p
@@ -242,6 +259,9 @@ def write_hospitals(con, staged, out) -> None:
 def write_codes(con, out) -> int:
     descs = {(t, c): (d, n) for t, c, d, n in con.execute("select * from code_desc").fetchall()}
     _dump(out / "codes.json", sorted([[t, c, d, n] for (t, c), (d, n) in descs.items()]))
+    national = {drg: {"avg_paid": avg, "patients": n, "year": year}
+                for drg, avg, n, year in con.execute("select * from medicare_national").fetchall()}
+    # Stream the (large) result; no other query may run on `con` until it is consumed.
     cur = con.execute("select * from code_hosp order by code_type, code, ccn")
     cols = [d[0] for d in cur.description]
     n, key, group = 0, None, []
@@ -249,7 +269,10 @@ def write_codes(con, out) -> int:
     def flush():
         t, c = key
         d, _ = descs.get(key, ("", 0))
-        _dump(out / "code" / t / f"{c}.json", {"type": t, "code": c, "description": d, "hospitals": group})
+        doc = {"type": t, "code": c, "description": d}
+        if t == "MS-DRG" and c in national:
+            doc["medicare_national"] = national[c]
+        _dump(out / "code" / t / f"{c}.json", doc | {"hospitals": group})
 
     while batch := cur.fetchmany(50_000):
         for row in batch:
