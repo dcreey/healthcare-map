@@ -1,17 +1,29 @@
-"""Step 4: normalize, aggregate and publish static files.
+"""Step 4: normalize, aggregate and publish static files, nationwide.
 
-Inputs: staged/{metro}/charges/*.parquet, mrf_index.parquet, hospitals.parquet,
+Reads every region staged under staged/{id}/ (each produced by `hospitals`/`discover`/`ingest`
+for a config/metros/*.yaml region) and unions them into one dataset, deduped by hospital CCN and
+by source file_id (a hospital ingested under two region configs — e.g. Rush University is in both
+`chicago` and `illinois` — must not be counted twice).
+
+Inputs: staged/*/charges/*.parquet, mrf_index.parquet, hospitals.parquet,
 config/payers.yaml, config/services.yaml.
 
-Outputs:
-  staged/{metro}/rates/{file_id}.parquet cleaned row-level dataset (the open download)
-  out/{metro}/hospitals.json            map pins and source info
-  out/{metro}/index.json                services + synonyms (small; loaded first)
-  out/{metro}/codes.json                every code with a price: [type, code, description, hospitals]
-  out/{metro}/code/{TYPE}/{code}.json   prices for one code at each hospital
-  out/{metro}/service/{id}.json         prices for one service at each hospital
-  out/{metro}/zips.json                 ZIP code centers in the area (Census), for "distance from ZIP"
-  out/{metro}/meta.json                 area name, map bounds, data dates
+Outputs (all under out/data/, published to gs://{site}/data/):
+  hospitals.json                 every hospital: map pins and source info
+  index.json                     services + synonyms (small; loaded first)
+  codes.json                     every code with a price: [type, code, description, hospitals]
+  zips.json                      every US ZIP code center (Census), for "distance from ZIP"
+  zip3.json                      one centroid per 3-digit ZIP prefix, for deciding which nearby
+                                  service/code shards the frontend needs to fetch
+  meta.json                      map bounds, data dates
+  code/{TYPE}/{code}/meta.json   description for one code (no hospitals)
+  code/{TYPE}/{code}/{zip3}.json prices for one code, at hospitals in that ZIP3 only
+  service/{id}/meta.json         name, category, codes for one service (no hospitals)
+  service/{id}/{zip3}.json       prices for one service, at hospitals in that ZIP3 only
+
+Each region's row-level dataset (staged/{id}/rates/{file_id}.parquet, the open download) is
+still written per region, since ingest fetches per-region raw files; the union step below just
+dedupes by file_id when reading them back for aggregation.
 
 Every price in the output is a published number (or a median/min/max of published
 numbers). Nothing is estimated. Medicare benchmarks are what Medicare actually paid
@@ -24,13 +36,13 @@ import inspect
 import json
 import re
 import shutil
+from pathlib import Path
 
 import duckdb
 import yaml
 
 from . import paths
 from .ingest import file_id
-from .metro import Metro
 
 PUBLIC_CODE_TYPES = ("CPT", "HCPCS", "MS-DRG", "APR-DRG")
 # Code sets owned by the AMA (CPT) and 3M (APR-DRG): the site publishes only codes in our
@@ -105,20 +117,35 @@ def classify_payer(payer: str | None, plan: str | None, insurers, products) -> t
     return insurer, product
 
 
-def run(metro: Metro) -> None:
-    staged = paths.STAGED / metro.id
-    out = paths.OUT / metro.id
+def staged_regions() -> list[Path]:
+    """Every staged/{id}/ region, from any config/metros/*.yaml already ingested."""
+    return sorted(p for p in paths.STAGED.iterdir() if p.is_dir() and p.name != "_national")
+
+
+def run() -> None:
+    regions = staged_regions()
+    if not regions:
+        raise SystemExit("no staged/{region} data found; run hospitals/discover/ingest first")
+    out = paths.ensure(paths.OUT / "data")
     con = duckdb.connect(config={"memory_limit": "8GB", "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
     con.execute("set enable_progress_bar = false")
     con.execute("set preserve_insertion_order = false")  # lets large COPYs stream
 
-    # file_id -> hospital(s) and source info.
+    # One hospital directory, deduped by CCN: the same hospital can be staged under more than
+    # one region config (e.g. Rush University is in both `chicago` and `illinois`).
+    con.execute(f"""
+        create table hospitals as
+        select * from read_parquet('{paths.STAGED}/*/hospitals.parquet')
+        qualify row_number() over (partition by ccn order by ccn) = 1""")
+    con.execute("create table ccn_zip3 as select ccn, left(zip, 3) as zip3 from hospitals")
+
+    # file_id -> hospital(s) and source info, unioned and deduped the same way.
     idx = con.execute(f"""
         select mrf_url, ccn, any_value(last_updated_on) as last_updated_on, any_value(source_page_url) as source_page_url
-        from '{staged / 'mrf_index.parquet'}' where http_status = 200 group by all""").fetchall()
+        from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200 group by all""").fetchall()
     con.execute("create table files (file_id varchar, ccn varchar, mrf_url varchar, last_updated_on varchar, source_page_url varchar)")
     con.executemany("insert into files values (?, ?, ?, ?, ?)", [(file_id(u), c, u, iso_date(d), s) for u, c, d, s in idx])
-    con.execute(f"create view charges as select * from read_parquet('{staged / 'charges'}/*.parquet')")
+    con.execute(f"create view charges as select * from read_parquet('{paths.STAGED}/*/charges/*.parquet')")
 
     # Payer normalization on distinct names only (~1.5k pairs, not 50M rows).
     insurers, products = load_payer_rules()
@@ -128,32 +155,44 @@ def run(metro: Metro) -> None:
                     [(p, q, *classify_payer(p, q, insurers, products)) for p, q in pairs])
 
     # Row-level dataset, one Parquet per source file: bounded memory, and only files whose
-    # charges (or the payer rules) changed are rebuilt.
-    rates_dir = paths.ensure(staged / "rates")
-    # Rebuild everything when the SQL or payer rules change; otherwise only changed charge files.
+    # charges (or the payer rules) changed are rebuilt. Still written per region (that's where
+    # `ingest` put the raw charges), deduped by file_id below since two regions can share a file.
     version = hashlib.sha1((RATES_SQL + inspect.getsource(iso_date)
                             + (paths.CONFIG / "payers.yaml").read_text()).encode()).hexdigest()
-    version_file = rates_dir / "_version"
-    if not version_file.exists() or version_file.read_text() != version:
-        for old in rates_dir.glob("*.parquet"):
-            old.unlink()
-        version_file.write_text(version)
-    charge_files = sorted((staged / "charges").glob("*.parquet"))
-    live = {f.stem for f in charge_files}
-    for stale in rates_dir.glob("*.parquet"):
-        if stale.stem not in live:
-            stale.unlink()
-    rebuilt = 0
-    for cf in charge_files:
-        dest = rates_dir / cf.name
-        if dest.exists() and dest.stat().st_mtime > cf.stat().st_mtime:
+    rebuilt, n_regions = 0, 0
+    for region in regions:
+        rates_dir = paths.ensure(region / "rates")
+        version_file = rates_dir / "_version"
+        if not version_file.exists() or version_file.read_text() != version:
+            for old in rates_dir.glob("*.parquet"):
+                old.unlink()
+            version_file.write_text(version)
+        charge_files = sorted((region / "charges").glob("*.parquet"))
+        if not charge_files:
             continue
-        con.execute(RATES_SQL.format(src=cf, dest=dest))
-        rebuilt += 1
-    rates = f"{rates_dir}/*.parquet"
-    n_rates = con.execute(f"select count(*) from '{rates}'").fetchone()[0]
-    size = sum(p.stat().st_size for p in rates_dir.glob("*.parquet"))
-    print(f"rates: rebuilt {rebuilt} of {len(charge_files)} files; {n_rates:,} rows, {size / 1e6:,.0f} MB -> {rates_dir}")
+        n_regions += 1
+        live = {f.stem for f in charge_files}
+        for stale in rates_dir.glob("*.parquet"):
+            if stale.stem not in live:
+                stale.unlink()
+        for cf in charge_files:
+            dest = rates_dir / cf.name
+            if dest.exists() and dest.stat().st_mtime > cf.stat().st_mtime:
+                continue
+            con.execute(RATES_SQL.format(src=cf, dest=dest))
+            rebuilt += 1
+
+    # One rates file per file_id nationwide: a file ingested under two regions is byte-identical
+    # in both, so take the first copy rather than double-count its rows.
+    rate_files: dict[str, Path] = {}
+    for region in regions:
+        for p in sorted((region / "rates").glob("*.parquet")):
+            rate_files.setdefault(p.stem, p)
+    rates_sql = "[" + ",".join(f"'{p}'" for p in rate_files.values()) + "]"
+    n_rates = con.execute(f"select count(*) from read_parquet({rates_sql})").fetchone()[0]
+    size = sum(p.stat().st_size for p in rate_files.values())
+    print(f"rates: rebuilt {rebuilt} files across {n_regions} regions; {len(rate_files):,} unique files, "
+          f"{n_rates:,} rows, {size / 1e6:,.0f} MB")
 
     # --- per code, per hospital -------------------------------------------------------
     # Only priced public codes; modifiers are kept out of the headline (a modifier changes the service).
@@ -163,6 +202,12 @@ def run(metro: Metro) -> None:
     else:
         con.execute("create table medicare (ccn varchar, drg varchar, description varchar, discharges int, "
                     "avg_charge double, avg_total_payment double, avg_medicare_payment double, data_year varchar)")
+    quality_file = paths.NATIONAL / "quality.parquet"
+    if quality_file.exists():
+        con.execute(f"create view quality as select * from '{quality_file}'")
+    else:
+        con.execute("create table quality (ccn varchar, hcahps_star int, psi90_score double, "
+                    "psi90_compare varchar, hipknee_score double, hipknee_compare varchar)")
     # National Medicare average per DRG, discharge-weighted: context where a hospital has none.
     con.execute("""create table medicare_national as
         select drg, round(sum(avg_total_payment * discharges) / sum(discharges), 2) as avg,
@@ -176,7 +221,7 @@ def run(metro: Metro) -> None:
         with r as (
           select *, coalesce(setting, 'both') as setting_,
                  negotiated_dollar > 0 and coalesce(methodology, '') <> 'per diem' as priced
-          from '{rates}'
+          from read_parquet({rates_sql})
           where code_type in {PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '')
             -- Only well-formed codes: hospital files contain junk like "G0/16" in code columns.
             and case code_type when 'CPT' then regexp_full_match(code, '[0-9]{{4}}[0-9A-Z]')
@@ -233,7 +278,7 @@ def run(metro: Metro) -> None:
         with used as (select code_type, code, count(distinct ccn) as hospitals from code_hosp group by all),
         hosp_text as (
           select r.code_type, r.code, mode(r.description) as text
-          from '{rates}' r semi join used using (code_type, code)
+          from read_parquet({rates_sql}) r semi join used using (code_type, code)
           where r.code_type in ('MS-DRG', 'HCPCS') group by all
         ),
         cms_drg as (select drg as code, any_value(description) as text from medicare group by 1)
@@ -250,16 +295,18 @@ def run(metro: Metro) -> None:
         left join hosp_text h using (code_type, code)
         left join cms_drg d on u.code_type = 'MS-DRG' and d.code = u.code""")
 
-    if out.exists():
-        shutil.rmtree(out)
-    paths.ensure(out)
-    write_hospitals(con, staged, out)
+    for name in ("hospitals.json", "index.json", "codes.json", "zips.json", "zip3.json", "meta.json", "code", "service"):
+        p = out / name
+        if p.is_dir():
+            shutil.rmtree(p)
+        elif p.exists():
+            p.unlink()
+    write_hospitals(con, out)
     n_codes = write_codes(con, out)
     n_services = write_services(con, out)
     write_zips(con, out)
-    write_meta(con, metro, out)
-    write_metro_index()
-    print(f"published: {n_codes:,} code files, {n_services} service files -> {out}")
+    write_meta(con, out)
+    print(f"published: {n_codes:,} code shards, {n_services} service shards -> {out}")
     size = sum(p.stat().st_size for p in out.rglob("*.json"))
     print(f"static output: {size / 1e6:,.1f} MB across {sum(1 for _ in out.rglob('*.json')):,} files")
 
@@ -295,19 +342,23 @@ def _dump(path, obj) -> None:
     path.write_text(json.dumps(obj, separators=(",", ":"), ensure_ascii=False))
 
 
-def write_hospitals(con, staged, out) -> None:
-    rows = con.execute(f"""
+def write_hospitals(con, out) -> None:
+    rows = con.execute("""
         select h.ccn, h.name, h.address, h.city, h.state, h.zip, h.county, h.hospital_type, h.lat, h.lon,
+               h.cms_star_rating, q.hcahps_star, q.psi90_score, q.psi90_compare, q.hipknee_score, q.hipknee_compare,
                list(distinct f.mrf_url) filter (f.mrf_url is not null) as price_files,
                max(f.last_updated_on) as source_date,
                (select count(*) > 0 from code_hosp c where c.ccn = h.ccn and c.n_rates > 0) as has_insurer_rates
-        from '{staged / 'hospitals.parquet'}' h left join files f using (ccn)
+        from hospitals h
+        left join files f using (ccn)
+        left join quality q using (ccn)
         group by all order by h.name""").fetchall()
     cols = ["ccn", "name", "address", "city", "state", "zip", "county", "type", "lat", "lon",
+            "cms_star_rating", "hcahps_star", "psi90_score", "psi90_compare", "hipknee_score", "hipknee_compare",
             "price_files", "source_date", "has_insurer_rates"]
     _dump(out / "hospitals.json", [dict(zip(cols, r)) for r in rows])
     con.execute("create or replace table hospitals_out (ccn varchar, type varchar, lat double, lon double, source_date varchar)")
-    con.executemany("insert into hospitals_out values (?, ?, ?, ?, ?)", [(r[0], r[7], r[8], r[9], r[11]) for r in rows])
+    con.executemany("insert into hospitals_out values (?, ?, ?, ?, ?)", [(r[0], r[7], r[8], r[9], r[17]) for r in rows])
 
 
 def write_codes(con, out) -> int:
@@ -319,23 +370,28 @@ def write_codes(con, out) -> int:
     _dump(out / "codes.json", sorted([[t, c, d, n] for (t, c), (d, _, n) in descs.items()]))
     national = {drg: {"avg_paid": avg, "patients": n, "year": year}
                 for drg, avg, n, year in con.execute("select * from medicare_national").fetchall()}
-    # Stream the (large) result; no other query may run on `con` until it is consumed.
-    cur = con.execute(f"select * from code_hosp h where {published} order by code_type, code, ccn")
+    for (t, c), (d, src, _) in descs.items():
+        doc = {"type": t, "code": c, "description": d, "description_source": src}
+        if t == "MS-DRG" and c in national:
+            doc["medicare_national"] = national[c]
+        _dump(out / "code" / t / c / "meta.json", doc)
+    # Stream the (large) result, grouped by code and ZIP3: no other query may run on `con` until
+    # it is consumed.
+    cur = con.execute(f"""
+        select h.*, z.zip3 from code_hosp h
+        join ccn_zip3 z on z.ccn = h.ccn
+        where {published} order by h.code_type, h.code, z.zip3, h.ccn""")
     cols = [d[0] for d in cur.description]
     n, key, group = 0, None, []
 
     def flush():
-        t, c = key
-        d, src, _ = descs.get(key, (None, None, 0))
-        doc = {"type": t, "code": c, "description": d, "description_source": src}
-        if t == "MS-DRG" and c in national:
-            doc["medicare_national"] = national[c]
-        _dump(out / "code" / t / f"{c}.json", doc | {"hospitals": group})
+        t, c, z = key
+        _dump(out / "code" / t / c / f"{z}.json", {"hospitals": group})
 
     while batch := cur.fetchmany(50_000):
         for row in batch:
             r = dict(zip(cols, row))
-            k = (r["code_type"], r["code"])
+            k = (r["code_type"], r["code"], r["zip3"])
             if k != key and key is not None:
                 flush()
                 n += 1
@@ -367,17 +423,21 @@ def write_services(con, out) -> int:
     hospital_type = dict(con.execute("select ccn, type from hospitals_out").fetchall())
     index = []
     for svc in catalog:
-        comps = []
-        for comp in svc["components"]:
+        comp_meta = []  # role/setting/codes only, shared by every ZIP3 shard
+        by_zip3: dict[str, list[list[dict]]] = {}  # zip3 -> [hospitals per component, in order]
+        total_hospitals = 0
+        for i, comp in enumerate(svc["components"]):
             codes = [comp["primary"], *comp.get("alternates", [])]
+            comp_meta.append({"role": comp["role"], "setting": comp["setting"], "codes": codes})
             order = {}
-            for i, c in enumerate(codes):
-                order.setdefault((c["type"], c["code"]), i)
+            for j, c in enumerate(codes):
+                order.setdefault((c["type"], c["code"]), j)
                 if c["type"] == "APR-DRG" and "-" not in c["code"]:
-                    order.setdefault((c["type"], f"{c['code']}-1"), i)  # lowest severity
+                    order.setdefault((c["type"], f"{c['code']}-1"), j)  # lowest severity
             rows = con.execute("""
-                select h.* from code_hosp h
+                select h.*, z.zip3 from code_hosp h
                 semi join (select unnest(?::varchar[]) as code_type, unnest(?::varchar[]) as code) w using (code_type, code)
+                join ccn_zip3 z on z.ccn = h.ccn
                 where h.setting in (?, 'both')""",
                 [[t for t, _ in order], [c for _, c in order], comp["setting"]]).fetchall()
             cols = [d[0] for d in con.description]
@@ -389,14 +449,21 @@ def write_services(con, out) -> int:
                 if r["ccn"] not in best or rank < best[r["ccn"]]["_rank"]:
                     best[r["ccn"]] = r | {"_rank": rank}
             excluded = set(svc.get("exclude_hospital_types") or [])
-            hospitals = [_price(r) | {"code_type": r["code_type"], "code": r["code"]} for r in best.values()
-                         if hospital_type.get(r["ccn"]) not in excluded]
-            comps.append({"role": comp["role"], "setting": comp["setting"], "codes": codes,
-                          "hospitals": sorted(hospitals, key=lambda h: h["ccn"])})
-        _dump(out / "service" / f"{svc['id']}.json",
-              {k: svc.get(k) for k in ("id", "name", "category", "notes", "not_included", "reviewed")} | {"components": comps})
+            for r in best.values():
+                if hospital_type.get(r["ccn"]) in excluded:
+                    continue
+                total_hospitals += 1
+                bucket = by_zip3.setdefault(r["zip3"], [[] for _ in svc["components"]])
+                bucket[i].append(_price(r) | {"code_type": r["code_type"], "code": r["code"]})
+        meta = {k: svc.get(k) for k in ("id", "name", "category", "notes", "not_included", "reviewed")}
+        _dump(out / "service" / svc["id"] / "meta.json", meta | {"components": comp_meta})
+        for zip3, per_comp in by_zip3.items():
+            for hs in per_comp:
+                hs.sort(key=lambda h: h["ccn"])
+            _dump(out / "service" / svc["id"] / f"{zip3}.json",
+                  {"components": [{"hospitals": hs} for hs in per_comp]})
         index.append({k: svc.get(k) for k in ("id", "name", "synonyms", "category", "reviewed")}
-                     | {"hospitals": len({h["ccn"] for c in comps for h in c["hospitals"]})})
+                     | {"hospitals": total_hospitals})
     _dump(out / "index.json", {"services": index})
     return len(catalog)
 
@@ -405,7 +472,9 @@ ZCTA_GAZETTEER = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024
 
 
 def write_zips(con, out) -> None:
-    """ZIP code centers (Census ZCTA gazetteer) within ~30 km of the area's hospitals."""
+    """Every US ZIP code center (Census ZCTA gazetteer), for 'distance from ZIP', plus a ZIP3
+    (3-digit prefix) centroid table the frontend uses to decide which nearby service/code
+    shards to fetch for the hospitals currently in view."""
     import io
     import zipfile
 
@@ -417,29 +486,22 @@ def write_zips(con, out) -> None:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             cached.write_bytes(z.read(next(n for n in z.namelist() if n.endswith(".txt"))))
     rows = con.execute(f"""
-        with b as (select min(lat) - 0.3 as s, max(lat) + 0.3 as n, min(lon) - 0.4 as w, max(lon) + 0.4 as e
-                   from hospitals_out)
         select trim(GEOID), round(INTPTLAT, 4), round(trim(INTPTLONG)::double, 4)
-        from read_csv('{cached}', delim = '\t', header = true, types = {{'GEOID': 'VARCHAR'}}), b
-        where INTPTLAT between b.s and b.n and trim(INTPTLONG)::double between b.w and b.e""").fetchall()
+        from read_csv('{cached}', delim = '\t', header = true, types = {{'GEOID': 'VARCHAR'}})""").fetchall()
     _dump(out / "zips.json", {z: [lat, lon] for z, lat, lon in rows})
+    zip3 = con.execute(f"""
+        select left(trim(GEOID), 3), round(avg(INTPTLAT), 3), round(avg(trim(INTPTLONG)::double), 3)
+        from read_csv('{cached}', delim = '\t', header = true, types = {{'GEOID': 'VARCHAR'}})
+        group by 1""").fetchall()
+    _dump(out / "zip3.json", {z: [lat, lon] for z, lat, lon in zip3})
 
 
-def write_metro_index() -> None:
-    """index/metros.json: every built area, for the website's area picker."""
-    metros = []
-    for meta in sorted(paths.OUT.glob("*/meta.json")):
-        m = json.loads(meta.read_text())
-        metros.append({"id": m["id"], "name": m["name"], "bounds": m["bounds"]})
-    _dump(paths.OUT / "_index" / "metros.json", metros)
-
-
-def write_meta(con, metro: Metro, out) -> None:
+def write_meta(con, out) -> None:
     s, n, w, e, newest, oldest = con.execute(
         "select min(lat), max(lat), min(lon), max(lon), max(source_date), min(source_date) from hospitals_out"
     ).fetchone()
     _dump(out / "meta.json", {
-        "id": metro.id, "name": metro.name, "bounds": [[s, w], [n, e]],
+        "id": "usa", "name": "United States", "bounds": [[s, w], [n, e]],
         "data_dates": {"oldest": oldest, "newest": newest},
         "built": datetime.date.today().isoformat(),
     })

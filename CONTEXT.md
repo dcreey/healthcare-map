@@ -121,6 +121,7 @@ Next steps:
 - [ ] Map the chosen services to codes and plain-language names
 - [ ] Sketch the map and hospital card on mobile
 - [ ] Show a prototype to 10–15 people and watch whether they understand it at a glance
+- [ ] **Zoom-level aggregation on the map.** Zoomed out, show area-level price bands (min/median/max, color-coded) instead of individual pins; only reveal per-hospital pins past a zoom threshold. Needs pre-aggregated buckets at build time (site is static, no live query) — likely a grid or H3 bucketing pass in `pipeline/build.py`, plus a MapLibre layer switch by zoom in `web/app.js`. Tabled 2026-09-23 pending other feedback.
 
 ## Sources
 

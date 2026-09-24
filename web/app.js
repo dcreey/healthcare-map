@@ -1,9 +1,10 @@
-// Medical Cost Map — static front end. Reads the JSON the pipeline publishes to {metro}/.
+// Medical Cost Map — static front end. Reads the nationwide JSON the pipeline publishes to
+// data/. Service and code price data is sharded by 3-digit ZIP prefix (see zip3.json / the
+// shard-loading helpers below the map section), so only hospitals near what's on screen or
+// near an entered ZIP are ever fetched.
 "use strict";
 
-// The area comes from the URL (#m=illinois), then the last one used, then the first built.
-let METRO = new URLSearchParams(location.hash.slice(1)).get("m") || localGet("metro") || "chicago";
-let DATA = `${METRO}/`;
+const DATA = "data/";
 
 const STRINGS = {
   en: {
@@ -14,7 +15,7 @@ const STRINGS = {
     zipLabel: "Near ZIP",
     distanceLabel: "Within",
     intro: "Search for a medical service to compare what hospitals in the area charge. Every price comes from files hospitals are required by law to publish.",
-    lower: "Lower", middle: "Middle", higher: "Higher", noPrice: "No price",
+    lower: "Lower", middle: "Middle", higher: "Higher",
     disclaimer: "Prices are what hospitals say they charge or have agreed with insurers. They are not your bill: what you pay depends on your deductible, copay or coinsurance, and doctors may bill separately.",
     typical: "Typical insurer rate",
     cash: "No insurance (cash price)",
@@ -48,6 +49,17 @@ const STRINGS = {
     dataMeta: (n, a, b) => `Data from ${n} hospital price files published ${a} to ${b}. Medicare data: CMS.`,
     examples: ["Having a baby", "Mammogram", "Brain MRI", "Colonoscopy", "Knee replacement", "Emergency room visit"],
     codeResult: "code",
+    qualityOverall: "CMS overall rating",
+    qualityExperience: "Patient experience rating",
+    qualitySafety: "Safety vs. national rate",
+    qualityHipKnee: "Hip/knee complications vs. national rate",
+    stars: (n) => `${n} of 5 stars`,
+    compare: { better: "Better", same: "No different", worse: "Worse" },
+    qualitySource: "Quality data: CMS Care Compare.",
+    sortLabel: "Sort by", sortPrice: "Price", sortRating: "CMS rating", sortExperience: "Customer rating",
+    bestValue: "Best overall",
+    bestValueHint: "Best rating among hospitals priced at or below the middle of the range, with no below-average safety flags.",
+    listCms: "CMS", listExperience: "Patients",
   },
   es: {
     title: "Mapa de Costos Médicos",
@@ -57,7 +69,7 @@ const STRINGS = {
     zipLabel: "Código postal",
     distanceLabel: "A menos de",
     intro: "Busque un servicio médico para comparar lo que cobran los hospitales de la zona. Cada precio viene de archivos que los hospitales deben publicar por ley.",
-    lower: "Más bajo", middle: "Medio", higher: "Más alto", noPrice: "Sin precio",
+    lower: "Más bajo", middle: "Medio", higher: "Más alto",
     disclaimer: "Los precios son lo que los hospitales dicen que cobran o han acordado con las aseguradoras. No son su factura: lo que usted paga depende de su deducible, copago o coseguro, y los médicos pueden cobrar aparte.",
     typical: "Tarifa típica de seguro",
     cash: "Sin seguro (precio en efectivo)",
@@ -91,6 +103,17 @@ const STRINGS = {
     dataMeta: (n, a, b) => `Datos de ${n} archivos de precios de hospitales publicados entre ${a} y ${b}. Datos de Medicare: CMS.`,
     examples: ["Tener un bebé", "Mamografía", "Resonancia del cerebro", "Colonoscopia", "Reemplazo de rodilla", "Sala de emergencias"],
     codeResult: "código",
+    qualityOverall: "Calificación general de CMS",
+    qualityExperience: "Calificación de experiencia del paciente",
+    qualitySafety: "Seguridad frente al promedio nacional",
+    qualityHipKnee: "Complicaciones de cadera/rodilla frente al promedio nacional",
+    stars: (n) => `${n} de 5 estrellas`,
+    compare: { better: "Mejor", same: "Sin diferencia", worse: "Peor" },
+    qualitySource: "Datos de calidad: CMS Care Compare.",
+    sortLabel: "Ordenar por", sortPrice: "Precio", sortRating: "Calificación de CMS", sortExperience: "Calificación de pacientes",
+    bestValue: "Mejor en general",
+    bestValueHint: "Mejor calificación entre hospitales con precio en la mitad más baja del rango, sin alertas de seguridad por debajo del promedio.",
+    listCms: "CMS", listExperience: "Pacientes",
   },
 };
 
@@ -100,9 +123,11 @@ const state = {
   item: null,          // the selected service or code, in service shape
   insurance: "typical",
   comp: 0,             // which bill (component) the list and map compare
-  zip: "", distance: 25,
+  zip: "", distance: 25, sort: "price",
   map: null, mapReady: null, lastRows: [], activeCcn: null,
 };
+
+function starGlyphs(n) { return "★".repeat(n) + "☆".repeat(5 - n); }
 
 function localGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function localSet(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } }
@@ -125,6 +150,13 @@ function date(iso) {
 }
 async function getJSON(path) {
   const r = await fetch(DATA + path);
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return r.json();
+}
+/** Like getJSON, but a missing shard (no hospitals in that ZIP3 for this item) is not an error. */
+async function getJSONOptional(path) {
+  const r = await fetch(DATA + path);
+  if (r.status === 404) return null;
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return r.json();
 }
@@ -162,14 +194,14 @@ function haversineMiles(a, b) {
 // --- loading -------------------------------------------------------------------------
 
 async function init() {
-  const metros = await fetch("index/metros.json").then((r) => (r.ok ? r.json() : [])).catch(() => []);
-  if (metros.length && !metros.some((m) => m.id === METRO)) { METRO = metros[0].id; DATA = `${METRO}/`; }
-  buildMetroPicker(metros);
-  const [index, hospitals, meta] = await Promise.all([getJSON("index.json"), getJSON("hospitals.json"), getJSON("meta.json")]);
+  const [index, hospitals, meta, zip3] = await Promise.all([
+    getJSON("index.json"), getJSON("hospitals.json"), getJSON("meta.json"), getJSON("zip3.json"),
+  ]);
   state.services = index.services.filter((s) => s.reviewed);
   state.hospitals = hospitals.filter((h) => h.lat != null);
   state.byCcn = new Map(state.hospitals.map((h) => [h.ccn, h]));
   state.meta = meta;
+  state.zip3 = Object.entries(zip3).map(([id, [lat, lon]]) => ({ id, lat, lon }));
   bindUI();
   initMap();
   applyLang();
@@ -179,25 +211,6 @@ async function init() {
   if (params.get("zip")) { state.zip = params.get("zip"); $("zip").value = state.zip; await ensureZips(); }
   if (params.get("s")) await selectService(params.get("s"));
   else if (params.get("c")) { const [type, code] = params.get("c").split(":"); await selectCode(type, code); }
-}
-
-function buildMetroPicker(metros) {
-  const sel = $("metro");
-  sel.innerHTML = "";
-  for (const m of metros.length ? metros : [{ id: METRO, name: METRO }]) {
-    const o = document.createElement("option");
-    o.value = m.id; o.textContent = m.name;
-    sel.appendChild(o);
-  }
-  sel.value = METRO;
-  sel.hidden = metros.length < 2;
-  sel.addEventListener("change", () => {
-    localSet("metro", sel.value);
-    const p = new URLSearchParams(location.hash.slice(1));
-    p.set("m", sel.value);
-    location.hash = p.toString();
-    location.reload();
-  });
 }
 
 async function ensureCodes() {
@@ -214,19 +227,69 @@ function prepare(item) {
   return item;
 }
 
+// --- ZIP3 shards -----------------------------------------------------------------------
+//
+// Service and code price data is split into one file per 3-digit ZIP prefix (~55k files
+// total instead of a handful of huge nationwide ones), so a browser only ever fetches the
+// hospitals actually near what it's searching. state.item._shardPrefix + ._loaded track
+// which shards the current selection already has; loadNearbyShards() tops it up whenever
+// the search center (a ZIP, or the map's current view) changes.
+
+function searchCenter() {
+  if (state.zip && state.zips?.[state.zip]) return state.zips[state.zip];
+  if (state.map) { const c = state.map.getCenter(); return [c.lat, c.lng]; }
+  return null;
+}
+/** ZIP3 centroids within radiusMiles of center, padded so a ZIP3 spanning a wide rural area
+ *  isn't missed just because its centroid sits a little further out than the raw radius. */
+function zip3sNear(center, radiusMiles) {
+  const r = radiusMiles + 60;
+  return state.zip3.filter((z) => haversineMiles(center, [z.lat, z.lon]) <= r).map((z) => z.id);
+}
+/** Fetch any of these ZIP3 shards the item doesn't have yet and merge them in, by component
+ *  index (every shard of one item shares the same component order). Returns whether anything
+ *  new was fetched, so callers know whether a re-render is worthwhile. */
+async function loadZip3(item, zip3s) {
+  const todo = zip3s.filter((z) => !item._loaded.has(z));
+  if (!todo.length) return false;
+  todo.forEach((z) => item._loaded.add(z));
+  const docs = (await Promise.all(todo.map((z) => getJSONOptional(`${item._shardPrefix}/${z}.json`)))).filter(Boolean);
+  if (!docs.length) return false;
+  for (const doc of docs) doc.components.forEach((c, i) => item.components[i].hospitals.push(...c.hospitals));
+  prepare(item);
+  return true;
+}
+async function loadNearbyShards() {
+  const item = state.item;
+  const center = searchCenter();
+  if (!item || !center) return false;
+  return loadZip3(item, zip3sNear(center, state.distance || 100));
+}
+
 async function selectService(id) {
-  const svc = await getJSON(`service/${id}.json`);
-  state.item = prepare({ kind: "service", ...svc });
-  $("q").value = name(svc.name);
+  const meta = await getJSON(`service/${id}/meta.json`);
+  const item = prepare({
+    kind: "service", ...meta,
+    components: meta.components.map((c) => ({ ...c, hospitals: [] })),
+  });
+  item._shardPrefix = `service/${id}`;
+  item._loaded = new Set();
+  state.item = item;
+  await loadNearbyShards();
+  $("q").value = name(meta.name);
   afterSelect();
 }
 async function selectCode(type, code) {
-  const doc = await getJSON(`code/${type}/${code}.json`);
-  const label = doc.description || `${type} ${code}`;
-  state.item = prepare({
-    kind: "code", id: `${type}:${code}`, name: { en: label, es: label }, medicareNational: doc.medicare_national,
-    components: [{ role: null, setting: null, codes: [{ type, code, label: doc.description }], hospitals: doc.hospitals }],
+  const meta = await getJSON(`code/${type}/${code}/meta.json`);
+  const label = meta.description || `${type} ${code}`;
+  const item = prepare({
+    kind: "code", id: `${type}:${code}`, name: { en: label, es: label }, medicareNational: meta.medicare_national,
+    components: [{ role: null, setting: null, codes: [{ type, code, label: meta.description }], hospitals: [] }],
   });
+  item._shardPrefix = `code/${type}/${code}`;
+  item._loaded = new Set();
+  state.item = item;
+  await loadNearbyShards();
   $("q").value = `${label} (${type} ${code})`;
   afterSelect();
 }
@@ -242,14 +305,19 @@ function afterSelect() {
 async function suggest(query) {
   const q = fold(query.trim());
   if (q.length < 2) return [];
+  const qWords = q.split(/\s+/).filter(Boolean);
   const out = [];
   for (const s of state.services) {
     const names = [s.name.en, s.name.es, ...(s.synonyms?.en || []), ...(s.synonyms?.es || [])].map(fold);
     let score = 0;
     for (const n of names) {
-      if (n === q) score = Math.max(score, 100);
-      else if (n.startsWith(q)) score = Math.max(score, 80);
-      else if (n.split(/\s+/).some((w) => w.startsWith(q))) score = Math.max(score, 60);
+      const words = n.split(/\s+/);
+      if (n === q) { score = Math.max(score, 100); continue; }
+      if (n.startsWith(q)) { score = Math.max(score, 80); continue; }
+      // Every query word matches some word in this name, in any order (so word order or
+      // extra/missing words in the query, like "endoscopy nasal" or "nose scope", still find it).
+      const hits = qWords.map((qw) => (words.includes(qw) ? 2 : words.some((w) => w.startsWith(qw)) ? 1 : 0));
+      if (hits.every((h) => h > 0)) score = Math.max(score, 50 + hits.reduce((a, b) => a + b, 0));
       else if (n.includes(q)) score = Math.max(score, 40);
     }
     if (score) out.push({ kind: "service", id: s.id, label: name(s.name), hint: t("hospitalsCount")(s.hospitals), score });
@@ -378,9 +446,37 @@ function render() {
     summary.appendChild(p);
   }
 
-  const ordered = state.zip && state.zips?.[state.zip]
-    ? [...priced].sort((a, b) => a.dist - b.dist)
+  const sortField = state.sort === "rating" ? "cms_star_rating" : state.sort === "experience" ? "hcahps_star" : null;
+  const byQuality = sortField
+    ? [...priced].sort((a, b) => (b.h[sortField] ?? -1) - (a.h[sortField] ?? -1) || a.price - b.price)
     : priced;
+  const byDistance = state.zip && state.zips?.[state.zip] && !sortField
+    ? [...byQuality].sort((a, b) => a.dist - b.dist)
+    : byQuality;
+
+  // Best value: the best-rated hospital among the cheaper half (price at or below the median),
+  // with no below-average safety flag. A quality-per-dollar ratio still let rock-bottom-price,
+  // barely-average hospitals beat a well-priced, clearly-better one, since price dominated the
+  // ratio; capping the field to the affordable half first, then ranking by rating, does not.
+  const medianPrice = quantile(priced.map((r) => r.price).sort((a, b) => a - b), 0.5);
+  const scored = priced
+    .filter((r) => r.price <= medianPrice && r.h.psi90_compare !== "worse" && r.h.hipknee_compare !== "worse")
+    .map((r) => {
+      const stars = [r.h.cms_star_rating, r.h.hcahps_star].filter((v) => v != null);
+      const quality = stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : null;
+      return { r, quality };
+    })
+    .filter((x) => x.quality != null && x.quality >= 3);
+  const bestValueCcn = priced.length > 1 && scored.length
+    ? scored.reduce((a, b) => (b.quality > a.quality || (b.quality === a.quality && b.r.price < a.r.price)) ? b : a).r.h.ccn
+    : null;
+
+  // Best value always leads the list, whatever the sort.
+  const bestValueIdx = bestValueCcn ? byDistance.findIndex((r) => r.h.ccn === bestValueCcn) : -1;
+  const ordered = bestValueIdx > 0
+    ? [byDistance[bestValueIdx], ...byDistance.slice(0, bestValueIdx), ...byDistance.slice(bestValueIdx + 1)]
+    : byDistance;
+
   if (!ordered.length) {
     const li = document.createElement("li");
     li.className = "empty";
@@ -391,15 +487,34 @@ function render() {
     const li = document.createElement("li");
     const b = document.createElement("button");
     b.type = "button";
-    b.innerHTML = `<i class="dot ${r.band}" aria-hidden="true"></i><span><span class="name"></span><br><span class="sub"></span></span><span class="price"></span>`;
+    b.innerHTML = `<i class="dot ${r.band}" aria-hidden="true"></i><span><span class="name"></span><br><span class="sub"></span><span class="ratings"></span></span><span class="price"></span>`;
     b.querySelector(".name").textContent = titleCase(r.h.name);
-    b.querySelector(".sub").textContent = [titleCase(r.h.city), r.dist != null ? S.miles(r.dist) : null].filter(Boolean).join(" · ");
+    const bits = [titleCase(r.h.city), r.dist != null ? S.miles(r.dist) : null];
+    b.querySelector(".sub").textContent = bits.filter(Boolean).join(" · ");
+    const ratings = b.querySelector(".ratings");
+    const addRating = (label, n) => {
+      if (n == null) return;
+      if (ratings.childNodes.length) ratings.append(" · ");
+      const span = document.createElement("span");
+      span.textContent = `${label} ${starGlyphs(n)}`;
+      span.title = S.stars(n);
+      ratings.append(span);
+    };
+    addRating(S.listCms, r.h.cms_star_rating);
+    addRating(S.listExperience, r.h.hcahps_star);
     b.querySelector(".price").textContent = money(r.price);
+    if (r.h.ccn === bestValueCcn) {
+      const badge = document.createElement("span");
+      badge.className = "best-value";
+      badge.textContent = S.bestValue;
+      badge.title = S.bestValueHint;
+      b.querySelector(".name").after(badge);
+    }
     b.addEventListener("click", () => openCard(r.h.ccn));
     li.appendChild(b);
     list.appendChild(li);
   }
-  drawMarkers(all);
+  drawMarkers(ordered);
 }
 
 /** Buttons to choose which bill to compare, e.g. "Hospital charge" vs "Doctor's fee". */
@@ -441,6 +556,19 @@ function openCard(ccn) {
   const h2 = el("h2", null, titleCase(h.name));
   h2.id = "card-title";
   body.append(h2, el("p", "addr", `${titleCase(h.address)}, ${titleCase(h.city)}, ${h.state} ${h.zip}`));
+
+  const quality = el("ul", "quality");
+  const qrow = (label, value, title) => {
+    if (value == null) return;
+    const li = el("li", null, `${value} · ${label}`);
+    if (title) li.title = title;
+    quality.append(li);
+  };
+  if (h.cms_star_rating != null) qrow(S.qualityOverall, starGlyphs(h.cms_star_rating), S.stars(h.cms_star_rating));
+  if (h.hcahps_star != null) qrow(S.qualityExperience, starGlyphs(h.hcahps_star), S.stars(h.hcahps_star));
+  if (h.psi90_compare) qrow(S.qualitySafety, S.compare[h.psi90_compare]);
+  if (h.hipknee_compare) qrow(S.qualityHipKnee, S.compare[h.hipknee_compare]);
+  if (quality.children.length) body.append(quality, el("p", "source", S.qualitySource));
 
   const head = el("div", "headline");
   const billLabel = found?.comp.role ? ` · ${S.rolesShort[found.comp.role]}` : "";
@@ -529,8 +657,7 @@ function initMap() {
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   state.map = new maplibregl.Map({
     container: "map",
-    bounds: state.meta.bounds.map(([lat, lon]) => [lon, lat]),
-    fitBoundsOptions: { padding: 20 },
+    center: [-98.5, 39.8], zoom: 3.3,  // continental US: no region to pre-select into anymore
     attributionControl: { compact: true },
     style: {
       version: 8,
@@ -539,7 +666,7 @@ function initMap() {
       sources: {
         protomaps: {
           type: "vector",
-          url: `pmtiles://${base}${METRO}.pmtiles`,
+          url: `pmtiles://${base}usa.pmtiles`,
           attribution: '<a href="https://protomaps.com">Protomaps</a> © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
         },
       },
@@ -547,6 +674,12 @@ function initMap() {
     },
   });
   state.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
+  // Panning/zooming near a service's results fetches any newly-visible ZIP3 shards.
+  let moveTimer;
+  state.map.on("moveend", () => {
+    clearTimeout(moveTimer);
+    moveTimer = setTimeout(async () => { if (await loadNearbyShards()) render(); }, 300);
+  });
   state.mapReady = new Promise((resolve) => state.map.on("load", resolve));
   state.mapReady.then(() => {
     state.map.addSource("hospitals", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -576,7 +709,9 @@ function drawMarkers(rowsIn) {
   state.lastRows = rowsIn;
   const src = state.map?.getSource?.("hospitals");
   if (!src) return;
-  const items = rowsIn.length ? rowsIn : state.hospitals.map((h) => ({ h, price: null, band: "none" }));
+  // No service picked yet: show every hospital as context. Once one is picked, the map shows
+  // exactly the hospitals in the results list below it — nothing else, even if that's zero.
+  const items = state.item ? rowsIn : state.hospitals.map((h) => ({ h, price: null, band: "none" }));
   src.setData({
     type: "FeatureCollection",
     features: items.map((r) => ({
@@ -600,13 +735,16 @@ function drawMarkers(rowsIn) {
 function highlight(ccn) {
   state.activeCcn = ccn;
   drawMarkers(state.lastRows || []);
+  const h = ccn && state.byCcn.get(ccn);
+  if (h && state.map) {
+    state.map.flyTo({ center: [h.lon, h.lat], zoom: Math.max(state.map.getZoom(), 13), duration: 600 });
+  }
 }
 
 // --- wiring ----------------------------------------------------------------------------
 
 function writeHash() {
   const p = new URLSearchParams();
-  p.set("m", METRO);
   if (state.item) p.set(state.item.kind === "service" ? "s" : "c", state.item.id);
   if (state.insurance !== "typical") p.set("ins", state.insurance);
   if (state.zip) p.set("zip", state.zip);
@@ -665,10 +803,16 @@ function bindUI() {
     if (v.length === 5 || v.length === 0) {
       state.zip = v;
       if (v) await ensureZips();
+      await loadNearbyShards();
       render(); writeHash();
     }
   });
-  $("distance").addEventListener("change", (e) => { state.distance = Number(e.target.value) || 0; render(); });
+  $("distance").addEventListener("change", async (e) => {
+    state.distance = Number(e.target.value) || 0;
+    await loadNearbyShards();
+    render();
+  });
+  $("sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
   document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => {
     state.lang = b.dataset.lang; localSet("lang", state.lang); applyLang();
   }));

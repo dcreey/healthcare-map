@@ -14,7 +14,6 @@
       <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-name" data-i18n="title">Medical Cost Map</span>
       <span class="brand-area" id="area-name"></span>
-      <select id="metro" class="metro" aria-label="Area" hidden></select>
     </div>
     <div class="lang" role="group" aria-label="Language">
       <button type="button" data-lang="en" aria-pressed="true">English</button>
@@ -51,6 +50,14 @@
               <option value="50">50 mi</option>
             </select>
           </label>
+          <label>
+            <span data-i18n="sortLabel">Sort by</span>
+            <select id="sort">
+              <option value="price" selected data-i18n="sortPrice">Price</option>
+              <option value="rating" data-i18n="sortRating">CMS rating</option>
+              <option value="experience" data-i18n="sortExperience">Customer rating</option>
+            </select>
+          </label>
         </div>
       </form>
 
@@ -68,7 +75,6 @@
         <span><i class="dot low"></i><span data-i18n="lower">Lower</span></span>
         <span><i class="dot mid"></i><span data-i18n="middle">Middle</span></span>
         <span><i class="dot high"></i><span data-i18n="higher">Higher</span></span>
-        <span><i class="dot none"></i><span data-i18n="noPrice">No price</span></span>
       </div>
     </section>
   </main>

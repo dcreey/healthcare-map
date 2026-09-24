@@ -1,12 +1,13 @@
 """Self-hosted base map: vector map tiles, fonts and icons for the website.
 
-  out/_basemap/{metro}.pmtiles    map tiles for the area (Protomaps build of OpenStreetMap)
+  out/_basemap/usa.pmtiles        map tiles nationwide (Protomaps build of OpenStreetMap)
   out/_basemap/assets/fonts/...   glyphs for map labels (Protomaps basemaps-assets)
   out/_basemap/assets/sprites/... map icons
 
 The site reads the PMTiles file straight from the site bucket with HTTP range requests,
-so there is no tile server and no third-party map service. Tiles don't need rebuilding
-with every data run; `--force` refreshes them (monthly is plenty).
+so there is no tile server and no third-party map service, and a visitor's browser only
+downloads the tiles it actually renders regardless of the file's total size. Tiles don't
+need rebuilding with every data run; `--force` refreshes them (monthly is plenty).
 """
 
 import datetime
@@ -19,7 +20,6 @@ import tarfile
 import httpx
 
 from . import paths
-from .metro import Metro
 
 PLANET = "https://build.protomaps.com/{date}.pmtiles"
 ASSETS = "https://codeload.github.com/protomaps/basemaps-assets/tar.gz/refs/heads/main"
@@ -37,10 +37,10 @@ def latest_build(client: httpx.Client) -> str:
     raise SystemExit("no Protomaps planet build found in the last 10 days")
 
 
-def run(metro: Metro, force: bool = False) -> None:
+def run(force: bool = False) -> None:
     out = paths.ensure(paths.OUT / "_basemap")
-    tiles = out / f"{metro.id}.pmtiles"
-    meta = json.loads((paths.OUT / metro.id / "meta.json").read_text())  # written by build
+    tiles = out / "usa.pmtiles"
+    meta = json.loads((paths.OUT / "data" / "meta.json").read_text())  # written by build
     (s, w), (n, e) = meta["bounds"]
     bbox = f"{w - MARGIN[0]:.3f},{s - MARGIN[1]:.3f},{e + MARGIN[0]:.3f},{n + MARGIN[1]:.3f}"
 
@@ -54,7 +54,7 @@ def run(metro: Metro, force: bool = False) -> None:
             subprocess.run([pmtiles, "extract", PLANET.format(date=build), str(tmp),
                             f"--bbox={bbox}", f"--maxzoom={MAX_ZOOM}"], check=True)
             tmp.replace(tiles)
-            (out / f"{metro.id}.json").write_text(json.dumps({"planet_build": build, "bbox": bbox, "maxzoom": MAX_ZOOM}))
+            (out / "usa.json").write_text(json.dumps({"planet_build": build, "bbox": bbox, "maxzoom": MAX_ZOOM}))
         assets = out / "assets"
         if force or not assets.exists():
             shutil.rmtree(assets, ignore_errors=True)

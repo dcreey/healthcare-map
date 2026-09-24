@@ -12,6 +12,8 @@ What we can publish, and why the site labels codes the way it does. This is a pr
 | HCPCS Level II codes and descriptions (letter + 4 digits, e.g. G0121) | CMS, public domain | Publish. |
 | **CPT codes and descriptions** (5 digits, e.g. 70551) | **American Medical Association, copyrighted** | Site publishes **only CPT codes in our service catalog**, under our own labels; **never AMA descriptions**. All other CPT prices stay in the private staged bucket, ready to publish if we get a license. |
 | APR-DRG codes and titles | 3M / Solventum, proprietary | Same as CPT: catalog codes only, with our labels. |
+| CMS Care Compare overall star rating, HCAHPS patient-experience star, PSI-90 safety composite, hip/knee complication rate | U.S. government (CMS Provider Data Catalog), public domain | Publish. Same footing as the Medicare benchmark; joined by CCN in `pipeline/quality.py`. |
+| **Leapfrog Hospital Safety Grade** | **The Leapfrog Group, a nonprofit — copyrighted** | **Not integrated.** Terms of use bar reposting, retransmitting or otherwise distributing the grade without a license; a multi-hospital site needs a paid license per facility. Same treatment as CPT: revisit if Leapfrog grants a license for a free public price-transparency site. |
 
 ## The CMS/AMA click-through license
 
@@ -33,6 +35,22 @@ Hospital files often contain the AMA's own wording. For most CPT codes the most 
 - Each hospital's price record carries `hospital_label`: that hospital's own description from its published file, shown as the hospital's wording.
 
 The catalog covers all 70 services CMS requires every hospital to price (84 FR 65571, Table 3). We use CMS's list to decide which codes to cover but write the names and labels ourselves, because some of CMS's wording echoes the AMA's consumer-friendly descriptors. The catalog grows by adding services to `config/services.yaml`.
+
+## Quality signals: why Leapfrog is out for now
+
+CMS Care Compare's overall star rating, HCAHPS patient-experience star, and the two
+complication-rate measures (PSI-90, hip/knee) are all U.S. government work on the Provider
+Data Catalog — public domain, same as the Medicare benchmark. `pipeline/quality.py` pulls
+them and `write_hospitals` in `pipeline/build.py` joins them onto each hospital by CCN.
+
+The Leapfrog Hospital Safety Grade (A–F) is a well-known, trusted safety signal, but Leapfrog
+is a nonprofit, not a government body, and its [terms of use](https://www.hospitalsafetygrade.org/terms-of-use)
+prohibit reposting, retransmitting or otherwise distributing the grade to any party without a
+license; a site covering multiple hospitals needs [a purchased license per facility](https://www.hospitalsafetygrade.org/Licensure/DataLicense).
+This is the same shape of problem as AMA/CPT. Options if this becomes worth pursuing:
+
+1. Skip it — CMS's own signals (above) already cover safety and patient experience.
+2. Ask Leapfrog about a license for a free public price-transparency site.
 
 ## Remaining risk and options
 

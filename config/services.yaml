@@ -205,6 +205,18 @@ services:
         alternates:
           - {type: CPT, code: "43239", label: "Upper endoscopy with biopsy"}  # with biopsy
 
+  - id: nasal-endoscopy
+    name: {en: Nasal endoscopy, es: Endoscopia nasal}
+    synonyms:
+      en: [sinus scope, nose scope, ent scope, nasal scope, endoscopy of the nose]
+      es: [endoscopia de nariz, endoscopía nasal, endoscopia de los senos paranasales]
+    category: procedures
+    reviewed: true
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "31231", label: "Nasal endoscopy to look for a problem"}  # diagnostic
+
   - id: knee-replacement
     name: {en: Knee replacement, es: Reemplazo de rodilla}
     synonyms:

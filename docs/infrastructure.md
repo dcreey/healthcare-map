@@ -44,8 +44,8 @@ Always review the plan before applying. State lives in `gs://healthcare-mapping-
 | Resource | Purpose |
 | --- | --- |
 | `healthcare-mapping-prod-raw` | Price files as downloaded, only when the pipeline runs with `--keep-raw`. Deleted after 30 days, no soft delete; they can always be re-fetched. |
-| `healthcare-mapping-prod-staged` | The pipeline's working Parquet, mirroring `data/staged/`: `{metro}/hospitals.parquet`, `mrf_index.parquet`, `charges/`, `rates/` (the open dataset), and `_national/` (data shared by all metros, e.g. the Medicare benchmark). Versioned: the 3 newest overwritten versions are kept for 14 days so a bad run can be rolled back. |
-| `healthcare-mapping-prod-site` | Static output for the website: `{metro}/index.json`, `codes.json`, `hospitals.json`, `code/`, `service/`. Private until `site_public = true`. |
+| `healthcare-mapping-prod-staged` | The pipeline's working Parquet, mirroring `data/staged/`: one folder per region config (`chicago/`, `illinois/`, ...) each with `hospitals.parquet`, `mrf_index.parquet`, `charges/`, `rates/` (the open dataset), plus `_national/` (data shared by every region, e.g. the Medicare benchmark). Versioned: the 3 newest overwritten versions are kept for 14 days so a bad run can be rolled back. |
+| `healthcare-mapping-prod-site` | Static output for the website, unioned nationwide across every ingested region and published under `data/`: `data/index.json`, `codes.json`, `hospitals.json`, `code/{type}/{code}/{zip3}.json`, `service/{id}/{zip3}.json` (sharded by 3-digit ZIP prefix so the browser only fetches hospitals near what it's looking at). Private until `site_public = true`. |
 | `healthcare-mapping-prod-models` | Large artifacts that don't belong in git (reference datasets, models, archives). Versioned. |
 | `pipeline@healthcare-mapping-prod.iam.gserviceaccount.com` | Identity for future scheduled runs; object admin on the four buckets. No keys are created. |
 | Cloud Run service `web` | The private website: stock `nginx` image with the site bucket mounted read-only. No container build; publishing is `pipeline push`. Only `web_viewers` (default: dcreey@gmail.com) may invoke it. Its identity `web-site@` can only read the site bucket. |
@@ -55,17 +55,17 @@ The bucket names are mirrored in [`config/gcp.yaml`](../config/gcp.yaml), which 
 
 ## Data flow
 
-The pipeline runs locally and syncs with the buckets:
+The pipeline runs locally and syncs with the buckets. `hospitals`/`discover`/`ingest`/`medicare` collect one region at a time (`--metro` selects a `config/metros/*.yaml` region config); `build`, `basemap`, `push` and `pull` operate on the whole staged tree, unioned across every region already collected:
 
 ```sh
-mise exec -- uv run pipeline pull                       # fresh machine: restore staged data
-mise exec -- uv run pipeline all                        # incremental: only changed price files are fetched
-mise exec -- uv run pipeline push                       # upload staged data and site output
+mise exec -- uv run pipeline pull                             # fresh machine: restore staged data
+mise exec -- uv run pipeline all --metro chicago               # incremental: only changed price files are fetched
+mise exec -- uv run pipeline build basemap push                 # rebuild the unified national output and publish it
 ```
 
-`push` and `pull` use `gcloud storage rsync`, so only changed files move. Staged data and site output are mirrored, so files the pipeline deleted (e.g. a hospital whose file started failing) are deleted in the bucket too; the staged bucket's versioning keeps the old copies for 14 days.
+`push` and `pull` use `gcloud storage rsync`, so only changed files move. Staged data and site output are mirrored, so files the pipeline deleted (e.g. a hospital whose file started failing, or a ZIP3 shard that lost its last hospital) are deleted in the bucket too; the staged bucket's versioning keeps the old copies for 14 days.
 
-Measured for Chicago: first push 2 min 20 s (2.4 GB), an unchanged re-push about 20 s, and a `pull` into an empty folder 1 min 45 s.
+Measured for Illinois alone: first push 2 min 20 s (2.4 GB), an unchanged re-push about 20 s, and a `pull` into an empty folder 1 min 45 s.
 
 ## Large files
 
@@ -79,9 +79,9 @@ mise exec -- gcloud run services proxy web --region us-central1 --port 8080
 
 then open http://localhost:8080. The proxy signs requests with your gcloud login; the service itself rejects anonymous requests (403). To give someone else access, add `user:their@email` to `web_viewers` and apply.
 
-The site is `web/` (plain HTML/CSS/JS, no build step) at the site bucket's root, next to `{metro}/` data folders. After `pipeline push`, changes can take up to a minute to appear (the bucket mount caches file listings).
+The site is `web/` (plain HTML/CSS/JS, no build step) at the site bucket's root, next to the `data/` and `basemap/` folders. After `pipeline push`, changes can take up to a minute to appear (the bucket mount caches file listings).
 
-The base map is self-hosted: `pipeline basemap` extracts the area from Protomaps' daily OpenStreetMap build into `basemap/{metro}.pmtiles` (about 125 MB for Chicago at zoom 14) plus fonts and icons, all served from the site bucket. No third-party tile service; refresh with `pipeline basemap --force` (monthly is plenty).
+The base map is self-hosted: `pipeline basemap` extracts the current hospital coverage's bounding box (continental US once every state is ingested) from Protomaps' daily OpenStreetMap build into `basemap/usa.pmtiles` (about 125 MB per state at zoom 14, so several GB once nationwide — a storage cost only, since PMTiles serves via HTTP range requests and a visitor's browser only downloads the tiles it renders) plus fonts and icons, all served from the site bucket. No third-party tile service; refresh with `pipeline basemap --force` (monthly is plenty).
 
 Before a public launch: put a CDN in front and review `docs/data-licensing.md`.
 
