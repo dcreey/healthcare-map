@@ -427,7 +427,13 @@ function buildFaqList() {
   const items = [...state.services].sort((a, b) => name(a.name).localeCompare(name(b.name), state.lang));
   for (const s of items) {
     const li = document.createElement("li");
-    li.textContent = name(s.name);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "faq-item";
+    btn.textContent = name(s.name);
+    // Only changes what's searched (the "s" param); zip, map view and insurance stay as they are.
+    btn.addEventListener("click", () => { $("faq").close(); selectService(s.id); });
+    li.appendChild(btn);
     ul.appendChild(li);
   }
 }

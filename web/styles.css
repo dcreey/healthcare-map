@@ -149,7 +149,13 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 #faq-body h2 { margin: 0 32px 2px 0; font-size: 20px; }
 #faq-body .addr { color: var(--muted); margin: 0 0 10px; font-size: 14px; }
 .faq-list { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 20px; }
-.faq-list li { padding: 4px 0; font-size: 14px; break-inside: avoid; }
+.faq-list li { break-inside: avoid; }
+.faq-item {
+  display: block; width: 100%; text-align: left; font: inherit; font-size: 14px;
+  color: var(--accent); background: transparent; border: 0; border-radius: 4px;
+  padding: 4px 6px; margin: 0 -6px; cursor: pointer;
+}
+.faq-item:hover, .faq-item:focus-visible { background: var(--accent-soft); text-decoration: underline; }
 @media (max-width: 480px) { .faq-list { columns: 1; } }
 
 
