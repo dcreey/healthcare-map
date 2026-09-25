@@ -46,7 +46,10 @@ const STRINGS = {
     notYourBill: "This is not what you'll pay. With insurance, your share depends on your plan's deductible, copay and coinsurance. Without insurance, ask the hospital about its financial assistance program, you may qualify for a discount or free care.",
     source: (d) => `From the hospital's price file, published ${d}.`,
     sourceLink: "Price file",
-    dataMeta: (n, a, b) => `Data from ${n} hospital price files published ${a} to ${b}. Medicare data: CMS.`,
+    dataMeta: (n, states, a, b) => `Data from ${n} hospital price files (${states}) published ${a} to ${b}. Medicare data: CMS.`,
+    coverageBadge: "Illinois & Ohio data",
+    coverageNote: "We currently have hospital price data for Illinois and Ohio only. More states are on the way — search or scroll the map to explore either one.",
+    outOfCoverage: "This ZIP is outside Illinois and Ohio, the only states we have data for right now.",
     examples: ["Having a baby", "Mammogram", "Brain MRI", "Colonoscopy", "Knee replacement", "Emergency room visit"],
     codeResult: "code",
     qualityOverall: "CMS overall rating",
@@ -115,7 +118,10 @@ const STRINGS = {
     notYourBill: "Esto no es lo que usted pagará. Con seguro, su parte depende del deducible, copago y coseguro de su plan. Sin seguro, pregunte al hospital por su programa de asistencia financiera; podría calificar para un descuento o atención gratuita.",
     source: (d) => `Del archivo de precios del hospital, publicado el ${d}.`,
     sourceLink: "Archivo de precios",
-    dataMeta: (n, a, b) => `Datos de ${n} archivos de precios de hospitales publicados entre ${a} y ${b}. Datos de Medicare: CMS.`,
+    dataMeta: (n, states, a, b) => `Datos de ${n} archivos de precios de hospitales (${states}) publicados entre ${a} y ${b}. Datos de Medicare: CMS.`,
+    coverageBadge: "Datos de Illinois y Ohio",
+    coverageNote: "Por ahora solo tenemos datos de precios de hospitales de Illinois y Ohio. Más estados vienen en camino — busque o desplace el mapa para explorar cualquiera de los dos.",
+    outOfCoverage: "Este código postal está fuera de Illinois y Ohio, los únicos estados con datos por ahora.",
     examples: ["Tener un bebé", "Mamografía", "Resonancia del cerebro", "Colonoscopia", "Reemplazo de rodilla", "Sala de emergencias"],
     codeResult: "código",
     qualityOverall: "Calificación general de CMS",
@@ -234,11 +240,16 @@ async function init() {
   state.zip3 = Object.entries(zip3).map(([id, [lat, lon]]) => ({ id, lat, lon }));
   bindUI();
   const params = new URLSearchParams(location.hash.slice(1));
+  const hasMapParam = !!parseMapParam(params.get("map"));
   initMap(parseMapParam(params.get("map")) || defaultView());
   applyLang();
   buildInsuranceOptions();
   if (params.get("ins")) state.insurance = params.get("ins");
-  if (params.get("zip")) { state.zip = params.get("zip"); $("zip").value = state.zip; await ensureZips(); }
+  if (params.get("zip")) {
+    state.zip = params.get("zip"); $("zip").value = state.zip;
+    await ensureZips();
+    if (!hasMapParam) flyToZip();  // an explicit #map= shared link always wins
+  }
   if (params.get("s")) await selectService(params.get("s"));
   else if (params.get("c")) { const [type, code] = params.get("c").split(":"); await selectCode(type, code); }
 }
@@ -578,9 +589,11 @@ function render() {
     : byDistance;
 
   if (!ordered.length) {
+    const origin = state.zip && state.zips?.[state.zip];
+    const outOfCoverage = origin && !state.hospitals.some((h) => haversineMiles(origin, [h.lat, h.lon]) <= 60);
     const li = document.createElement("li");
     li.className = "empty";
-    li.textContent = S.noResults;
+    li.textContent = outOfCoverage ? S.outOfCoverage : S.noResults;
     list.appendChild(li);
   }
   for (const r of ordered) {
@@ -794,14 +807,33 @@ function parseMapParam(v) {
   if ([lat, lon, zoom].some((n) => Number.isNaN(n))) return null;
   return { center: [lon, lat], zoom };
 }
-/** Fit to wherever the data actually is (currently Illinois), not the whole country — a fresh
- *  visit with no shared #map= link should open already zoomed to real coverage. Opening at a
- *  nationwide view meant a wide MAX_AUTO_LOAD_RADIUS-bounded circle from the continent's
- *  geographic center could miss every hospital, since none of them are anywhere near it. */
+/** A fresh visit with no shared #map= link opens on Illinois specifically, not every state we
+ *  have data for — Ohio is there to find by ZIP search or by panning/zooming the map, and a
+ *  shared link can point anywhere with #map=. Falls back to whatever's loaded if Illinois ever
+ *  isn't (e.g. a future default-state change), and to the whole US if nothing's loaded yet. */
 function defaultView() {
-  if (!state.hospitals.length) return DEFAULT_VIEW;
-  const lons = state.hospitals.map((h) => h.lon), lats = state.hospitals.map((h) => h.lat);
+  const il = state.hospitals.filter((h) => h.state === "IL");
+  const pool = il.length ? il : state.hospitals;
+  if (!pool.length) return DEFAULT_VIEW;
+  const lons = pool.map((h) => h.lon), lats = pool.map((h) => h.lat);
   return { bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]] };
+}
+/** Friendly "Illinois and Ohio" style list of every state actually present in the loaded
+ *  hospitals, for the footer credit — computed from data rather than hardcoded so it stays
+ *  accurate if coverage changes (e.g. the Chicago metro's Indiana/Wisconsin border counties). */
+const STATE_NAMES = { IL: "Illinois", OH: "Ohio", IN: "Indiana", WI: "Wisconsin" };
+function stateNames() {
+  const codes = [...new Set(state.hospitals.map((h) => h.state))].sort();
+  const labels = codes.map((c) => STATE_NAMES[c] || c);
+  if (labels.length <= 1) return labels.join("");
+  const sep = state.lang === "es" ? " y " : " and ";
+  return labels.slice(0, -1).join(", ") + sep + labels[labels.length - 1];
+}
+/** Fly the map to a ZIP the user typed, even before any service is picked — otherwise entering
+ *  a ZIP with no results selected yet leaves the map wherever it happened to be. */
+function flyToZip() {
+  const origin = state.zip && state.zips?.[state.zip];
+  if (origin && state.map) state.map.flyTo({ center: [origin[1], origin[0]], zoom: 10, duration: 600 });
 }
 
 function initMap(initialView) {
@@ -943,7 +975,7 @@ function applyLang() {
   document.querySelectorAll("[data-i18n]").forEach((e) => { e.textContent = S[e.dataset.i18n]; });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((e) => { e.placeholder = S[e.dataset.i18nPlaceholder]; });
   document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
-  $("area-name").textContent = state.meta?.name || "";
+  $("area-name").textContent = S.coverageBadge;
   const ex = $("examples");
   ex.innerHTML = "";
   for (const label of S.examples) {
@@ -954,7 +986,7 @@ function applyLang() {
   }
   if (state.meta) {
     const files = new Set(state.hospitals.flatMap((h) => h.price_files || [])).size;
-    $("data-meta").textContent = S.dataMeta(files, date(state.meta.data_dates.oldest), date(state.meta.data_dates.newest));
+    $("data-meta").textContent = S.dataMeta(files, stateNames(), date(state.meta.data_dates.oldest), date(state.meta.data_dates.newest));
   }
   if (state.item) { $("q").value = state.item.kind === "service" ? name(state.item.name) : $("q").value; buildInsuranceOptions(); }
   render();
@@ -988,6 +1020,7 @@ function bindUI() {
     if (v.length === 5 || v.length === 0) {
       state.zip = v;
       if (v) await ensureZips();
+      flyToZip();
       await loadNearbyShards();
       render(); writeHash();
     }

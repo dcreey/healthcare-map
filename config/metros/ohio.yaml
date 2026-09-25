@@ -1,0 +1,76 @@
+# State of Ohio: every county.
+id: ohio
+name: Ohio
+counties:
+  OH: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt. Seeded with the largest Ohio health
+# systems; grown from what `discover` reports unmatched.
+domains:
+  - my.clevelandclinic.org
+  - uhhospitals.org
+  - ohiohealth.com
+  - mountcarmelhealth.com
+  - wexnermedical.osu.edu
+  - nationwidechildrens.org
+  - cincinnatichildrens.org
+  - uchealth.com
+  - trihealth.com
+  - thechristhospital.com
+  - mercy.com
+  - promedica.org
+  - ketteringhealth.org
+  - premierhealth.com
+  - metrohealth.org
+  - summahealth.org
+  - akronchildrens.org
+  - aultman.org
+  - childrensdayton.org
+  - genesishcs.org
+  - adena.org
+  - holzer.org
+  - avitahealth.org
+  - bvhealthsystem.org
+  - coshoctonhospital.org
+  - crystalclinic.com
+  - elch.org
+  - fmchealth.org
+  - firelands.com
+  - fishertitus.org
+  - grandlakehealth.org
+  - henrycountyhospital.org
+  - hvch.org
+  - lmhealth.org
+  - limamemorial.org
+  - madisonhealth.com
+  - magruderhospital.com
+  - mhsystem.org
+  - maryrutan.org
+  - pauldingcountyhospital.com
+  - pomerenehospital.org
+  - salemregional.com
+  - somc.org
+  - swgeneral.com
+  - utmc.utoledo.edu
+  - waynehealthcare.org
+  - wilsonhealth.org
+  - woodcountyhospital.org
+  - wyandotmemorial.org
+  - trinityhealth.com
+  - trinitytwincity.org
+  - kdmc.org
+
+# Manual coordinates for hospitals neither geocoder can place, keyed by CCN.
+coordinates: {}
+
+# cms-hpt.txt location-name -> CCN, for files whose own header can't be matched.
+mrf_overrides:
+  # File's address has no ZIP, so it can't be matched by street address.
+  Southwest General Health Center: "360155"
+  # Brunswick Medical Center & Emergency Room is Southwest General's satellite ED, same CCN.
+  Brunswick Medical Center & Emergency Room: "360155"

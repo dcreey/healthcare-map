@@ -107,6 +107,7 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .dot.low { background: var(--low); } .dot.mid { background: var(--mid); } .dot.high { background: var(--high); }
 
 .intro { color: var(--muted); }
+.coverage-note { background: var(--accent-soft); color: var(--text); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
 .examples { display: flex; flex-wrap: wrap; gap: 6px; }
 .examples button { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--accent); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
 .link-btn { font: inherit; font-size: 14px; border: 0; background: transparent; color: var(--accent); text-decoration: underline; cursor: pointer; padding: 0; }

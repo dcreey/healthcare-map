@@ -22,6 +22,11 @@ insurers:
   - {name: MDwise, pattern: '\bmdwise\b'}
   - {name: CareSource, pattern: '\bcaresource\b'}
   - {name: Anthem, pattern: '\banthem\b'}
+  - {name: Medical Mutual, pattern: '\b(medical ?mutual|mmo)\b'}
+  - {name: Paramount, pattern: '\bparamount\b'}
+  - {name: AultCare, pattern: '\baultcare\b'}
+  - {name: SummaCare, pattern: '\bsummacare\b'}
+  - {name: Buckeye, pattern: '\bbuckeye\b'}
   - {name: Quartz, pattern: '\bquartz\b'}
   - {name: Network Health, pattern: '\bnetwork health\b'}
   - {name: MultiPlan, pattern: '\b(multiplan|phcs|beech ?street|private healthcare systems)\b'}
@@ -35,6 +40,6 @@ products:
   - {name: workers_comp, pattern: '\b(workers?.? ?comp|wc)\b'}
   - {name: medicare_advantage, pattern: '\b(mcr ?adv|medicare ?adv\w*|medicare replacement|ma ?pd|d-?snp|dual|mapd|medicare hmo|medicare ppo|senior|essence|devoted|clear ?spring|zing)\b'}
   - {name: medicare, pattern: '^\s*medicare\b'}
-  - {name: medicaid, pattern: '\b(mcaid|medicaid|managed medicaid|countycare|county care|youthcare|meridian|better health|hfs|mdwise|hip|hoosier|caresource|managed health services)\b'}
+  - {name: medicaid, pattern: '\b(mcaid|medicaid|managed medicaid|countycare|county care|youthcare|meridian|better health|hfs|mdwise|hip|hoosier|caresource|managed health services|buckeye)\b'}
   - {name: marketplace, pattern: '\b(exchange|marketplace|ambetter|ifp|individual|oscar|aca|health insurance marketplace)\b'}
   - {name: commercial, pattern: '.'}

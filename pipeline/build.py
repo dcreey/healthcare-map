@@ -127,9 +127,12 @@ def run() -> None:
     if not regions:
         raise SystemExit("no staged/{region} data found; run hospitals/discover/ingest first")
     out = paths.ensure(paths.OUT / "data")
-    con = duckdb.connect(config={"memory_limit": "8GB", "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
+    con = duckdb.connect(config={"memory_limit": "10GB", "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
     con.execute("set enable_progress_bar = false")
     con.execute("set preserve_insertion_order = false")  # lets large COPYs stream
+    # A single thread means one hash-aggregate state instead of one per thread: on this machine's
+    # 17GB, the map()/list() aggregates in code_hosp OOM'd even at 12GB with 4 threads.
+    con.execute("set threads = 1")
 
     # One hospital directory, deduped by CCN: the same hospital can be staged under more than
     # one region config (e.g. Rush University is in both `chicago` and `illinois`).
