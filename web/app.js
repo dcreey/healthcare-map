@@ -60,6 +60,10 @@ const STRINGS = {
     bestValue: "Best overall",
     bestValueHint: "Best rating among hospitals priced at or below the middle of the range, with no below-average safety flags.",
     listCms: "CMS", listExperience: "Patients",
+    noMatches: (q) => `No results for “${q}”.`,
+    whatsCovered: "See what's covered",
+    faqTitle: "What's covered",
+    faqIntro: "We only have prices for care most hospitals bill about the same way, using files they're required by law to publish. If it's not on this list, we don't have it yet.",
   },
   es: {
     title: "Mapa de Costos Médicos",
@@ -114,6 +118,10 @@ const STRINGS = {
     bestValue: "Mejor en general",
     bestValueHint: "Mejor calificación entre hospitales con precio en la mitad más baja del rango, sin alertas de seguridad por debajo del promedio.",
     listCms: "CMS", listExperience: "Pacientes",
+    noMatches: (q) => `Sin resultados para “${q}”.`,
+    whatsCovered: "Ver qué incluye",
+    faqTitle: "Qué incluye",
+    faqIntro: "Solo tenemos precios para atención que la mayoría de los hospitales factura de forma similar, usando archivos que deben publicar por ley. Si no aparece en esta lista, todavía no lo tenemos.",
   },
 };
 
@@ -363,9 +371,28 @@ async function suggest(query) {
   return out.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label)).slice(0, 8);
 }
 
-function showSuggestions(items) {
+function showSuggestions(items, query = "") {
   const ul = $("suggestions"), input = $("q");
   ul.innerHTML = "";
+  if (!items.length && fold(query.trim()).length >= 2) {
+    const S = STRINGS[state.lang];
+    const li = document.createElement("li");
+    li.className = "empty";
+    const msg = document.createElement("span");
+    msg.textContent = S.noMatches(query.trim());
+    const link = document.createElement("button");
+    link.type = "button";
+    link.className = "link-btn";
+    link.textContent = S.whatsCovered;
+    link.addEventListener("mousedown", (e) => { e.preventDefault(); openFaq(); });
+    li.append(msg, link);
+    ul.appendChild(li);
+    ul.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    ul._items = [];
+    ul._active = -1;
+    return;
+  }
   items.forEach((it, i) => {
     const li = document.createElement("li");
     li.id = `sugg-${i}`;
@@ -392,6 +419,22 @@ function choose(it) {
   showSuggestions([]);
   if (it.kind === "service") selectService(it.id);
   else selectCode(it.type, it.code);
+}
+
+function buildFaqList() {
+  const ul = $("faq-list");
+  ul.innerHTML = "";
+  const items = [...state.services].sort((a, b) => name(a.name).localeCompare(name(b.name), state.lang));
+  for (const s of items) {
+    const li = document.createElement("li");
+    li.textContent = name(s.name);
+    ul.appendChild(li);
+  }
+}
+function openFaq() {
+  showSuggestions([]);
+  buildFaqList();
+  $("faq").showModal();
 }
 
 // --- insurance filter ------------------------------------------------------------------
@@ -858,7 +901,7 @@ function bindUI() {
   let timer;
   q.addEventListener("input", () => {
     clearTimeout(timer);
-    timer = setTimeout(async () => showSuggestions(await suggest(q.value)), 120);
+    timer = setTimeout(async () => showSuggestions(await suggest(q.value), q.value), 120);
   });
   q.addEventListener("keydown", async (e) => {
     const ul = $("suggestions");
@@ -897,6 +940,9 @@ function bindUI() {
   $("card-close").addEventListener("click", () => $("card").close());
   $("card").addEventListener("close", () => highlight(null));
   $("card").addEventListener("click", (e) => { if (e.target === $("card")) $("card").close(); });
+  $("faq-link").addEventListener("click", openFaq);
+  $("faq-close").addEventListener("click", () => $("faq").close());
+  $("faq").addEventListener("click", (e) => { if (e.target === $("faq")) $("faq").close(); });
 }
 
 init().catch((err) => {

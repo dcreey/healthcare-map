@@ -24,7 +24,10 @@
   <main class="layout">
     <section class="panel" aria-labelledby="search-label">
       <form class="search" id="search-form" autocomplete="off" role="search">
-        <label id="search-label" for="q" data-i18n="searchLabel">What do you need?</label>
+        <div class="search-label-row">
+          <label id="search-label" for="q" data-i18n="searchLabel">What do you need?</label>
+          <button type="button" class="link-btn" id="faq-link" data-i18n="whatsCovered">See what's covered</button>
+        </div>
         <div class="combo">
           <input id="q" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Try “having a baby” or “mammogram”"
                  role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions">
@@ -82,6 +85,15 @@
   <dialog id="card" class="card" aria-labelledby="card-title">
     <button type="button" class="close" id="card-close" aria-label="Close">×</button>
     <div id="card-body"></div>
+  </dialog>
+
+  <dialog id="faq" class="card" aria-labelledby="faq-title">
+    <button type="button" class="close" id="faq-close" aria-label="Close">×</button>
+    <div id="faq-body">
+      <h2 id="faq-title" data-i18n="faqTitle">What's covered</h2>
+      <p class="addr" data-i18n="faqIntro"></p>
+      <ul id="faq-list" class="faq-list"></ul>
+    </div>
   </dialog>
 
   <footer class="footer">
