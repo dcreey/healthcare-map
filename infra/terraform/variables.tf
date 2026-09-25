@@ -28,6 +28,12 @@ variable "web_viewers" {
   default     = ["user:dcreey@gmail.com"]
 }
 
+variable "web_public" {
+  description = "Allow unauthenticated access to the website's Cloud Run URL (unlisted, not linked anywhere, but not access-controlled). Leave false normally; flip on to share a link, then back off."
+  type        = bool
+  default     = false
+}
+
 variable "web_image" {
   description = "Stock nginx image that serves the site bucket (mounted read-only); no custom build needed."
   type        = string

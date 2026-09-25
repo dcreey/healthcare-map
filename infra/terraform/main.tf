@@ -177,7 +177,11 @@ resource "google_cloud_run_v2_service" "web" {
     }
 
     containers {
-      image = var.web_image
+      image   = var.web_image
+      command = ["nginx"]
+      # Custom nginx.conf (gzip + real Cache-Control; see web/_config/nginx.conf) instead of the
+      # image's default, which serves everything uncompressed and ignores GCS object metadata.
+      args = ["-c", "/etc/nginx/custom/nginx.conf"]
       ports {
         container_port = 80
       }
@@ -191,6 +195,11 @@ resource "google_cloud_run_v2_service" "web" {
       volume_mounts {
         name       = "site"
         mount_path = "/usr/share/nginx/html"
+      }
+      volume_mounts {
+        name       = "site"
+        mount_path = "/etc/nginx/custom"
+        sub_path   = "_config"
       }
     }
 
@@ -212,4 +221,12 @@ resource "google_cloud_run_v2_service_iam_member" "web_viewers" {
   location = google_cloud_run_v2_service.web.location
   role     = "roles/run.invoker"
   member   = each.value
+}
+
+resource "google_cloud_run_v2_service_iam_member" "web_public" {
+  count    = var.web_public ? 1 : 0
+  name     = google_cloud_run_v2_service.web.name
+  location = google_cloud_run_v2_service.web.location
+  role     = "roles/run.invoker"
+  member   = "allUsers"
 }

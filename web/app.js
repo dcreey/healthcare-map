@@ -203,10 +203,10 @@ async function init() {
   state.meta = meta;
   state.zip3 = Object.entries(zip3).map(([id, [lat, lon]]) => ({ id, lat, lon }));
   bindUI();
-  initMap();
+  const params = new URLSearchParams(location.hash.slice(1));
+  initMap(parseMapParam(params.get("map")) || defaultView());
   applyLang();
   buildInsuranceOptions();
-  const params = new URLSearchParams(location.hash.slice(1));
   if (params.get("ins")) state.insurance = params.get("ins");
   if (params.get("zip")) { state.zip = params.get("zip"); $("zip").value = state.zip; await ensureZips(); }
   if (params.get("s")) await selectService(params.get("s"));
@@ -240,11 +240,40 @@ function searchCenter() {
   if (state.map) { const c = state.map.getCenter(); return [c.lat, c.lng]; }
   return null;
 }
-/** ZIP3 centroids within radiusMiles of center, padded so a ZIP3 spanning a wide rural area
- *  isn't missed just because its centroid sits a little further out than the raw radius. */
-function zip3sNear(center, radiusMiles) {
-  const r = radiusMiles + 60;
-  return state.zip3.filter((z) => haversineMiles(center, [z.lat, z.lon]) <= r).map((z) => z.id);
+// A circle wide enough to cover a tall, narrow state's top and bottom corners sweeps in a lot of
+// ZIP3s to the east and west that were never actually on screen — and ZIP3s are dense enough in
+// the Midwest/Northeast that even a bounds-matched candidate set can still run into the hundreds
+// once the view spans more than one state. Capping by *count*, nearest-to-center first, bounds
+// every auto-load to a fixed number of requests regardless of viewport shape or ZIP3 density.
+// Zoom in, or search a ZIP, to see hospitals beyond this.
+const MAX_AUTO_LOAD_SHARDS = 80;
+
+/** ZIP3 centroids to auto-load: within the "within" distance filter when anchored to a ZIP, or
+ *  within the visible map area (plus a little padding, so a ZIP3 spanning a wide rural area
+ *  isn't missed just because its centroid sits a little outside the raw bounds) when browsing
+ *  freely — capped to the nearest MAX_AUTO_LOAD_SHARDS to the center either way. */
+function zip3sToLoad(center) {
+  let candidates;
+  if (state.zip && state.zips?.[state.zip]) {
+    const r = (state.distance || 100) + 60;
+    candidates = state.zip3.filter((z) => haversineMiles(center, [z.lat, z.lon]) <= r);
+  } else if (state.map) {
+    const b = state.map.getBounds();
+    const padLat = 0.6, padLon = 0.6; // ~40 miles
+    candidates = state.zip3.filter((z) =>
+      z.lat >= b.getSouth() - padLat && z.lat <= b.getNorth() + padLat &&
+      z.lon >= b.getWest() - padLon && z.lon <= b.getEast() + padLon);
+  } else {
+    candidates = [];
+  }
+  if (candidates.length > MAX_AUTO_LOAD_SHARDS) {
+    candidates = candidates
+      .map((z) => ({ z, d: haversineMiles(center, [z.lat, z.lon]) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, MAX_AUTO_LOAD_SHARDS)
+      .map((x) => x.z);
+  }
+  return candidates.map((z) => z.id);
 }
 /** Fetch any of these ZIP3 shards the item doesn't have yet and merge them in, by component
  *  index (every shard of one item shares the same component order). Returns whether anything
@@ -263,7 +292,7 @@ async function loadNearbyShards() {
   const item = state.item;
   const center = searchCenter();
   if (!item || !center) return false;
-  return loadZip3(item, zip3sNear(center, state.distance || 100));
+  return loadZip3(item, zip3sToLoad(center));
 }
 
 async function selectService(id) {
@@ -639,8 +668,8 @@ function openCard(ccn) {
   }
   body.append(src);
 
-  highlight(ccn);
   $("card").showModal();
+  highlight(ccn);
 }
 
 // --- map -----------------------------------------------------------------------------
@@ -649,15 +678,34 @@ function openCard(ccn) {
 // requests), fonts and icons in basemap/assets. Hospitals are one GeoJSON layer.
 
 const BAND_COLORS = { low: "#1b9e77", mid: "#e6a117", high: "#d95f3b", none: "#9aa4b2" };
+const DEFAULT_VIEW = { center: [-98.5, 39.8], zoom: 3.3 }; // whole US: fallback if there's no data yet
 
-function initMap() {
+/** "lat,lon,zoom" from a shared link's #map= param, or null to fall back to the default view. */
+function parseMapParam(v) {
+  if (!v) return null;
+  const [lat, lon, zoom] = v.split(",").map(Number);
+  if ([lat, lon, zoom].some((n) => Number.isNaN(n))) return null;
+  return { center: [lon, lat], zoom };
+}
+/** Fit to wherever the data actually is (currently Illinois), not the whole country — a fresh
+ *  visit with no shared #map= link should open already zoomed to real coverage. Opening at a
+ *  nationwide view meant a wide MAX_AUTO_LOAD_RADIUS-bounded circle from the continent's
+ *  geographic center could miss every hospital, since none of them are anywhere near it. */
+function defaultView() {
+  if (!state.hospitals.length) return DEFAULT_VIEW;
+  const lons = state.hospitals.map((h) => h.lon), lats = state.hospitals.map((h) => h.lat);
+  return { bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]] };
+}
+
+function initMap(initialView) {
   const protocol = new pmtiles.Protocol();
   maplibregl.addProtocol("pmtiles", protocol.tile);
   const base = new URL("basemap/", location.href).href;
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const view = initialView || DEFAULT_VIEW;
   state.map = new maplibregl.Map({
     container: "map",
-    center: [-98.5, 39.8], zoom: 3.3,  // continental US: no region to pre-select into anymore
+    ...(view.bounds ? { bounds: view.bounds, fitBoundsOptions: { padding: 40, maxZoom: 9 } } : { center: view.center, zoom: view.zoom }),
     attributionControl: { compact: true },
     style: {
       version: 8,
@@ -674,11 +722,12 @@ function initMap() {
     },
   });
   state.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
-  // Panning/zooming near a service's results fetches any newly-visible ZIP3 shards.
+  // Panning/zooming near a service's results fetches any newly-visible ZIP3 shards, and keeps
+  // the URL's map= param current so the address bar is always a shareable link to this view.
   let moveTimer;
   state.map.on("moveend", () => {
     clearTimeout(moveTimer);
-    moveTimer = setTimeout(async () => { if (await loadNearbyShards()) render(); }, 300);
+    moveTimer = setTimeout(async () => { if (await loadNearbyShards()) render(); writeHash(); }, 300);
   });
   state.mapReady = new Promise((resolve) => state.map.on("load", resolve));
   state.mapReady.then(() => {
@@ -732,12 +781,37 @@ function drawMarkers(rowsIn) {
       { padding: 40, maxZoom: 13, duration: 0 });
   }
 }
+/** The open hospital card is a viewport-centered <dialog>, not scoped to the map pane, so it can
+ *  sit right on top of a marker just centered under it. Find the largest strip of the map (above,
+ *  below, left or right of the dialog) still visible, and aim there instead of dead-center. */
+function offsetAwayFromCard() {
+  const mapEl = $("map"), cardEl = $("card");
+  if (!mapEl || !cardEl.open) return [0, 0];
+  const m = mapEl.getBoundingClientRect(), c = cardEl.getBoundingClientRect();
+  const ix0 = Math.max(m.left, c.left), ix1 = Math.min(m.right, c.right);
+  const iy0 = Math.max(m.top, c.top), iy1 = Math.min(m.bottom, c.bottom);
+  if (ix0 >= ix1 || iy0 >= iy1) return [0, 0]; // dialog doesn't overlap the map at all
+  const bands = [
+    [m.left, m.top, m.right, iy0],   // above the dialog
+    [m.left, iy1, m.right, m.bottom], // below the dialog
+    [m.left, m.top, ix0, m.bottom],   // left of the dialog
+    [ix1, m.top, m.right, m.bottom],  // right of the dialog
+  ].map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1, area: Math.max(0, x1 - x0) * Math.max(0, y1 - y0) }))
+    .filter((b) => b.area > 0);
+  if (!bands.length) return [0, 0];
+  const best = bands.reduce((a, b) => (b.area > a.area ? b : a));
+  const mapCx = (m.left + m.right) / 2, mapCy = (m.top + m.bottom) / 2;
+  return [(best.x0 + best.x1) / 2 - mapCx, (best.y0 + best.y1) / 2 - mapCy];
+}
 function highlight(ccn) {
   state.activeCcn = ccn;
   drawMarkers(state.lastRows || []);
   const h = ccn && state.byCcn.get(ccn);
   if (h && state.map) {
-    state.map.flyTo({ center: [h.lon, h.lat], zoom: Math.max(state.map.getZoom(), 13), duration: 600 });
+    state.map.flyTo({
+      center: [h.lon, h.lat], zoom: Math.max(state.map.getZoom(), 13), duration: 600,
+      offset: offsetAwayFromCard(),
+    });
   }
 }
 
@@ -748,6 +822,10 @@ function writeHash() {
   if (state.item) p.set(state.item.kind === "service" ? "s" : "c", state.item.id);
   if (state.insurance !== "typical") p.set("ins", state.insurance);
   if (state.zip) p.set("zip", state.zip);
+  if (state.map) {
+    const c = state.map.getCenter();
+    p.set("map", `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${state.map.getZoom().toFixed(1)}`);
+  }
   history.replaceState(null, "", "#" + p.toString());
 }
 

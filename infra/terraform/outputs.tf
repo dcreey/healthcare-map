@@ -13,6 +13,6 @@ output "pipeline_service_account" {
 }
 
 output "web_url" {
-  description = "Private: open with `gcloud run services proxy web --region us-central1` (see docs/infrastructure.md)."
+  description = "Open directly if web_public = true (unlisted URL, unauthenticated); otherwise open with `gcloud run services proxy web --region us-central1` (see docs/infrastructure.md)."
   value       = google_cloud_run_v2_service.web.uri
 }
