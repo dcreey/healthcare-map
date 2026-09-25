@@ -245,6 +245,7 @@ async function init() {
   applyLang();
   buildInsuranceOptions();
   if (params.get("ins")) state.insurance = params.get("ins");
+  if (params.get("dist") !== null) { state.distance = Number(params.get("dist")) || 0; $("distance").value = state.distance || ""; }
   if (params.get("zip")) {
     state.zip = params.get("zip"); $("zip").value = state.zip;
     await ensureZips();
@@ -961,6 +962,7 @@ function writeHash() {
   if (state.item) p.set(state.item.kind === "service" ? "s" : "c", state.item.id);
   if (state.insurance !== "typical") p.set("ins", state.insurance);
   if (state.zip) p.set("zip", state.zip);
+  if (state.zip && state.distance !== 25) p.set("dist", state.distance);
   if (state.map) {
     const c = state.map.getCenter();
     p.set("map", `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${state.map.getZoom().toFixed(1)}`);
@@ -1028,7 +1030,7 @@ function bindUI() {
   $("distance").addEventListener("change", async (e) => {
     state.distance = Number(e.target.value) || 0;
     await loadNearbyShards();
-    render();
+    render(); writeHash();
   });
   $("sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
   document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => {
