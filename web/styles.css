@@ -142,6 +142,11 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .source { font-size: 13px; color: var(--muted); }
 .source a { color: var(--accent); }
 
+.explain { display: inline; }
+.explain-btn { font: inherit; font-size: 12px; border: 0; background: transparent; color: var(--accent); cursor: pointer; padding: 0; margin-left: 6px; white-space: nowrap; }
+.explain-btn:hover, .explain-btn:focus-visible { text-decoration: underline; }
+.explain-note { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--muted); max-width: 46ch; }
+
 .footer { background: var(--surface); border-top: 1px solid var(--line); padding: 8px 16px; font-size: 13px; color: var(--muted); }
 .footer p { margin: 2px 0; }
 

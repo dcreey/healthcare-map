@@ -64,6 +64,15 @@ const STRINGS = {
     whatsCovered: "See what's covered",
     faqTitle: "What's covered",
     faqIntro: "We only have prices for care most hospitals bill about the same way, using files they're required by law to publish. If it's not on this list, we don't have it yet.",
+    explainThis: "(explain this)",
+    explain: {
+      typical: "The middle negotiated rate this hospital reported for commercial plans (employer or individual coverage) on this code. If it has none on file, this falls back to the middle of every negotiated rate we found, any insurer. If you haven't met your deductible yet, this is usually close to what you'd actually owe: insurance rules require you to be billed the negotiated rate, not the list price.",
+      cash: "The hospital's published self-pay price — what it charges someone with no insurance. Some hospitals offer a bigger discount or a payment plan if you ask, which won't show up here.",
+      list: "The hospital's full chargemaster price before any discount. Almost nobody pays this: insurers negotiate it down, and even cash-pay patients are usually offered a lower rate on request.",
+      medicare: "What Medicare actually paid this hospital on average for this diagnosis, from CMS claims data. A public benchmark for comparison, not a rate you'd be charged.",
+      range: "The middle 50% of every negotiated rate this hospital reported for this code, across every insurer and plan. The same code is often priced very differently plan to plan.",
+      insurers: "This hospital's middle negotiated rate by insurer and plan type, as reported in its price file. A plan not listed here isn't free — it just isn't priced in the file, or we couldn't match its payer name to an insurer.",
+    },
   },
   es: {
     title: "Mapa de Costos Médicos",
@@ -122,6 +131,15 @@ const STRINGS = {
     whatsCovered: "Ver qué incluye",
     faqTitle: "Qué incluye",
     faqIntro: "Solo tenemos precios para atención que la mayoría de los hospitales factura de forma similar, usando archivos que deben publicar por ley. Si no aparece en esta lista, todavía no lo tenemos.",
+    explainThis: "(explicar esto)",
+    explain: {
+      typical: "La tarifa negociada media que este hospital reportó para planes comerciales (seguro del empleador o individual) en este código. Si no tiene ninguna registrada, se usa la media de todas las tarifas negociadas que encontramos, de cualquier aseguradora. Si todavía no alcanzó su deducible, esto suele ser cercano a lo que pagaría: las reglas del seguro exigen que se le facture la tarifa negociada, no el precio de lista.",
+      cash: "El precio de autopago que el hospital publica — lo que cobra a alguien sin seguro. Algunos hospitales ofrecen un descuento mayor o un plan de pago si lo solicita, y eso no aparece aquí.",
+      list: "El precio de lista completo del hospital antes de cualquier descuento. Casi nadie paga esto: las aseguradoras lo negocian a la baja, y hasta a los pacientes que pagan en efectivo se les suele ofrecer una tarifa menor si la piden.",
+      medicare: "Lo que Medicare realmente le pagó a este hospital en promedio por este diagnóstico, según datos de reclamos de CMS. Un punto de referencia público para comparar, no una tarifa que le cobrarían a usted.",
+      range: "El 50% central de todas las tarifas negociadas que este hospital reportó para este código, entre todas las aseguradoras y planes. El mismo código suele tener precios muy distintos según el plan.",
+      insurers: "La tarifa negociada media de este hospital por aseguradora y tipo de plan, según su archivo de precios. Un plan que no aparece aquí no es gratis — simplemente no tiene precio en el archivo, o no pudimos identificar su aseguradora.",
+    },
   },
 };
 
@@ -613,6 +631,31 @@ function componentSwitch() {
   return wrap;
 }
 
+/** A "(explain this)" toggle that reveals a short note. Safe inside a <summary>: it stops
+ *  the click from also toggling the parent <details>. */
+function explainToggle(key) {
+  const S = STRINGS[state.lang];
+  const wrap = document.createElement("span");
+  wrap.className = "explain";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "explain-btn";
+  btn.textContent = S.explainThis;
+  btn.setAttribute("aria-expanded", "false");
+  const note = document.createElement("span");
+  note.className = "explain-note";
+  note.textContent = S.explain[key];
+  note.hidden = true;
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    note.hidden = !note.hidden;
+    btn.setAttribute("aria-expanded", String(!note.hidden));
+  });
+  wrap.append(btn, note);
+  return wrap;
+}
+
 function titleCase(s) {
   return (s || "").toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase())
     .replace(/\b(Of|And|For|The|At)\b/g, (m) => m.toLowerCase()).replace(/\bIi\b/, "II").replace(/\bUchicago\b/, "UChicago");
@@ -654,7 +697,12 @@ function openCard(ccn) {
     state.insurance === "typical" ? S.headline.typical : state.insurance === "cash" ? S.headline.cash : S.headline.plan + ": " + $("insurance").selectedOptions[0].textContent}`));
   head.append(el("div", "amount", found ? (priceFor(found.rec) == null ? S.notPublished : money(priceFor(found.rec))) : S.notPublished));
   if (found?.rec.neg_min != null && found.rec.n_rates > 1) {
-    head.append(el("div", "range", S.rangeAcross(money(found.rec.neg_p25 ?? found.rec.neg_min), money(found.rec.neg_p75 ?? found.rec.neg_max), found.rec.n_rates)));
+    const rangeDiv = el("div", "range");
+    rangeDiv.append(
+      document.createTextNode(S.rangeAcross(money(found.rec.neg_p25 ?? found.rec.neg_min), money(found.rec.neg_p75 ?? found.rec.neg_max), found.rec.n_rates)),
+      explainToggle("range"),
+    );
+    head.append(rangeDiv);
   }
   body.append(head);
 
@@ -671,24 +719,28 @@ function openCard(ccn) {
     if (rec.hospital_label) wrap.append(el("div", "code", `${S.hospitalCalls}: “${rec.hospital_label}”`));
 
     const table = el("table", "facts");
-    const row = (label, value) => {
+    const row = (label, value, explainKey) => {
       if (value == null) return;
       const tr = document.createElement("tr");
-      tr.append(el("th", null, label), el("td", null, value));
+      const th = el("th", null, label);
+      if (explainKey) th.append(explainToggle(explainKey));
+      tr.append(th, el("td", null, value));
       table.append(tr);
     };
-    row(S.headline.typical, money(rec.products?.commercial ?? rec.neg_median));
-    row(S.cashPrice, rec.cash != null ? money(rec.cash) : S.notPublished);
-    row(S.listPrice, rec.gross != null ? money(rec.gross) : null);
-    if (rec.medicare) row(S.medicarePaid(rec.medicare.year), money(rec.medicare.avg_paid));
-    else if (item.medicareNational) row(S.medicareNational(item.medicareNational.year), money(item.medicareNational.avg_paid));
+    row(S.headline.typical, money(rec.products?.commercial ?? rec.neg_median), "typical");
+    row(S.cashPrice, rec.cash != null ? money(rec.cash) : S.notPublished, "cash");
+    row(S.listPrice, rec.gross != null ? money(rec.gross) : null, "list");
+    if (rec.medicare) row(S.medicarePaid(rec.medicare.year), money(rec.medicare.avg_paid), "medicare");
+    else if (item.medicareNational) row(S.medicareNational(item.medicareNational.year), money(item.medicareNational.avg_paid), "medicare");
     wrap.append(table);
     if (rec.n_per_diem) wrap.append(el("p", "source", S.perDiem(rec.n_per_diem)));
 
     const ins = Object.entries(rec.insurers || {}).filter(([k]) => !k.startsWith("Other|")).sort((a, b) => a[1] - b[1]);
     if (ins.length) {
       const det = el("details", "insurers");
-      det.append(el("summary", null, S.allInsurers));
+      const summary = el("summary", null, S.allInsurers);
+      summary.append(explainToggle("insurers"));
+      det.append(summary);
       const tbl = el("table", "facts");
       for (const [k, v] of ins) {
         const [insurer, product] = k.split("|");
