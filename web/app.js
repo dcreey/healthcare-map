@@ -72,6 +72,8 @@ const STRINGS = {
       medicare: "What Medicare actually paid this hospital on average for this diagnosis, from CMS claims data. A public benchmark for comparison, not a rate you'd be charged.",
       range: "The middle 50% of every negotiated rate this hospital reported for this code, across every insurer and plan. The same code is often priced very differently plan to plan.",
       insurers: "This hospital's middle negotiated rate by insurer and plan type, as reported in its price file. A plan not listed here isn't free — it just isn't priced in the file, or we couldn't match its payer name to an insurer. The same deductible logic applies: check your insurance card for your coinsurance percentage to estimate your share once your deductible is met; before that, you're generally billed close to the full negotiated rate (the full amount if no percentage is listed). If the service turns out not to be covered, this rate doesn't apply and usually isn't counted toward your deductible.",
+      cmsRating: "CMS's official Overall Hospital Quality Star Rating (1–5 stars), from its Care Compare \"Hospital General Information\" data. It rolls up dozens of measures — mortality, safety, readmissions, patient experience, and timely, effective care — into one score. Not every hospital gets a rating; some don't report enough measures to be scored.",
+      experienceRating: "CMS's HCAHPS Patient Survey Star Rating (1–5 stars), from a standardized survey of discharged patients. It summarizes how patients rated things like communication with doctors and nurses, staff responsiveness, pain management, and cleanliness and quietness — not clinical outcomes.",
     },
   },
   es: {
@@ -139,6 +141,8 @@ const STRINGS = {
       medicare: "Lo que Medicare realmente le pagó a este hospital en promedio por este diagnóstico, según datos de reclamos de CMS. Un punto de referencia público para comparar, no una tarifa que le cobrarían a usted.",
       range: "El 50% central de todas las tarifas negociadas que este hospital reportó para este código, entre todas las aseguradoras y planes. El mismo código suele tener precios muy distintos según el plan.",
       insurers: "La tarifa negociada media de este hospital por aseguradora y tipo de plan, según su archivo de precios. Un plan que no aparece aquí no es gratis — simplemente no tiene precio en el archivo, o no pudimos identificar su aseguradora. Aplica la misma lógica de deducible: revise su tarjeta de seguro para conocer su porcentaje de coseguro y estimar su parte una vez alcanzado el deducible; antes de eso, generalmente se le factura casi la tarifa negociada completa (el monto completo si no hay un porcentaje indicado). Si el servicio resulta no estar cubierto, esta tarifa no aplica y normalmente no cuenta para su deducible.",
+      cmsRating: "La calificación oficial de CMS en estrellas para la calidad general del hospital (1 a 5 estrellas), de los datos \"Hospital General Information\" de Care Compare. Combina docenas de medidas — mortalidad, seguridad, reingresos, experiencia del paciente y atención oportuna y eficaz — en una sola puntuación. No todos los hospitales reciben una calificación; algunos no reportan suficientes medidas para ser calificados.",
+      experienceRating: "La calificación en estrellas de la encuesta HCAHPS de CMS (1 a 5 estrellas), de una encuesta estandarizada a pacientes dados de alta. Resume cómo calificaron los pacientes aspectos como la comunicación con médicos y enfermeras, la capacidad de respuesta del personal, el manejo del dolor y la limpieza y tranquilidad — no resultados clínicos.",
     },
   },
 };
@@ -679,14 +683,16 @@ function openCard(ccn) {
   body.append(h2, el("p", "addr", `${titleCase(h.address)}, ${titleCase(h.city)}, ${h.state} ${h.zip}`));
 
   const quality = el("ul", "quality");
-  const qrow = (label, value, title) => {
+  const qrow = (label, value, title, explainKey) => {
     if (value == null) return;
-    const li = el("li", null, `${value} · ${label}`);
+    const li = document.createElement("li");
+    li.append(document.createTextNode(`${value} · ${label}`));
     if (title) li.title = title;
+    if (explainKey) li.append(explainToggle(explainKey));
     quality.append(li);
   };
-  if (h.cms_star_rating != null) qrow(S.qualityOverall, starGlyphs(h.cms_star_rating), S.stars(h.cms_star_rating));
-  if (h.hcahps_star != null) qrow(S.qualityExperience, starGlyphs(h.hcahps_star), S.stars(h.hcahps_star));
+  if (h.cms_star_rating != null) qrow(S.qualityOverall, starGlyphs(h.cms_star_rating), S.stars(h.cms_star_rating), "cmsRating");
+  if (h.hcahps_star != null) qrow(S.qualityExperience, starGlyphs(h.hcahps_star), S.stars(h.hcahps_star), "experienceRating");
   if (h.psi90_compare) qrow(S.qualitySafety, S.compare[h.psi90_compare]);
   if (h.hipknee_compare) qrow(S.qualityHipKnee, S.compare[h.hipknee_compare]);
   if (quality.children.length) body.append(quality, el("p", "source", S.qualitySource));
