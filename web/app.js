@@ -38,6 +38,7 @@ const STRINGS = {
     perDiem: (n) => `${n} insurer rate${n === 1 ? " is" : "s are"} per day and not shown in the range.`,
     notPublished: "Not published",
     allInsurers: "Rates by insurer",
+    nonContracted: "If your plan has no contract here",
     hospitalCalls: "The hospital calls it",
     roles: { facility: "Hospital (facility) charge", professional: "Doctor's fee" },
     rolesShort: { facility: "Hospital charge", professional: "Doctor's fee" },
@@ -76,6 +77,7 @@ const STRINGS = {
       medicare: "What Medicare actually paid this hospital on average for this diagnosis, from CMS claims data. A public benchmark for comparison, not a rate you'd be charged.",
       range: "The middle 50% of every negotiated rate this hospital reported for this code, across every insurer and plan. The same code is often priced very differently plan to plan.",
       insurers: "If your insurer and plan are listed below, that's the specific negotiated rate reported for you — more precise than the typical rate above. A plan not listed here isn't free — it just isn't priced in this hospital's file, or we couldn't match its payer name to an insurer. To estimate what you'd owe: check your insurance card or plan documents for your coinsurance percentage. Before your deductible is met, insurance rules require you to be billed close to the negotiated rate in full, not the list price. Once your deductible is met, you'd typically owe that rate times your coinsurance percentage instead (20% coinsurance ≈ rate × 0.2). If your plan doesn't show a coinsurance percentage, assume the full amount until your deductible is met. If your insurer decides this service isn't a covered benefit, the negotiated rate doesn't apply at all — you'd typically be billed a separate, often much higher rate that usually doesn't count toward your deductible or out-of-pocket maximum either.",
+      nonContracted: "What this hospital lists for these insurers' members when it has no contract with the plan, usually the full list price. This is not a negotiated rate, so it isn't counted in the typical rate or the range. It may apply if your plan is out of network, for example an out-of-state plan the hospital has no local agreement with, though your plan's own out-of-network rules still decide what you owe. Check your explanation of benefits.",
       cmsRating: "CMS's official Overall Hospital Quality Star Rating (1–5 stars), from its Care Compare \"Hospital General Information\" data. It rolls up dozens of measures — mortality, safety, readmissions, patient experience, and timely, effective care — into one score. Not every hospital gets a rating; some don't report enough measures to be scored.",
       experienceRating: "CMS's HCAHPS Patient Survey Star Rating (1–5 stars), from a standardized survey of discharged patients. It summarizes how patients rated things like communication with doctors and nurses, staff responsiveness, pain management, and cleanliness and quietness — not clinical outcomes.",
     },
@@ -111,6 +113,7 @@ const STRINGS = {
     perDiem: (n) => `${n} tarifa${n === 1 ? " es" : "s son"} por día y no se incluye${n === 1 ? "" : "n"} en el rango.`,
     notPublished: "No publicado",
     allInsurers: "Tarifas por aseguradora",
+    nonContracted: "Si su plan no tiene contrato aquí",
     hospitalCalls: "El hospital lo llama",
     roles: { facility: "Cargo del hospital", professional: "Honorarios del médico" },
     rolesShort: { facility: "Cargo del hospital", professional: "Honorarios del médico" },
@@ -149,6 +152,7 @@ const STRINGS = {
       medicare: "Lo que Medicare realmente le pagó a este hospital en promedio por este diagnóstico, según datos de reclamos de CMS. Un punto de referencia público para comparar, no una tarifa que le cobrarían a usted.",
       range: "El 50% central de todas las tarifas negociadas que este hospital reportó para este código, entre todas las aseguradoras y planes. El mismo código suele tener precios muy distintos según el plan.",
       insurers: "Si su aseguradora y plan aparecen abajo, esa es la tarifa negociada específica reportada para usted — más precisa que la tarifa típica de arriba. Un plan que no aparece aquí no es gratis — simplemente no tiene precio en el archivo de este hospital, o no pudimos identificar su aseguradora. Para estimar lo que pagaría: revise su tarjeta de seguro o los documentos de su plan para conocer su porcentaje de coseguro. Antes de alcanzar su deducible, las reglas del seguro exigen que se le facture casi la tarifa negociada completa, no el precio de lista. Una vez alcanzado su deducible, normalmente pagaría esa tarifa multiplicada por su porcentaje de coseguro (un coseguro del 20% ≈ tarifa × 0.2). Si su plan no muestra un porcentaje de coseguro, asuma el monto completo hasta alcanzar su deducible. Si su aseguradora decide que este servicio no está cubierto, la tarifa negociada no aplica en absoluto — normalmente le facturarían una tarifa aparte, a menudo mucho más alta, que tampoco suele contar para su deducible ni para su máximo de gastos de bolsillo.",
+      nonContracted: "Lo que este hospital anota para los miembros de estas aseguradoras cuando no tiene contrato con el plan, normalmente el precio de lista completo. No es una tarifa negociada, por eso no cuenta en la tarifa típica ni en el rango. Puede aplicar si su plan está fuera de la red, por ejemplo un plan de otro estado con el que el hospital no tiene acuerdo local, aunque las reglas de su plan para atención fuera de la red determinan lo que debe. Revise su explicación de beneficios.",
       cmsRating: "La calificación oficial de CMS en estrellas para la calidad general del hospital (1 a 5 estrellas), de los datos \"Hospital General Information\" de Care Compare. Combina docenas de medidas — mortalidad, seguridad, reingresos, experiencia del paciente y atención oportuna y eficaz — en una sola puntuación. No todos los hospitales reciben una calificación; algunos no reportan suficientes medidas para ser calificados.",
       experienceRating: "La calificación en estrellas de la encuesta HCAHPS de CMS (1 a 5 estrellas), de una encuesta estandarizada a pacientes dados de alta. Resume cómo calificaron los pacientes aspectos como la comunicación con médicos y enfermeras, la capacidad de respuesta del personal, el manejo del dolor y la limpieza y tranquilidad — no resultados clínicos.",
     },
@@ -789,6 +793,24 @@ function openCard(ccn) {
         const [insurer, product] = k.split("|");
         const tr = document.createElement("tr");
         tr.append(el("th", null, `${insurer} · ${S.products[product] || product}`), el("td", null, money(v)));
+        tbl.append(tr);
+      }
+      det.append(tbl);
+      wrap.append(det);
+    }
+
+    // Rates the hospital lists for insurers it has no contract with: not a negotiated rate, so
+    // kept out of the numbers above, but exactly what an out-of-network member may be billed.
+    const nc = Object.entries(rec.non_contracted || {}).filter(([k]) => k !== "Other").sort((a, b) => a[1] - b[1]);
+    if (nc.length) {
+      const det = el("details", "insurers");
+      const summary = el("summary", null, S.nonContracted);
+      summary.append(explainToggle("nonContracted"));
+      det.append(summary);
+      const tbl = el("table", "facts");
+      for (const [insurer, v] of nc) {
+        const tr = document.createElement("tr");
+        tr.append(el("th", null, insurer), el("td", null, money(v)));
         tbl.append(tr);
       }
       det.append(tbl);

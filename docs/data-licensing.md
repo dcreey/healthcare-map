@@ -10,8 +10,8 @@ What we can publish, and why the site labels codes the way it does. This is a pr
 | Medicare payment data on data.cms.gov | U.S. government, public domain | Publish (used as the Medicare benchmark). |
 | MS-DRG codes and titles | CMS, public domain | Publish CMS titles. |
 | HCPCS Level II codes and descriptions (letter + 4 digits, e.g. G0121) | CMS, public domain | Publish. |
-| **CPT codes and descriptions** (5 digits, e.g. 70551) | **American Medical Association, copyrighted** | Site publishes **only CPT codes in our service catalog**, under our own labels; **never AMA descriptions**. All other CPT prices stay in the private staged bucket, ready to publish if we get a license. |
-| APR-DRG codes and titles | 3M / Solventum, proprietary | Same as CPT: catalog codes only, with our labels. |
+| **CPT codes and descriptions** (5 digits, e.g. 70551) | **American Medical Association, copyrighted** | Site publishes **every CPT code any hospital prices** (code numbers, prices, and each hospital's own wording attributed to that hospital). **Never AMA descriptions as titles**: only catalog codes get a title, in our own words. Not risk-free; see "Remaining risk". |
+| APR-DRG codes and titles | 3M / Solventum, proprietary | Same as CPT: every code published; titles only for catalog codes, in our words. |
 | CMS Care Compare overall star rating, HCAHPS patient-experience star, PSI-90 safety composite, hip/knee complication rate | U.S. government (CMS Provider Data Catalog), public domain | Publish. Same footing as the Medicare benchmark; joined by CCN in `pipeline/quality.py`. |
 | **Leapfrog Hospital Safety Grade** | **The Leapfrog Group, a nonprofit — copyrighted** | **Not integrated.** Terms of use bar reposting, retransmitting or otherwise distributing the grade without a license; a multi-hospital site needs a paid license per facility. Same treatment as CPT: revisit if Leapfrog grants a license for a free public price-transparency site. |
 
@@ -31,7 +31,7 @@ Consequence: the Medicare benchmark currently covers inpatient stays (DRGs) only
 Hospital files often contain the AMA's own wording. For most CPT codes the most common hospital text is the AMA short descriptor ("Mri brain stem w/o dye", "Scr mammo bi incl cad"), so choosing the most common hospital description would republish AMA text as our title. Instead:
 
 - `config/services.yaml` gives every catalog code a `label` in our own words. These are the titles the site shows.
-- CPT and APR-DRG codes outside the catalog are not published on the site at all (`CATALOG_ONLY_TYPES` in `pipeline/build.py`). Their prices remain in `rates/` in the staged bucket; publishing them later is a one-line change and a rebuild.
+- CPT and APR-DRG codes outside the catalog are published by number only, with no title of ours and no AMA title; the only wording is each hospital's own (`hospital_label`). This used to be catalog-only (`CATALOG_ONLY_TYPES` in `pipeline/build.py`); restoring that is a one-line change and a rebuild.
 - Each hospital's price record carries `hospital_label`: that hospital's own description from its published file, shown as the hospital's wording.
 
 The catalog covers all 70 services CMS requires every hospital to price (84 FR 65571, Table 3). We use CMS's list to decide which codes to cover but write the names and labels ourselves, because some of CMS's wording echoes the AMA's consumer-friendly descriptors. The catalog grows by adding services to `config/services.yaml`.

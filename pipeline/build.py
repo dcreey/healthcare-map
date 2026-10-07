@@ -46,17 +46,20 @@ from .ingest import file_id
 
 PUBLIC_CODE_TYPES = ("CPT", "HCPCS", "MS-DRG", "APR-DRG")
 # Payer/plan names for what a hospital charges someone with no contract: usually 100% of list
-# price. Listed in the same file as negotiated rates, but it is not one, so it must not count
-# toward the negotiated statistics (it dragged "typical" up to the list price).
+# price. Listed in the same file as negotiated rates, but it is not one, so it stays out of the
+# negotiated statistics (it dragged "typical" up to the list price). It is not discarded: it is
+# published separately, per insurer, as `non_contracted`.
 NON_CONTRACTED_RE = "(?i)non.?contract|out.?of.?network|uninsured|self.?pay"
-# Code sets owned by the AMA (CPT) and 3M (APR-DRG): the site publishes only codes in our
-# service catalog, under our own labels. Everything else stays in the staged data, ready to
-# publish if we get a license. See docs/data-licensing.md.
-CATALOG_ONLY_TYPES = ("CPT", "APR-DRG")
+# Every code any hospital prices is published, CPT and APR-DRG included. Code titles for those two
+# sets are still only ours (catalog labels); otherwise a code is shown by number plus each
+# hospital's own wording for it. See docs/data-licensing.md.
 
-# Explode codes, normalize code types and codes, attach hospital, payer and source.
+# Explode codes, normalize code types and codes, attach hospital, payer and source. `distinct` drops
+# byte-identical duplicate rows hospitals repeat; the sort (code, then payer/plan) puts similar rows
+# together again, which is what keeps the Parquet near its pre-dedupe size (unsorted it was 2.7x).
 RATES_SQL = """
 copy (
+  select * from (
   with exploded as (
     select * exclude (x), upper(trim(x.code)) as raw_code,
            regexp_replace(upper(coalesce(x.type, '')), '[\\s_]', '', 'g') as raw_type
@@ -94,7 +97,8 @@ copy (
   join files f using (file_id)
   left join payers p on p.payer_name = t.payer_name and p.plan_name is not distinct from t.plan_name
   where t.raw_code <> ''
-) to '{dest}' (format parquet, compression zstd)
+) order by code_type, code, payer_name, plan_name
+) to '{dest}' (format parquet, compression zstd, compression_level 9, row_group_size 1000000)
 """
 
 
@@ -166,6 +170,7 @@ def run() -> None:
     # `ingest` put the raw charges), deduped by file_id below since two regions can share a file.
     version = hashlib.sha1((RATES_SQL + inspect.getsource(iso_date)
                             + (paths.CONFIG / "payers.yaml").read_text()).encode()).hexdigest()
+    con.execute("set threads = 4")  # per-file sort + zstd 9 is CPU-bound and bounded in memory
     rebuilt, n_regions = 0, 0
     for region in regions:
         rates_dir = paths.ensure(region / "rates")
@@ -189,6 +194,7 @@ def run() -> None:
             con.execute(RATES_SQL.format(src=cf, dest=dest))
             rebuilt += 1
 
+    con.execute("set threads = 1")  # the aggregations below need the single-thread memory profile
     # One rates file per file_id nationwide: a file ingested under two regions is byte-identical
     # in both, so take the first copy rather than double-count its rows.
     rate_files: dict[str, Path] = {}
@@ -228,7 +234,9 @@ def run() -> None:
         with r as (
           select *, coalesce(setting, 'both') as setting_,
                  negotiated_dollar > 0 and coalesce(methodology, '') <> 'per diem'
-                   and not regexp_matches(coalesce(payer_name, '') || ' ' || coalesce(plan_name, ''), '{NON_CONTRACTED_RE}') as priced
+                   and not regexp_matches(coalesce(payer_name, '') || ' ' || coalesce(plan_name, ''), '{NON_CONTRACTED_RE}') as priced,
+                 negotiated_dollar > 0 and coalesce(methodology, '') <> 'per diem'
+                   and regexp_matches(coalesce(payer_name, '') || ' ' || coalesce(plan_name, ''), '{NON_CONTRACTED_RE}') as non_contracted
           from read_parquet({rates_sql})
           where code_type in {PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '')
             -- Only well-formed codes: hospital files contain junk like "G0/16" in code columns.
@@ -267,12 +275,20 @@ def run() -> None:
           from (select code_type, code, ccn, setting_ as setting, product, median(negotiated_dollar) as med
                 from r where priced and product is not null group by all)
           group by all
+        ),
+        by_non_contracted as (
+          select code_type, code, ccn, setting,
+                 map_from_entries(list({{'key': insurer, 'value': round(med, 2)}})) as non_contracted
+          from (select code_type, code, ccn, setting_ as setting, insurer, median(negotiated_dollar) as med
+                from r where non_contracted and insurer is not null group by all)
+          group by all
         )
-        select b.*, p.products, i.insurers,
+        select b.*, p.products, i.insurers, nc.non_contracted,
                m.avg_total_payment as medicare_avg, m.discharges as medicare_n, m.data_year as medicare_year
         from base b
         left join by_product p using (code_type, code, ccn, setting)
         left join by_insurer i using (code_type, code, ccn, setting)
+        left join by_non_contracted nc using (code_type, code, ccn, setting)
         left join medicare m on b.code_type = 'MS-DRG' and m.drg = b.code and m.ccn = b.ccn
         where b.gross is not null or b.cash is not null or b.n_rates > 0""")
     # Code labels. CPT descriptions (and APR-DRG titles) are copyrighted by the AMA (and 3M), so for
@@ -338,6 +354,8 @@ def _price(r: dict) -> dict:
         p["products"] = dict(sorted(r["products"].items()))
     if r.get("insurers"):
         p["insurers"] = dict(sorted(r["insurers"].items()))
+    if r.get("non_contracted"):
+        p["non_contracted"] = dict(sorted(r["non_contracted"].items()))
     if r.get("medicare_avg"):
         p["medicare"] = {"avg_paid": _round(r["medicare_avg"]), "patients": r["medicare_n"], "year": r["medicare_year"]}
     if r.get("source_date"):
@@ -370,10 +388,8 @@ def write_hospitals(con, out) -> None:
 
 
 def write_codes(con, out) -> int:
-    published = f"""code_type not in {CATALOG_ONLY_TYPES}
-                     or exists (select 1 from our_labels o where o.code_type = h.code_type and o.code = h.code)"""
     descs = {(t, c): (d, src, n)
-             for t, c, d, src, n in con.execute(f"select * from code_desc h where {published}").fetchall()}
+             for t, c, d, src, n in con.execute("select * from code_desc").fetchall()}
     # [type, code, label or null, hospitals]: codes without a label are found by number.
     _dump(out / "codes.json", sorted([[t, c, d, n] for (t, c), (d, _, n) in descs.items()]))
     national = {drg: {"avg_paid": avg, "patients": n, "year": year}
@@ -385,10 +401,10 @@ def write_codes(con, out) -> int:
         _dump(out / "code" / t / c / "meta.json", doc)
     # Stream the (large) result, grouped by code and ZIP3: no other query may run on `con` until
     # it is consumed.
-    cur = con.execute(f"""
+    cur = con.execute("""
         select h.*, z.zip3 from code_hosp h
         join ccn_zip3 z on z.ccn = h.ccn
-        where {published} order by h.code_type, h.code, z.zip3, h.ccn""")
+        order by h.code_type, h.code, z.zip3, h.ccn""")
     cols = [d[0] for d in cur.description]
     n, key, group = 0, None, []
 
