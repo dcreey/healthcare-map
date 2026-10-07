@@ -64,6 +64,7 @@ const STRINGS = {
     bestValueHint: "Best rating among hospitals priced at or below the middle of the range, with no below-average safety flags.",
     listCms: "CMS", listExperience: "Patients",
     noMatches: (q) => `No results for “${q}”.`,
+    noCodeSignal: (c) => `No hospital in our data publishes a price for code ${c}.`,
     whatsCovered: "See what's covered",
     faqTitle: "What's covered",
     faqIntro: "We only have prices for care most hospitals bill about the same way, using files they're required by law to publish. If it's not on this list, we don't have it yet.",
@@ -136,6 +137,7 @@ const STRINGS = {
     bestValueHint: "Mejor calificación entre hospitales con precio en la mitad más baja del rango, sin alertas de seguridad por debajo del promedio.",
     listCms: "CMS", listExperience: "Pacientes",
     noMatches: (q) => `Sin resultados para “${q}”.`,
+    noCodeSignal: (c) => `Ningún hospital de nuestros datos publica un precio para el código ${c}.`,
     whatsCovered: "Ver qué incluye",
     faqTitle: "Qué incluye",
     faqIntro: "Solo tenemos precios para atención que la mayoría de los hospitales factura de forma similar, usando archivos que deben publicar por ley. Si no aparece en esta lista, todavía no lo tenemos.",
@@ -326,7 +328,8 @@ async function loadZip3(item, zip3s) {
   todo.forEach((z) => item._loaded.add(z));
   const docs = (await Promise.all(todo.map((z) => getJSONOptional(`${item._shardPrefix}/${z}.json`)))).filter(Boolean);
   if (!docs.length) return false;
-  for (const doc of docs) doc.components.forEach((c, i) => item.components[i].hospitals.push(...c.hospitals));
+  // Service shards are {components: [{hospitals}]}; code shards have one bill: {hospitals}.
+  for (const doc of docs) (doc.components || [{ hospitals: doc.hospitals }]).forEach((c, i) => item.components[i].hospitals.push(...c.hospitals));
   prepare(item);
   return true;
 }
@@ -395,7 +398,24 @@ async function suggest(query) {
   }
   const codes = await ensureCodes();
   const upper = query.trim().toUpperCase();
+  // A billing code that one of our plain-language services rolls up sends the person to that
+  // service (which compares every hospital's version of the bill), not to a bare code page.
+  const covered = new Set();
+  for (const s of state.services) {
+    for (const key of s.codes || []) {
+      const [type, code] = key.split(":");
+      covered.add(key);
+      if (type === "APR-DRG") covered.add(`${key}-1`);  // catalog "560" is published as "560-1"
+      const score = code === upper ? 95 : code.startsWith(upper) ? 70 : 0;
+      if (!score) continue;
+      const hint = `${type} ${code}`;
+      const prior = out.find((o) => o.kind === "service" && o.id === s.id);
+      if (!prior) out.push({ kind: "service", id: s.id, label: name(s.name), hint, score });
+      else if (score > prior.score) Object.assign(prior, { score, hint });
+    }
+  }
   for (const [type, code, label, n] of codes) {
+    if (covered.has(`${type}:${code}`)) continue;
     let score = 0;
     if (code === upper) score = 95;
     else if (code.startsWith(upper)) score = 70;
@@ -413,7 +433,10 @@ function showSuggestions(items, query = "") {
     const li = document.createElement("li");
     li.className = "empty";
     const msg = document.createElement("span");
-    msg.textContent = S.noMatches(query.trim());
+    const typed = query.trim().toUpperCase();
+    // Looks like a billing code (CPT 70486, HCPCS G0121, MS-DRG 807, APR-DRG 560-1): say we
+    // have no price signal for it, rather than implying the search itself failed.
+    msg.textContent = /^([A-Z]\d{4}|\d{3,5}(-\d)?)$/.test(typed) ? S.noCodeSignal(typed) : S.noMatches(query.trim());
     const link = document.createElement("button");
     link.type = "button";
     link.className = "link-btn";
@@ -1011,6 +1034,7 @@ function bindUI() {
       const items = ul._items?.length ? ul._items : await suggest(q.value);
       const pick = items[Math.max(0, ul._active ?? 0)];
       if (pick) choose(pick);
+      else showSuggestions([], q.value);
     }
   });
   q.addEventListener("blur", () => setTimeout(() => showSuggestions([]), 150));

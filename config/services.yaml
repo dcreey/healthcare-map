@@ -147,6 +147,18 @@ services:
         setting: outpatient
         primary: {type: CPT, code: "70450", label: "Head CT scan without contrast dye"}  # without contrast
 
+  - id: ct-sinus
+    name: {en: Sinus CT scan, es: Tomografía de senos paranasales}
+    synonyms:
+      en: [ct scan sinuses, sinus cat scan, ct of the face, facial bones ct, maxillofacial ct, head ct for sinus]
+      es: [tomografía de senos, tac de senos paranasales, tomografía de la cara]
+    category: imaging
+    reviewed: true
+    components:
+      - role: facility
+        setting: outpatient
+        primary: {type: CPT, code: "70486", label: "Sinus and facial bones CT scan without contrast dye"}  # maxillofacial, without contrast
+
   - id: ct-abdomen-pelvis
     name: {en: CT scan of abdomen and pelvis, es: Tomografía de abdomen y pelvis}
     synonyms:

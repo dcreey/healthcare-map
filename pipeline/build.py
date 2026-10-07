@@ -45,6 +45,10 @@ from . import paths
 from .ingest import file_id
 
 PUBLIC_CODE_TYPES = ("CPT", "HCPCS", "MS-DRG", "APR-DRG")
+# Payer/plan names for what a hospital charges someone with no contract: usually 100% of list
+# price. Listed in the same file as negotiated rates, but it is not one, so it must not count
+# toward the negotiated statistics (it dragged "typical" up to the list price).
+NON_CONTRACTED_RE = "(?i)non.?contract|out.?of.?network|uninsured|self.?pay"
 # Code sets owned by the AMA (CPT) and 3M (APR-DRG): the site publishes only codes in our
 # service catalog, under our own labels. Everything else stays in the staged data, ready to
 # publish if we get a license. See docs/data-licensing.md.
@@ -71,7 +75,7 @@ copy (
       end as code_type
     from exploded
   )
-  select f.ccn, t.file_id, t.code_type,
+  select distinct f.ccn, t.file_id, t.code_type,
          case when t.code_type = 'MS-DRG' then lpad(regexp_extract(t.raw_code, '([0-9]{{1,3}})', 1), 3, '0')
               -- APR-DRG prices differ several-fold by severity (SOI 1-4): keep it, as "NNN-S".
               when t.code_type = 'APR-DRG' then
@@ -223,7 +227,8 @@ def run() -> None:
         create table code_hosp as
         with r as (
           select *, coalesce(setting, 'both') as setting_,
-                 negotiated_dollar > 0 and coalesce(methodology, '') <> 'per diem' as priced
+                 negotiated_dollar > 0 and coalesce(methodology, '') <> 'per diem'
+                   and not regexp_matches(coalesce(payer_name, '') || ' ' || coalesce(plan_name, ''), '{NON_CONTRACTED_RE}') as priced
           from read_parquet({rates_sql})
           where code_type in {PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '')
             -- Only well-formed codes: hospital files contain junk like "G0/16" in code columns.
@@ -465,8 +470,12 @@ def write_services(con, out) -> int:
                 hs.sort(key=lambda h: h["ccn"])
             _dump(out / "service" / svc["id"] / f"{zip3}.json",
                   {"components": [{"hospitals": hs} for hs in per_comp]})
+        # "TYPE:code" for every code the service covers, so the search box can send someone who
+        # types a billing code to the plain-language service that rolls it up.
+        codes = [f"{c['type']}:{c['code']}" for comp in svc["components"]
+                 for c in [comp["primary"], *comp.get("alternates", [])]]
         index.append({k: svc.get(k) for k in ("id", "name", "synonyms", "category", "reviewed")}
-                     | {"hospitals": total_hospitals})
+                     | {"hospitals": total_hospitals, "codes": codes})
     _dump(out / "index.json", {"services": index})
     return len(catalog)
 
