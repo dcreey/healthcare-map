@@ -66,6 +66,8 @@ const STRINGS = {
     listCms: "CMS", listExperience: "Patients",
     noMatches: (q) => `No results for “${q}”.`,
     noCodeSignal: (c) => `No hospital in our data publishes a price for code ${c}.`,
+    categoryLabel: "Type of service (CMS classification)",
+    autoLabelNote: "This plain-language title was written by us automatically and may be imperfect. The billing code is exact.",
     whatsCovered: "See what's covered",
     faqTitle: "What's covered",
     faqIntro: "We only have prices for care most hospitals bill about the same way, using files they're required by law to publish. If it's not on this list, we don't have it yet.",
@@ -141,6 +143,8 @@ const STRINGS = {
     listCms: "CMS", listExperience: "Pacientes",
     noMatches: (q) => `Sin resultados para “${q}”.`,
     noCodeSignal: (c) => `Ningún hospital de nuestros datos publica un precio para el código ${c}.`,
+    categoryLabel: "Tipo de servicio (clasificación de CMS)",
+    autoLabelNote: "Este título en lenguaje sencillo lo escribimos automáticamente y puede no ser exacto. El código de facturación sí es exacto.",
     whatsCovered: "Ver qué incluye",
     faqTitle: "Qué incluye",
     faqIntro: "Solo tenemos precios para atención que la mayoría de los hospitales factura de forma similar, usando archivos que deben publicar por ley. Si no aparece en esta lista, todavía no lo tenemos.",
@@ -362,6 +366,8 @@ async function selectCode(type, code) {
   const label = meta.description || `${type} ${code}`;
   const item = prepare({
     kind: "code", id: `${type}:${code}`, name: { en: label, es: label }, medicareNational: meta.medicare_national,
+    autoLabel: meta.description_source === "auto",
+    category: meta.category || null,
     components: [{ role: null, setting: null, codes: [{ type, code, label: meta.description }], hospitals: [] }],
   });
   item._shardPrefix = `code/${type}/${code}`;
@@ -569,6 +575,16 @@ function render() {
   const title = document.createElement("h2");
   title.textContent = name(state.item.name);
   summary.appendChild(title);
+  if (state.item.category) {
+    const cat = document.createElement("p");
+    cat.textContent = `${S.categoryLabel}: ${state.item.category}`;
+    summary.appendChild(cat);
+  }
+  if (state.item.autoLabel) {
+    const note = document.createElement("p");
+    note.textContent = S.autoLabelNote;
+    summary.appendChild(note);
+  }
   if (state.item.components.length > 1) summary.appendChild(componentSwitch());
   if (priced.length) {
     const big = document.createElement("div");

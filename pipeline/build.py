@@ -30,6 +30,7 @@ numbers). Nothing is estimated. Medicare benchmarks are what Medicare actually p
 (CMS Medicare Inpatient Hospitals by Provider and Service), where CMS reports them.
 """
 
+import csv
 import datetime
 import hashlib
 import inspect
@@ -295,8 +296,10 @@ def run() -> None:
     # those we show only our own catalog label; MS-DRG titles and HCPCS Level II descriptions are
     # CMS's and public domain. See docs/data-licensing.md.
     labels = catalog_labels()
-    con.execute("create table our_labels (code_type varchar, code varchar, label varchar)")
-    con.executemany("insert into our_labels values (?, ?, ?)", [(t, c, l) for (t, c), l in labels.items()])
+    auto = {k: v for k, v in auto_labels().items() if k not in labels}  # reviewed catalog labels win
+    con.execute("create table our_labels (code_type varchar, code varchar, label varchar, src varchar)")
+    con.executemany("insert into our_labels values (?, ?, ?, ?)",
+                    [(t, c, l, "ours") for (t, c), l in labels.items()] + [(t, c, l, "auto") for (t, c), l in auto.items()])
     con.execute(f"""
         create table code_desc as
         with used as (select code_type, code, count(distinct ccn) as hospitals from code_hosp group by all),
@@ -310,7 +313,7 @@ def run() -> None:
                coalesce(o.label,
                         case when u.code_type = 'MS-DRG' then coalesce(d.text, h.text)
                              when u.code_type = 'HCPCS' then h.text end) as description,
-               case when o.label is not null then 'ours'
+               case when o.label is not null then o.src
                     when u.code_type = 'MS-DRG' and d.text is not null then 'cms'
                     when u.code_type in ('MS-DRG', 'HCPCS') and h.text is not null then 'hospitals' end as description_source,
                u.hospitals
@@ -388,14 +391,18 @@ def write_hospitals(con, out) -> None:
 
 
 def write_codes(con, out) -> int:
+    catalog = set(catalog_labels())
     descs = {(t, c): (d, src, n)
              for t, c, d, src, n in con.execute("select * from code_desc").fetchall()}
     # [type, code, label or null, hospitals]: codes without a label are found by number.
     _dump(out / "codes.json", sorted([[t, c, d, n] for (t, c), (d, _, n) in descs.items()]))
     national = {drg: {"avg_paid": avg, "patients": n, "year": year}
                 for drg, avg, n, year in con.execute("select * from medicare_national").fetchall()}
+    rbcs = rbcs_categories()
     for (t, c), (d, src, _) in descs.items():
         doc = {"type": t, "code": c, "description": d, "description_source": src}
+        if t in ("CPT", "HCPCS") and c in rbcs:
+            doc["category"] = rbcs[c]
         if t == "MS-DRG" and c in national:
             doc["medicare_national"] = national[c]
         _dump(out / "code" / t / c / "meta.json", doc)
@@ -415,6 +422,10 @@ def write_codes(con, out) -> int:
     while batch := cur.fetchmany(50_000):
         for row in batch:
             r = dict(zip(cols, row))
+            # CPT/APR-DRG wording in hospital files is usually the AMA's/3M's own text: for codes
+            # outside our catalog we publish the number, prices and our own title, never that text.
+            if r["code_type"] in ("CPT", "APR-DRG") and (r["code_type"], r["code"]) not in catalog:
+                r["hospital_label"] = None
             k = (r["code_type"], r["code"], r["zip3"])
             if k != key and key is not None:
                 flush()
@@ -426,6 +437,28 @@ def write_codes(con, out) -> int:
         flush()
         n += 1
     return n
+
+
+def rbcs_categories() -> dict[str, str]:
+    """CMS's Restructured BETOS Classification System (config/rbcs.csv, from data.cms.gov): a
+    government-written type of service for each billing code, e.g. "Imaging > CT Scan > CT/CTA - Head
+    and Neck". Not a description of the code, so it carries no AMA wording."""
+    out = {}
+    with open(paths.CONFIG / "rbcs.csv", newline="") as f:
+        for row in csv.DictReader(f):
+            out[row["code"]] = " > ".join(x for x in (row["category"], row["subcategory"], row["family"]) if x)
+    return out
+
+
+def auto_labels() -> dict[tuple[str, str], str]:
+    """Plain-language CPT titles written for codes outside the service catalog
+    (config/code_labels/*.yaml, `CPT: {"70486": "..."}`). Not human-reviewed: the site says so."""
+    out = {}
+    for f in sorted((paths.CONFIG / "code_labels").glob("*.yaml")):
+        for code_type, by_code in (yaml.safe_load(f.read_text()) or {}).items():
+            for code, label in by_code.items():
+                out[(code_type, str(code))] = str(label).strip()
+    return out
 
 
 def catalog_labels() -> dict[tuple[str, str], str]:
