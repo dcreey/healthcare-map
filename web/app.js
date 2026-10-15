@@ -52,6 +52,7 @@ const STRINGS = {
     noHospitalMatch: (q) => `No hospital matching “${q}” in this view.`,
     groupNone: "Doesn't publish a price for this service",
     partialTotal: "partial total",
+    howTotal: "How this total is built",
     noDollarRate: "This hospital doesn't publish a dollar rate for this selection. Its cash and list prices are below.",
     groupPartial: "Only part of the total is published",
     groupUnpriced: "No price published for this selection (cash or list price shown when available)",
@@ -94,6 +95,7 @@ const STRINGS = {
       medicare: "What Medicare actually paid this hospital on average for this diagnosis, from CMS claims data. A public benchmark for comparison, not a rate you'd be charged.",
       range: "The middle 50% of every negotiated rate this hospital reported for this code, across every insurer and plan. The same code is often priced very differently plan to plan.",
       insurers: "If your insurer and plan are listed below, that's the specific negotiated rate reported for you — more precise than the typical rate above. A plan not listed here isn't free — it just isn't priced in this hospital's file, or we couldn't match its payer name to an insurer. To estimate what you'd owe: check your insurance card or plan documents for your coinsurance percentage. Before your deductible is met, insurance rules require you to be billed close to the negotiated rate in full, not the list price. Once your deductible is met, you'd typically owe that rate times your coinsurance percentage instead (20% coinsurance ≈ rate × 0.2). If your plan doesn't show a coinsurance percentage, assume the full amount until your deductible is met. If your insurer decides this service isn't a covered benefit, the negotiated rate doesn't apply at all — you'd typically be billed a separate, often much higher rate that usually doesn't count toward your deductible or out-of-pocket maximum either.",
+      combined: "Some care is billed in more than one piece, such as a hospital fee and a separate doctor's fee. Each hospital publishes those pieces in its own price file. We add together the pieces a hospital publishes, using whatever the Insurance selector is set to (the typical insurer rate, the cash price, or your plan's rate), so the total follows your selection. Some hospitals' files leave out one piece, often the doctor's fee because doctors bill separately. Those are shown as \"hospital fee only\" or \"doctor's fee only\", listed after the complete totals and left uncolored, so they never look cheaper than a hospital that includes both. Extras like anesthesia or newborn care may be billed on top. A total is not your bill: your deductible, copay and coinsurance still apply.",
       nonContracted: "What this hospital lists for these insurers' members when it has no contract with the plan, usually the full list price. This is not a negotiated rate, so it isn't counted in the typical rate or the range. It may apply if your plan is out of network, for example an out-of-state plan the hospital has no local agreement with, though your plan's own out-of-network rules still decide what you owe. Check your explanation of benefits.",
       cmsRating: "CMS's official Overall Hospital Quality Star Rating (1–5 stars), from its Care Compare \"Hospital General Information\" data. It rolls up dozens of measures — mortality, safety, readmissions, patient experience, and timely, effective care — into one score. Not every hospital gets a rating; some don't report enough measures to be scored.",
       experienceRating: "CMS's HCAHPS Patient Survey Star Rating (1–5 stars), from a standardized survey of discharged patients. It summarizes how patients rated things like communication with doctors and nurses, staff responsiveness, pain management, and cleanliness and quietness — not clinical outcomes.",
@@ -144,6 +146,7 @@ const STRINGS = {
     noHospitalMatch: (q) => `Ningún hospital coincide con “${q}” en esta vista.`,
     groupNone: "No publica un precio para este servicio",
     partialTotal: "total parcial",
+    howTotal: "Cómo se calcula este total",
     noDollarRate: "Este hospital no publica una tarifa en dólares para esta selección. Abajo se muestran sus precios en efectivo y de lista.",
     groupPartial: "Solo se publica una parte del total",
     groupUnpriced: "Sin precio publicado para esta selección (se muestra el precio en efectivo o de lista si existe)",
@@ -186,6 +189,7 @@ const STRINGS = {
       medicare: "Lo que Medicare realmente le pagó a este hospital en promedio por este diagnóstico, según datos de reclamos de CMS. Un punto de referencia público para comparar, no una tarifa que le cobrarían a usted.",
       range: "El 50% central de todas las tarifas negociadas que este hospital reportó para este código, entre todas las aseguradoras y planes. El mismo código suele tener precios muy distintos según el plan.",
       insurers: "Si su aseguradora y plan aparecen abajo, esa es la tarifa negociada específica reportada para usted — más precisa que la tarifa típica de arriba. Un plan que no aparece aquí no es gratis — simplemente no tiene precio en el archivo de este hospital, o no pudimos identificar su aseguradora. Para estimar lo que pagaría: revise su tarjeta de seguro o los documentos de su plan para conocer su porcentaje de coseguro. Antes de alcanzar su deducible, las reglas del seguro exigen que se le facture casi la tarifa negociada completa, no el precio de lista. Una vez alcanzado su deducible, normalmente pagaría esa tarifa multiplicada por su porcentaje de coseguro (un coseguro del 20% ≈ tarifa × 0.2). Si su plan no muestra un porcentaje de coseguro, asuma el monto completo hasta alcanzar su deducible. Si su aseguradora decide que este servicio no está cubierto, la tarifa negociada no aplica en absoluto — normalmente le facturarían una tarifa aparte, a menudo mucho más alta, que tampoco suele contar para su deducible ni para su máximo de gastos de bolsillo.",
+      combined: "Parte de la atención se factura en más de una pieza, como la tarifa del hospital y los honorarios del médico por separado. Cada hospital publica esas piezas en su propio archivo de precios. Sumamos las piezas que publica el hospital, según lo que elija en el selector de seguro (la tarifa típica de seguro, el precio en efectivo o la tarifa de su plan), así que el total sigue su selección. Algunos archivos omiten una pieza, a menudo los honorarios del médico porque los médicos cobran aparte. Esos casos se muestran como \"solo tarifa del hospital\" o \"solo honorarios del médico\", después de los totales completos y sin color, para que nunca parezcan más baratos que un hospital que incluye ambas piezas. Pueden cobrarse aparte extras como la anestesia o el cuidado del recién nacido. Un total no es su factura: su deducible, copago y coseguro siguen aplicando.",
       nonContracted: "Lo que este hospital anota para los miembros de estas aseguradoras cuando no tiene contrato con el plan, normalmente el precio de lista completo. No es una tarifa negociada, por eso no cuenta en la tarifa típica ni en el rango. Puede aplicar si su plan está fuera de la red, por ejemplo un plan de otro estado con el que el hospital no tiene acuerdo local, aunque las reglas de su plan para atención fuera de la red determinan lo que debe. Revise su explicación de beneficios.",
       cmsRating: "La calificación oficial de CMS en estrellas para la calidad general del hospital (1 a 5 estrellas), de los datos \"Hospital General Information\" de Care Compare. Combina docenas de medidas — mortalidad, seguridad, reingresos, experiencia del paciente y atención oportuna y eficaz — en una sola puntuación. No todos los hospitales reciben una calificación; algunos no reportan suficientes medidas para ser calificados.",
       experienceRating: "La calificación en estrellas de la encuesta HCAHPS de CMS (1 a 5 estrellas), de una encuesta estandarizada a pacientes dados de alta. Resume cómo calificaron los pacientes aspectos como la comunicación con médicos y enfermeras, la capacidad de respuesta del personal, el manejo del dolor y la limpieza y tranquilidad — no resultados clínicos.",
@@ -666,7 +670,10 @@ function render() {
     summary.appendChild(big);
     const p = document.createElement("p");
     p.textContent = `${S.typicalIs(money(med))} · ${S.withPrice(totals.length + partials.length, universe.length)}`;
-    if (state.item.components.length > 1) p.textContent += ` · ${S.fullTotals(totals.length)}`;
+    if (state.item.components.length > 1) {
+      p.textContent += ` · ${S.fullTotals(totals.length)}`;
+      p.append(" ", explainToggle("combined"));
+    }
     summary.appendChild(p);
   }
   if (state.zip && !state.zips?.[state.zip]) {
@@ -900,6 +907,9 @@ function openCard(ccn) {
       breakdown.append(el("li", null, p.price != null ? `${S.rolesShort[p.comp.role] || p.comp.role}: ${money(p.price)}` : S.missingFee[p.comp.role] || S.notPublished));
     }
     head.append(breakdown);
+    const how = el("div", "range");
+    how.append(document.createTextNode(S.howTotal + " "), explainToggle("combined"));
+    head.append(how);
   } else if (first) {
     const r = rangeNode(first.rec);
     if (r) head.append(r);
