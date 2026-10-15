@@ -14,6 +14,7 @@ class Metro:
     domains: list[str]
     coordinates: dict[str, tuple[float, float]]
     mrf_overrides: dict[str, str]
+    extra_hospitals: list[dict]
 
     def county_pairs(self) -> list[tuple[str, str]]:
         return [(state, county) for state, cs in self.counties.items() for county in cs]
@@ -29,4 +30,5 @@ class Metro:
             domains=cfg["domains"],
             coordinates={k: tuple(v) for k, v in cfg.get("coordinates", {}).items()},
             mrf_overrides=cfg.get("mrf_overrides", {}),
+            extra_hospitals=cfg.get("extra_hospitals", []),
         )

@@ -1,13 +1,13 @@
 import argparse
 
-from . import basemap, build, discover, estimate, hospitals, ingest, medicare, pack, paths, quality, storage
+from . import basemap, build, discover, estimate, hospitals, ingest, medicare, pack, paths, quality, sites, storage
 from .metro import Metro
 
 # hospitals/discover/ingest/medicare/estimate collect data for one region config
 # (config/metros/*.yaml) and need --metro. quality/build/basemap/push/pull operate on the
 # whole staged/out tree, unioned across every region already collected, and don't.
 REGION_STEPS = ["hospitals", "discover", "ingest", "medicare"]
-STEPS = [*REGION_STEPS, "quality", "build", "basemap"]
+STEPS = [*REGION_STEPS, "quality", "sites", "build", "basemap"]
 EXTRA = ["estimate", "push", "prune", "pull", "repack"]
 
 
@@ -39,6 +39,8 @@ def main() -> None:
             medicare.run(metro)
         elif step == "quality":
             quality.run()
+        elif step == "sites":
+            sites.run()
         elif step == "build":
             build.run()
         elif step == "push":

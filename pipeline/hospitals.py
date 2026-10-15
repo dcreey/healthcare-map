@@ -89,6 +89,11 @@ def run(metro: Metro) -> None:
             """,
             [src, metro.hospital_types, *[[f"{s}|{c}" for s, c in metro.county_pairs()]] * 2],
         )
+        # Hospitals CMS's general list leaves out (rehabilitation hospitals) but whose price files we have.
+        for x in metro.extra_hospitals:
+            con.execute("insert into h values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        [x["id"], x["name"], x["address"], x["city"], x["state"], x["zip"], x.get("county", ""),
+                         x.get("phone", ""), x["type"], x.get("ownership", ""), bool(x.get("emergency")), None])
         rows = con.execute("select ccn, address, city, state, zip from h").fetchall()
         coords = geocode(client, rows) | metro.coordinates
         for ccn, name, address, city, state, zip_ in con.execute(

@@ -41,7 +41,7 @@ from pathlib import Path
 import duckdb
 import yaml
 
-from . import pack, paths
+from . import pack, paths, sites
 from .ingest import file_id
 
 PUBLIC_CODE_TYPES = ("CPT", "HCPCS", "MS-DRG", "APR-DRG")
@@ -459,7 +459,9 @@ def write_hospitals(con, out) -> None:
     cols = ["ccn", "name", "address", "city", "state", "zip", "county", "type", "lat", "lon",
             "cms_star_rating", "hcahps_star", "psi90_score", "psi90_compare", "hipknee_score", "hipknee_compare",
             "price_files", "source_date", "has_insurer_rates"]
-    _dump(out / "hospitals.json", [dict(zip(cols, r)) for r in rows])
+    hospitals = [dict(zip(cols, r)) for r in rows]
+    sites.attach(hospitals)
+    _dump(out / "hospitals.json", hospitals)
     con.execute("create or replace table hospitals_out (ccn varchar, type varchar, lat double, lon double, source_date varchar)")
     con.executemany("insert into hospitals_out values (?, ?, ?, ?, ?)", [(r[0], r[7], r[8], r[9], r[17]) for r in rows])
 

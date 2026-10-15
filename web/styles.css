@@ -133,6 +133,7 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--none); }
 .dot.low { background: var(--low); } .dot.mid { background: var(--mid); } .dot.high { background: var(--high); }
 .dot.partial { box-sizing: border-box; background: transparent !important; border: 3px solid var(--none); }
+.dot.unit { box-sizing: border-box; border: 3px solid #1b1b1b; }
 .dot.partial.low { border-color: var(--low); } .dot.partial.mid { border-color: var(--mid); } .dot.partial.high { border-color: var(--high); }
 .headline .partial-note { margin-top: 4px; font-size: 14px; font-weight: 600; }
 .inline-breakdown { margin-top: 2px; font-size: 14px; color: var(--muted); }
@@ -207,3 +208,9 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
   .filters { grid-template-columns: 1fr 1fr; }
   .filters label:first-child { grid-column: 1 / -1; }
 }
+
+/* Emergency departments, behavioral health and rehab sites: tagged in the list, and a toggle to hide them. */
+.kind-switch { margin-top: 8px; }
+.kind-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 600; vertical-align: middle; white-space: nowrap; }
+.site-note { margin: 6px 0; font-size: 14px; }
+.site-note .link-btn { font-size: inherit; }

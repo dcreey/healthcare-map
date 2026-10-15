@@ -96,6 +96,19 @@ domains:
   - weisshospital.com
   - westsuburbanmc.com
 
+# Hospitals missing from CMS's Hospital General Information (it omits rehabilitation hospitals) that
+# publish their own price file. `id` is made up (x + the file's EIN); it only has to be unique.
+extra_hospitals:
+  - id: x362680776
+    name: Northwestern Medicine Marianjoy Rehabilitation Hospital
+    address: 26W171 Roosevelt Road
+    city: Wheaton
+    state: IL
+    zip: "60187"
+    county: DuPage
+    type: Rehabilitation
+    emergency: false
+
 # Manual coordinates for hospitals neither geocoder can place, keyed by CCN.
 coordinates:
   "141328": [37.4287, -88.3462]  # Hardin County General, Rosiclare
@@ -103,6 +116,7 @@ coordinates:
 
 # cms-hpt.txt location-name -> CCN, for files whose own header can't be matched.
 mrf_overrides:
+  Northwestern Medicine Marianjoy Rehabilitation Hospital: "x362680776"
   # File header has the wrong ZIP (53027 instead of 53142).
   Aurora Medical Center Kenosha: "520189"
   # Froedtert South (CCN 520021) publishes one file under its Pleasant Prairie campus name.

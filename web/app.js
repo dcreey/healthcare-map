@@ -76,6 +76,14 @@ const STRINGS = {
     missingList: (names) => `missing: ${names}`,
     missingAddon: (n) => `${n}: not in this hospital's file`,
     legendPartial: "Partial price: a fee is missing",
+    legendSite: "Dark ring: an emergency, behavioral health or rehab site that shares its hospital's prices",
+    kindLabel: "Show",
+    kinds: { hospital: "Hospitals", emergency: "Emergency departments", behavioral: "Behavioral health", rehab: "Rehabilitation" },
+    kindTags: { emergency: "Emergency dept.", behavioral: "Behavioral health", rehab: "Rehab" },
+    siteNote: (parent) => `Shares its prices with ${parent}: one price file covers both, so the figures are the same.`,
+    alsoCovers: "The same price file also covers:",
+    cmsListedAs: (n) => `CMS lists this hospital as ${n}.`,
+    approxPin: "The pin is placed by ZIP code, so the exact spot may be off.",
     partialNote: (missing) => `Only part of the total: ${missing} isn't in this hospital's file, so your total will be higher.`,
     missingShort: { facility: "the hospital fee", professional: "the doctor's fee" },
     caseLabel: "Show",
@@ -205,6 +213,14 @@ const STRINGS = {
     missingList: (names) => `falta: ${names}`,
     missingAddon: (n) => `${n}: no aparece en el archivo de este hospital`,
     legendPartial: "Precio parcial: falta una tarifa",
+    legendSite: "Anillo oscuro: un sitio de emergencias, salud conductual o rehabilitación que comparte los precios de su hospital",
+    kindLabel: "Mostrar",
+    kinds: { hospital: "Hospitales", emergency: "Servicios de emergencia", behavioral: "Salud conductual", rehab: "Rehabilitación" },
+    kindTags: { emergency: "Emergencias", behavioral: "Salud conductual", rehab: "Rehab" },
+    siteNote: (parent) => `Comparte sus precios con ${parent}: un mismo archivo de precios cubre ambos, por lo que las cifras son iguales.`,
+    alsoCovers: "El mismo archivo de precios también cubre:",
+    cmsListedAs: (n) => `CMS registra este hospital como ${n}.`,
+    approxPin: "El marcador se ubica por código postal, por lo que el lugar exacto puede variar.",
     partialNote: (missing) => `Solo una parte del total: ${missing} no está en el archivo de este hospital, así que su total será mayor.`,
     missingShort: { facility: "la tarifa del hospital", professional: "los honorarios del médico" },
     caseLabel: "Mostrar",
@@ -268,12 +284,15 @@ const STRINGS = {
   },
 };
 
+const KINDS = ["hospital", "emergency", "behavioral", "rehab"];
+
 const state = {
   lang: localGet("lang") || ((navigator.language || "en").startsWith("es") ? "es" : "en"),
   services: [], codes: null, hospitals: [], byCcn: new Map(), zips: null, meta: null,
   item: null,          // the selected service or code, in service shape
   insurance: "typical",
   zip: "", distance: 25, sort: "price", hospQuery: "",
+  kinds: new Set(KINDS),  // which kinds of place to show: hospitals, emergency departments, behavioral health, rehab
   openCcn: null,        // the hospital whose card is open: part of the shared link
   included: new Set(),  // add-on ids ticked for the current service (epidural, newborn care, ...)
   pendingInc: null,     // add-ons named in a shared link, applied when the service loads
@@ -364,7 +383,7 @@ function estimateMissingFees(list) {
   if (!list.length) return;
   // The comparison pool is every hospital whose prices are loaded nearby, not just those inside the
   // distance filter: a few dozen hospitals give a steadier rank and correlation than a handful.
-  const pool = state.hospitals.map((h) => partsFor(state.item, h.ccn));
+  const pool = state.hospitals.filter((h) => !h.isSite).map((h) => partsFor(state.item, h.ccn));
   const at = (parts, key) => parts.findIndex((p) => p.key === key);
   for (const [target, source] of [["professional", "facility"], ["facility", "professional"]]) {
     const ti = at(list[0].parts, target), si = at(list[0].parts, source);
@@ -440,10 +459,39 @@ function partsFor(item, ccn) {
   }
   return parts;
 }
-/** Every word typed in the Hospital box must appear in the hospital's name or city. */
+/** The id prices are keyed by: a site (campus, emergency department, unit) shares its hospital's price file. */
+const priceId = (h) => h.priceCcn || h.ccn;
+/** hospitals.json lists each hospital with the other places its price file covers. Make each place an entry
+ *  of its own, sharing the hospital's prices, with a kind to filter by. Places on the very same spot as
+ *  another (a psychiatric unit inside its hospital) are nudged apart so both can be clicked. */
+function expandSites(hospitals) {
+  const out = [], taken = new Map();
+  const place = (h) => {
+    const key = `${h.lat.toFixed(4)},${h.lon.toFixed(4)}`, n = taken.get(key) || 0;
+    taken.set(key, n + 1);
+    if (n) {
+      const angle = (n * 70) * Math.PI / 180;
+      h.lat += 0.0003 * n * Math.sin(angle); h.lon += 0.0004 * n * Math.cos(angle);
+    }
+    return h;
+  };
+  for (const h of hospitals) out.push(place({ ...h, kind: h.type === "Rehabilitation" ? "rehab" : "hospital" }));
+  for (const h of hospitals) {
+    for (const x of h.sites || []) {
+      out.push(place({
+        ccn: x.id, priceCcn: h.ccn, parentCcn: h.ccn, isSite: true, kind: x.kind === "campus" ? "hospital" : x.kind,
+        name: x.name, address: x.address, city: x.city, state: x.state, zip: x.zip, lat: x.lat, lon: x.lon, approx: !!x.approx,
+        type: h.type, price_files: h.price_files, source_date: h.source_date, has_insurer_rates: h.has_insurer_rates,
+      }));
+    }
+  }
+  return out;
+}
+/** Every word typed in the Hospital box must appear in the hospital's name or city, and its kind must be switched on. */
 function matchesHospital(h) {
+  if (!state.kinds.has(h.kind)) return false;
   if (!state.hospQuery) return true;
-  const hay = fold(`${h.name} ${h.city}`);
+  const hay = fold(`${h.name} ${h.cms_name || ""} ${h.city}`);
   return fold(state.hospQuery).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
 /** Hospitals matching the Hospital box that the ZIP + distance filter is hiding. */
@@ -496,7 +544,7 @@ async function init() {
   ]);
   state.packs = manifest.packs;
   state.services = index.services.filter((s) => s.reviewed);
-  state.hospitals = hospitals.filter((h) => h.lat != null);
+  state.hospitals = expandSites(hospitals.filter((h) => h.lat != null));
   state.byCcn = new Map(state.hospitals.map((h) => [h.ccn, h]));
   state.meta = meta;
   state.zip3 = Object.entries(zip3).map(([id, [lat, lon]]) => ({ id, lat, lon }));
@@ -510,6 +558,7 @@ async function init() {
   if (["best", "worst"].includes(params.get("case"))) state.scenario = params.get("case");
   if (params.get("inc")) state.pendingInc = params.get("inc").split(",");
   if (params.get("est") === "0") state.estimate = false;
+  if (params.get("show") !== null) state.kinds = new Set(params.get("show").split(",").filter((k) => KINDS.includes(k)));
   if (params.get("h")) { state.hospQuery = params.get("h"); $("hospital").value = state.hospQuery; }
   if (params.get("dist") !== null) { state.distance = Number(params.get("dist")) || 0; $("distance").value = state.distance || ""; }
   if (params.get("zip")) {
@@ -910,7 +959,7 @@ function rows() {
   for (const h of state.hospitals) {
     const dist = origin ? haversineMiles(origin, [h.lat, h.lon]) : null;
     if (dist != null && state.distance && dist > state.distance) continue;
-    list.push({ h, dist, parts: state.item ? partsFor(state.item, h.ccn) : [] });
+    list.push({ h, dist, parts: state.item ? partsFor(state.item, priceId(h)) : [] });
   }
   state.estInfo = null;
   if (state.item && state.estimate) estimateMissingFees(list);
@@ -954,6 +1003,10 @@ function render() {
   $("estimate").checked = state.estimate;
   $("addons").hidden = !state.item?.addOns?.length;
   document.querySelectorAll("#case-switch button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.case === state.scenario)));
+  document.querySelectorAll("#kind-switch button").forEach((b) => {
+    b.textContent = S.kinds[b.dataset.kind];
+    b.setAttribute("aria-pressed", String(state.kinds.has(b.dataset.kind)));
+  });
   list.innerHTML = "";
   summary.innerHTML = "";
   if (!state.item) { drawMarkers([]); return; }
@@ -961,6 +1014,8 @@ function render() {
   // Prices, colours and the summary are judged against every hospital in range; the Hospital box
   // only narrows which of them the list and map show.
   const universe = rows();
+  // Sites repeat their hospital's price, so statistics, colours and counts only look at hospitals' own rows.
+  const real = (rs) => rs.filter((r) => !r.h.isSite);
   const all = universe.filter((r) => matchesHospital(r.h));
   const totals = universe.filter((r) => r.kind === "total").sort((a, b) => a.price - b.price);
   const partials = universe.filter((r) => r.kind === "partial").sort((a, b) => a.price - b.price);
@@ -970,21 +1025,21 @@ function render() {
   // hospital whose file omits the doctor's fee never looks cheap next to one that includes it.
   const basisKind = totals.length ? "total" : "partial";
   const priced = basisKind === "total" ? totals : partials;
-  const sorted = priced.map((r) => r.price);
+  const sorted = real(priced).map((r) => r.price);
   const lo = quantile(sorted, 0.25), hi = quantile(sorted, 0.75), med = quantile(sorted, 0.5);
   const cut1 = quantile(sorted, 1 / 3), cut2 = quantile(sorted, 2 / 3);
   // One shared dollar axis for the range bars, so spreads are comparable between hospitals.
-  const ranged = priced.filter((r) => r.range);
+  const ranged = real(priced).filter((r) => r.range);
   state.axis = ranged.length ? { lo: Math.min(...ranged.map((r) => r.range.lo)), hi: Math.max(...ranged.map((r) => r.range.hi)) } : null;
   // Complete totals and partial prices are each coloured against their own kind (a hospital fee alone
   // is only comparable with other hospital fees), and partial ones are drawn hollow so they can't be
   // mistaken for a complete total. Hospitals with no price stay grey.
   const cuts = (rs) => { const v = rs.map((r) => r.price).sort((a, b) => a - b); return [quantile(v, 1 / 3), quantile(v, 2 / 3)]; };
-  const [t1, t2] = cuts(totals), [p1, p2] = cuts(partials);
+  const [t1, t2] = cuts(real(totals)), [p1, p2] = cuts(real(partials));
   const bandOf = (price, c1, c2) => (price <= c1 ? "low" : price <= c2 ? "mid" : "high");
   for (const r of universe) {
     r.band = r.kind === "total" ? bandOf(r.price, t1, t2)
-      : r.kind === "partial" ? (partials.length < 3 ? "mid" : bandOf(r.price, p1, p2)) : "none";
+      : r.kind === "partial" ? (real(partials).length < 3 ? "mid" : bandOf(r.price, p1, p2)) : "none";
   }
 
   const title = document.createElement("h2");
@@ -1006,16 +1061,16 @@ function render() {
     big.textContent = priced.length > 1 ? S.mostRates(money(lo), money(hi)) : money(med);
     summary.appendChild(big);
     const p = document.createElement("p");
-    p.textContent = `${S.typicalIs(money(med))} · ${S.withPrice(totals.length + partials.length, universe.length)}`;
+    p.textContent = `${S.typicalIs(money(med))} · ${S.withPrice(real(totals).length + real(partials).length, real(universe).length)}`;
     if (state.item.components.length > 1) {
-      p.textContent += ` · ${S.fullTotals(totals.filter((r) => !r.estimated).length)}`;
+      p.textContent += ` · ${S.fullTotals(real(totals).filter((r) => !r.estimated).length)}`;
       p.append(" ", explainToggle("combined"));
     }
     summary.appendChild(p);
   }
   // How this plan fares against cash: across the hospitals in this list, and across all of Illinois and Ohio.
   if (state.insurance !== "cash" && !state.insurance.startsWith("product:")) {
-    const better = universe.filter((r) => r.flag?.kind === "better").length, flagged = universe.filter((r) => r.flag).length;
+    const better = real(universe).filter((r) => r.flag?.kind === "better").length, flagged = real(universe).filter((r) => r.flag).length;
     if (flagged >= 3) {
       const svc = state.services.find((x) => x.id === state.item.id), stat = planStat(svc);
       const plan = state.insurance === "typical" ? S.typicalPlan : $("insurance").selectedOptions[0].textContent;
@@ -1028,7 +1083,7 @@ function render() {
   for (const [key, label, explain] of [["professional", S.estimatedDoctor, "estimate"], ["facility", S.estimatedFacility, "estimateFacility"]]) {
     if (!state.estInfo?.[key]?.n) continue;
     const p = document.createElement("p");
-    p.textContent = label(universe.filter((r) => r.estKeys.includes(key)).length) + " ";
+    p.textContent = label(real(universe).filter((r) => r.estKeys.includes(key)).length) + " ";
     p.append(explainToggle(explain));
     summary.appendChild(p);
   }
@@ -1057,7 +1112,7 @@ function render() {
   // with no below-average safety flag. A quality-per-dollar ratio still let rock-bottom-price,
   // barely-average hospitals beat a well-priced, clearly-better one, since price dominated the
   // ratio; capping the field to the affordable half first, then ranking by rating, does not.
-  const medianPrice = quantile(priced.map((r) => r.price).sort((a, b) => a - b), 0.5);
+  const medianPrice = quantile(real(priced).map((r) => r.price).sort((a, b) => a - b), 0.5);
   const scored = priced
     .filter((r) => !r.estimated && r.price <= medianPrice && r.h.psi90_compare !== "worse" && r.h.hipknee_compare !== "worse")
     .map((r) => {
@@ -1198,6 +1253,12 @@ function listItem(r, bestValueCcn) {
   b.className = "main-btn";
   b.innerHTML = `<i class="dot ${r.band}${r.kind === "partial" ? " partial" : ""}" aria-hidden="true"></i><span class="main"><span class="name"></span><br><span class="sub"></span><span class="ratings"></span></span>`;
   b.querySelector(".name").textContent = titleCase(r.h.name);
+  if (r.h.kind !== "hospital" && S.kindTags[r.h.kind]) {
+    const tag = document.createElement("span");
+    tag.className = "kind-tag";
+    tag.textContent = S.kindTags[r.h.kind];
+    b.querySelector(".name").after(tag);
+  }
   const bits = [titleCase(r.h.city), r.dist != null ? S.miles(r.dist) : null];
   b.querySelector(".sub").textContent = bits.filter(Boolean).join(" · ");
   const ratings = b.querySelector(".ratings");
@@ -1271,6 +1332,7 @@ function explainToggle(key) {
 }
 
 function titleCase(s) {
+  if (/[a-z]/.test(s || "")) return s;  // already mixed case, e.g. a name from the hospital's own file
   return (s || "").toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase())
     .replace(/\b(Of|And|For|The|At)\b/g, (m) => m.toLowerCase()).replace(/\bIi\b/, "II").replace(/\bUchicago\b/, "UChicago");
 }
@@ -1287,7 +1349,8 @@ function closeCard() {
 
 function openCard(ccn) {
   const S = STRINGS[state.lang], h = state.byCcn.get(ccn), item = state.item;
-  const parts = state.lastRows?.find((r) => r.h.ccn === ccn)?.parts || partsFor(item, ccn);
+  const pid = priceId(h);
+  const parts = state.lastRows?.find((r) => r.h.ccn === ccn)?.parts || partsFor(item, pid);
   const first = parts.find((p) => p.rec) || null;   // source date and range come from a published bill
   const multi = parts.length > 1;
   const priced = parts.filter((p) => p.price != null);
@@ -1303,6 +1366,30 @@ function openCard(ccn) {
   const h2 = el("h2", null, titleCase(h.name));
   h2.id = "card-title";
   body.append(h2, el("p", "addr", `${titleCase(h.address)}, ${titleCase(h.city)}, ${h.state} ${h.zip}`));
+  if (h.isSite) {
+    const parent = state.byCcn.get(h.parentCcn);
+    const note = el("p", "site-note", S.siteNote(titleCase(parent.name)) + " ");
+    const go = el("button", "link-btn", titleCase(parent.name));
+    go.type = "button";
+    go.addEventListener("click", () => openCard(parent.ccn));
+    note.append(go);
+    body.append(note);
+    if (h.approx) body.append(el("p", "source", S.approxPin));
+  } else {
+    if (h.cms_name) body.append(el("p", "source", S.cmsListedAs(titleCase(h.cms_name))));
+    const others = state.hospitals.filter((x) => x.parentCcn === h.ccn);
+    if (others.length) {
+      const p = el("p", "site-note", S.alsoCovers + " ");
+      others.forEach((x, i) => {
+        if (i) p.append(", ");
+        const b = el("button", "link-btn", titleCase(x.name));
+        b.type = "button";
+        b.addEventListener("click", () => openCard(x.ccn));
+        p.append(b);
+      });
+      body.append(p);
+    }
+  }
 
   const quality = el("ul", "quality");
   const qrow = (label, value, title, explainKey) => {
@@ -1383,7 +1470,7 @@ function openCard(ccn) {
   body.append(head);
 
   for (const comp of item.components) {
-    const rec = comp.byCcn.get(ccn);
+    const rec = comp.byCcn.get(pid);
     if (!rec) continue;
     const wrap = el("div", multi ? "component" : null);
     if (comp.role) {
@@ -1563,8 +1650,8 @@ function initMap(initialView) {
         "circle-color": ["get", "color"],
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, ["case", ["get", "priced"], 5, 3.5], 13, ["case", ["get", "priced"], 9, 6]],
         "circle-opacity": ["case", ["get", "partial"], 0.4, 1],
-        "circle-stroke-color": ["case", ["get", "active"], "#1f5fbf", ["get", "partial"], ["get", "color"], "#ffffff"],
-        "circle-stroke-width": ["case", ["get", "active"], 3, ["get", "partial"], 2.5, 1.5],
+        "circle-stroke-color": ["case", ["get", "active"], "#1f5fbf", ["get", "partial"], ["get", "color"], ["get", "unit"], "#1b1b1b", "#ffffff"],
+        "circle-stroke-width": ["case", ["get", "active"], 3, ["get", "partial"], 2.5, ["get", "unit"], 2.5, 1.5],
       },
     });
     const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
@@ -1593,6 +1680,7 @@ function drawMarkers(rowsIn) {
       geometry: { type: "Point", coordinates: [r.h.lon, r.h.lat] },
       properties: {
         ccn: r.h.ccn, color: BAND_COLORS[r.band], priced: r.price != null, sort: r.price != null ? 1 : 0, partial: r.kind === "partial",
+        unit: r.h.kind === "emergency" || r.h.kind === "behavioral" || r.h.kind === "rehab",
         active: r.h.ccn === state.activeCcn,
         label: `${titleCase(r.h.name)}${r.price != null ? " · " + money(r.price) + (r.kind === "partial" ? "+" : "") : ""}`,
       },
@@ -1661,6 +1749,7 @@ function writeHash() {
   if (state.hospQuery) p.set("h", state.hospQuery);
   if (state.scenario !== "typical") p.set("case", state.scenario);
   if (state.openCcn) p.set("card", state.openCcn);
+  if (state.kinds.size < KINDS.length) p.set("show", KINDS.filter((k) => state.kinds.has(k)).join(","));
   if (state.included.size) p.set("inc", [...state.included].join(","));
   if (!state.estimate) p.set("est", "0");
   if (state.map) {
@@ -1677,6 +1766,7 @@ function applyLang() {
   document.querySelectorAll("[data-i18n]").forEach((e) => { e.textContent = S[e.dataset.i18n]; });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((e) => { e.placeholder = S[e.dataset.i18nPlaceholder]; });
   document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
+  document.querySelectorAll("#kind-switch button").forEach((b) => { b.textContent = S.kinds[b.dataset.kind]; });
   $("area-name").textContent = S.coverageBadge;
   const ex = $("examples");
   ex.innerHTML = "";
@@ -1736,6 +1826,11 @@ function bindUI() {
   });
   $("sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
   $("estimate").addEventListener("change", (e) => { state.estimate = e.target.checked; render(); writeHash(); });
+  document.querySelectorAll("#kind-switch button").forEach((b) => b.addEventListener("click", () => {
+    const k = b.dataset.kind;
+    if (state.kinds.has(k)) { if (state.kinds.size > 1) state.kinds.delete(k); } else state.kinds.add(k);
+    render(); writeHash();
+  }));
   document.querySelectorAll("#case-switch button").forEach((b) => b.addEventListener("click", () => {
     state.scenario = b.dataset.case; render(); writeHash();
   }));
