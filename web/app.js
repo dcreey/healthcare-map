@@ -1,10 +1,11 @@
 // Medical Cost Map — static front end. Reads the nationwide JSON the pipeline publishes to
-// data/. Service and code price data is sharded by 3-digit ZIP prefix (see zip3.json / the
-// shard-loading helpers below the map section), so only hospitals near what's on screen or
+// data/. Price data lives in pack files per 3-digit ZIP prefix (see the pack-reading helpers
+// below the map section), read by byte range, so only hospitals near what's on screen or
 // near an entered ZIP are ever fetched.
 "use strict";
 
 const DATA = "data/";
+const PACK = "pack/";
 
 const STRINGS = {
   en: {
@@ -303,18 +304,12 @@ function date(iso) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
   return new Date(iso + "T12:00:00").toLocaleDateString(state.lang === "es" ? "es-US" : "en-US", { year: "numeric", month: "short", day: "numeric" });
 }
-async function getJSON(path) {
-  const r = await fetch(DATA + path);
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+async function fetchJSON(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json();
 }
-/** Like getJSON, but a missing shard (no hospitals in that ZIP3 for this item) is not an error. */
-async function getJSONOptional(path) {
-  const r = await fetch(DATA + path);
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
-  return r.json();
-}
+const getJSON = (path) => fetchJSON(DATA + path);
 
 // --- prices --------------------------------------------------------------------------
 
@@ -495,9 +490,11 @@ function haversineMiles(a, b) {
 // --- loading -------------------------------------------------------------------------
 
 async function init() {
-  const [index, hospitals, meta, zip3] = await Promise.all([
+  const [index, hospitals, meta, zip3, manifest] = await Promise.all([
     getJSON("index.json"), getJSON("hospitals.json"), getJSON("meta.json"), getJSON("zip3.json"),
+    fetchJSON("manifest/packs.json", { cache: "no-cache" }),
   ]);
+  state.packs = manifest.packs;
   state.services = index.services.filter((s) => s.reviewed);
   state.hospitals = hospitals.filter((h) => h.lat != null);
   state.byCcn = new Map(state.hospitals.map((h) => [h.ccn, h]));
@@ -540,13 +537,51 @@ function prepare(item) {
   return item;
 }
 
-// --- ZIP3 shards -----------------------------------------------------------------------
+// --- Price packs ------------------------------------------------------------------------
 //
-// Service and code price data is split into one file per 3-digit ZIP prefix (~55k files
-// total instead of a handful of huge nationwide ones), so a browser only ever fetches the
-// hospitals actually near what it's searching. state.item._shardPrefix + ._loaded track
-// which shards the current selection already has; loadNearbyShards() tops it up whenever
-// the search center (a ZIP, or the map's current view) changes.
+// Price data is packed per 3-digit ZIP prefix: pack/{kind}/{zip3}-{part}-{hash}.bin holds one JSON
+// slice per code (kind cpt/hcpcs, or core for MS-DRG, APR-DRG and the curated services). A code's or
+// service's metadata (pack/meta/*) says where its slices are, z = {zip3: [part, offset, length]},
+// so a slice is one byte-range request and no index is ever downloaded. File names carry a content
+// hash, so they never change; the manifest (manifest/packs.json, not cached) maps ZIP3 to hashes.
+// state.item._z / ._kind / ._loaded track which ZIP3s the current selection already has;
+// loadNearbyShards() tops it up whenever the search center (a ZIP, or the map's view) changes.
+
+const META_BUCKETS = 256;
+/** FNV-1a (32-bit) of a UTF-8 key; pipeline/pack.py computes the same to place each metadata entry. */
+function fnv1a(key) {
+  let h = 0x811c9dc5;
+  for (const b of new TextEncoder().encode(key)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+  return h;
+}
+const kindOf = (type) => (type === "CPT" ? "cpt" : type === "HCPCS" ? "hcpcs" : "core");
+const metaBuckets = new Map();
+/** Metadata for "TYPE/code" or "svc/id": one small file holds ~1/256 of them, so it is cached whole. */
+async function getMeta(key) {
+  const b = (fnv1a(key) % META_BUCKETS).toString(16).padStart(2, "0");
+  const hash = state.packs.meta[b];
+  if (!metaBuckets.has(b)) {
+    metaBuckets.set(b, fetchJSON(`${PACK}meta/${b}-${hash}.json`).catch((e) => { metaBuckets.delete(b); throw e; }));
+  }
+  const doc = (await metaBuckets.get(b))[key];
+  if (!doc) throw new Error(`no data for ${key}`);
+  return doc;
+}
+/** One slice of a pack: the JSON at [offset, offset+length) of a part file. */
+async function readSlice(kind, zip3, [part, offset, length]) {
+  const hash = state.packs[kind]?.[zip3]?.[part];
+  if (!hash) return null;
+  const r = await fetch(`${PACK}${kind}/${zip3}-${part}-${hash}.bin`, { headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
+  if (!r.ok) throw new Error(`${kind}/${zip3}: ${r.status}`);
+  let buf = await r.arrayBuffer();
+  if (r.status === 200) buf = buf.slice(offset, offset + length);  // a server that ignored Range sent the whole part
+  if (buf.byteLength !== length) throw new Error(`${kind}/${zip3}: expected ${length} bytes, got ${buf.byteLength}`);
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+/** The slices of these ZIP3s for a code or service that has them (z comes from its metadata). */
+async function readSlices(kind, z, zip3s) {
+  return (await Promise.all(zip3s.filter((id) => z[id]).map((id) => readSlice(kind, id, z[id])))).filter(Boolean);
+}
 
 function searchCenter() {
   if (state.zip && state.zips?.[state.zip]) return state.zips[state.zip];
@@ -595,9 +630,9 @@ async function loadZip3(item, zip3s) {
   const todo = zip3s.filter((z) => !item._loaded.has(z));
   if (!todo.length) return false;
   todo.forEach((z) => item._loaded.add(z));
-  const docs = (await Promise.all(todo.map((z) => getJSONOptional(`${item._shardPrefix}/${z}.json`)))).filter(Boolean);
+  const docs = await readSlices(item._kind, item._z, todo);
   if (!docs.length) return false;
-  // Service shards are {components: [{hospitals}]}; code shards have one bill: {hospitals}.
+  // Service slices are {components: [{hospitals}]}; code slices have one bill: {hospitals}.
   for (const doc of docs) (doc.components || [{ hospitals: doc.hospitals }]).forEach((c, i) => item.components[i].hospitals.push(...c.hospitals));
   prepare(item);
   return true;
@@ -619,13 +654,13 @@ async function loadNearbyShards() {
   for (const a of item.addOns || []) if (state.included.has(a.id)) changed = (await loadAddOn(a, zip3s)) || changed;
   return changed;
 }
-/** An add-on is an ordinary code, so its prices come from that code's own ZIP3 shards. A code can have
+/** An add-on is an ordinary code, so its prices come from that code's own ZIP3 slices. A code can have
  *  several records per hospital (one per setting); keep the one that carries a price. */
 async function loadAddOn(a, zip3s) {
   const todo = zip3s.filter((z) => !a._loaded.has(z));
   if (!todo.length) return false;
   todo.forEach((z) => a._loaded.add(z));
-  const docs = (await Promise.all(todo.map((z) => getJSONOptional(`${a._prefix}/${z}.json`)))).filter(Boolean);
+  const docs = await readSlices(a._kind, a._z, todo);
   const hasPrice = (r) => (r.products?.commercial ?? r.neg_median) != null;
   for (const doc of docs) for (const h of doc.hospitals) {
     const cur = a.byCcn.get(h.ccn);
@@ -640,18 +675,19 @@ function applyAddOns() {
 }
 
 async function selectService(id) {
-  const meta = await getJSON(`service/${id}/meta.json`);
+  const meta = await getMeta(`svc/${id}`);
   const item = prepare({
     kind: "service", ...meta,
     components: meta.components.map((c) => ({ ...c, hospitals: [] })),
   });
-  item._shardPrefix = `service/${id}`;
+  item._kind = "core";
+  item._z = meta.z;
   item._loaded = new Set();
   // Optional extras (epidural, newborn care, ...): bills of their own, added to the total only when ticked.
   item.baseComponents = item.components;
   item.addOns = (meta.add_ons || []).map((a) => ({
     id: a.id, name: a.name, role: "addon", setting: null, codes: a.codes, hospitals: [], byCcn: new Map(),
-    _prefix: `code/${a.codes[0].type}/${a.codes[0].code}`, _loaded: new Set(),
+    _kind: kindOf(a.codes[0].type), _z: a.z || {}, _loaded: new Set(),
   }));
   const wanted = state.pendingInc || [];
   state.included = new Set(wanted.filter((x) => item.addOns.some((a) => a.id === x)));
@@ -664,7 +700,7 @@ async function selectService(id) {
 }
 async function selectCode(type, code) {
   state.included = new Set();
-  const meta = await getJSON(`code/${type}/${code}/meta.json`);
+  const meta = await getMeta(`${type}/${code}`);
   const label = meta.description || `${type} ${code}`;
   const item = prepare({
     kind: "code", id: `${type}:${code}`, name: { en: label, es: label }, medicareNational: meta.medicare_national,
@@ -672,7 +708,8 @@ async function selectCode(type, code) {
     category: meta.category || null,
     components: [{ role: null, setting: null, codes: [{ type, code, label: meta.description }], hospitals: [] }],
   });
-  item._shardPrefix = `code/${type}/${code}`;
+  item._kind = kindOf(type);
+  item._z = meta.z;
   item._loaded = new Set();
   state.item = item;
   await loadNearbyShards();

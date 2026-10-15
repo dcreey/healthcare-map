@@ -8,18 +8,17 @@ by source file_id (a hospital ingested under two region configs — e.g. Rush Un
 Inputs: staged/*/charges/*.parquet, mrf_index.parquet, hospitals.parquet,
 config/payers.yaml, config/services.yaml.
 
-Outputs (all under out/data/, published to gs://{site}/data/):
-  hospitals.json                 every hospital: map pins and source info
-  index.json                     services + synonyms (small; loaded first)
-  codes.json                     every code with a price: [type, code, description, hospitals]
-  zips.json                      every US ZIP code center (Census), for "distance from ZIP"
-  zip3.json                      one centroid per 3-digit ZIP prefix, for deciding which nearby
-                                  service/code shards the frontend needs to fetch
-  meta.json                      map bounds, data dates
-  code/{TYPE}/{code}/meta.json   description for one code (no hospitals)
-  code/{TYPE}/{code}/{zip3}.json prices for one code, at hospitals in that ZIP3 only
-  service/{id}/meta.json         name, category, codes for one service (no hospitals)
-  service/{id}/{zip3}.json       prices for one service, at hospitals in that ZIP3 only
+Outputs (static site; `data/` files go to gs://{site}/data/, packs and the manifest to the bucket root):
+  out/data/hospitals.json        every hospital: map pins and source info
+  out/data/index.json            services + synonyms (small; loaded first)
+  out/data/codes.json            every code with a price: [type, code, description, hospitals]
+  out/data/zips.json             every US ZIP code center (Census), for "distance from ZIP"
+  out/data/zip3.json             one centroid per 3-digit ZIP prefix, for deciding which nearby
+                                  ZIP3s the frontend needs prices for
+  out/data/meta.json             map bounds, data dates
+  out/pack/{cpt,hcpcs,core}/     prices per ZIP3, one slice per code or service (see pack.py)
+  out/pack/meta/                 description, category and slice locations per code and service
+  out/manifest/packs.json        which pack and metadata files make up this build
 
 Each region's row-level dataset (staged/{id}/rates/{file_id}.parquet, the open download) is
 still written per region, since ingest fetches per-region raw files; the union step below just
@@ -42,7 +41,7 @@ from pathlib import Path
 import duckdb
 import yaml
 
-from . import paths
+from . import pack, paths
 from .ingest import file_id
 
 PUBLIC_CODE_TYPES = ("CPT", "HCPCS", "MS-DRG", "APR-DRG")
@@ -382,13 +381,24 @@ def run() -> None:
         elif p.exists():
             p.unlink()
     write_hospitals(con, out)
-    n_codes = write_codes(con, out)
-    n_services = write_services(con, out)
+    packer = pack.Packer(paths.OUT)
+    # Service slices are staged on disk: each ZIP3's core pack is assembled from them plus the
+    # MS-DRG/APR-DRG codes while the code stream is read below.
+    svc_dir = paths.DATA / "tmp" / "svc"
+    shutil.rmtree(svc_dir, ignore_errors=True)
+    n_services, service_metas = write_services(con, out, svc_dir)
+    n_codes = write_codes(con, out, packer, svc_dir)
+    for sid, doc in service_metas.items():
+        pack.add_on_locations(doc, packer)
+        packer.add_meta(f"svc/{sid}", doc)
+    manifest = packer.finish()
+    shutil.rmtree(svc_dir, ignore_errors=True)
     write_zips(con, out)
     write_meta(con, out)
-    print(f"published: {n_codes:,} code shards, {n_services} service shards -> {out}")
-    size = sum(p.stat().st_size for p in out.rglob("*.json"))
-    print(f"static output: {size / 1e6:,.1f} MB across {sum(1 for _ in out.rglob('*.json')):,} files")
+    parts = sum(len(v) for k, v in manifest["packs"].items() if k != "meta" for v in v.values())
+    size = sum(p.stat().st_size for p in (paths.OUT / "pack").rglob("*") if p.is_file())
+    print(f"published: {n_codes:,} code slices, {n_services} services -> {parts:,} part files + "
+          f"{len(manifest['packs']['meta'])} metadata files ({size / 1e6:,.1f} MB, incl. last build's) in {paths.OUT}")
 
 
 def _round(v, nd=2):
@@ -454,7 +464,7 @@ def write_hospitals(con, out) -> None:
     con.executemany("insert into hospitals_out values (?, ?, ?, ?, ?)", [(r[0], r[7], r[8], r[9], r[17]) for r in rows])
 
 
-def write_codes(con, out) -> int:
+def write_codes(con, out, packer, svc_dir) -> int:
     catalog = set(catalog_labels())
     descs = {(t, c): (d, src, n)
              for t, c, d, src, n in con.execute("select * from code_desc").fetchall()}
@@ -463,25 +473,33 @@ def write_codes(con, out) -> int:
     national = {drg: {"avg_paid": avg, "patients": n, "year": year}
                 for drg, avg, n, year in con.execute("select * from medicare_national").fetchall()}
     rbcs = rbcs_categories()
+    meta_docs = {}
     for (t, c), (d, src, _) in descs.items():
         doc = {"type": t, "code": c, "description": d, "description_source": src}
         if t in ("CPT", "HCPCS") and c in rbcs:
             doc["category"] = rbcs[c]
         if t == "MS-DRG" and c in national:
             doc["medicare_national"] = national[c]
-        _dump(out / "code" / t / c / "meta.json", doc)
-    # Stream the (large) result, grouped by code and ZIP3: no other query may run on `con` until
-    # it is consumed.
+        meta_docs[pack.meta_key(t, c)] = doc
+    # Stream the (large) result, grouped by ZIP3 then code: one ZIP3's slices are in memory at a time
+    # (a dense metro is a few hundred MB). No other query may run on `con` until it is consumed.
     cur = con.execute("""
         select h.*, z.zip3 from code_hosp h
         join ccn_zip3 z on z.ccn = h.ccn
-        order by h.code_type, h.code, z.zip3, h.ccn""")
+        order by z.zip3, h.code_type, h.code, h.ccn""")
     cols = [d[0] for d in cur.description]
-    n, key, group = 0, None, []
+    n, key, group, zip3, slices = 0, None, [], None, {k: [] for k in pack.KINDS}
+    done = set()
+
+    def end_zip3():
+        for f in sorted((svc_dir / zip3).glob("*.json")) if (svc_dir / zip3).is_dir() else []:
+            slices["core"].append((f"svc/{f.stem}", f.read_bytes()))
+        for kind, items in slices.items():
+            packer.add_zip3(kind, zip3, items)
+        done.add(zip3)
 
     def flush():
-        t, c, z = key
-        _dump(out / "code" / t / c / f"{z}.json", {"hospitals": group})
+        slices[pack.kind_of(key[1])].append((pack.meta_key(key[1], key[2]), pack.dumps({"hospitals": group})))
 
     while batch := cur.fetchmany(50_000):
         for row in batch:
@@ -490,16 +508,30 @@ def write_codes(con, out) -> int:
             # outside our catalog we publish the number, prices and our own title, never that text.
             if r["code_type"] in ("CPT", "APR-DRG") and (r["code_type"], r["code"]) not in catalog:
                 r["hospital_label"] = None
-            k = (r["code_type"], r["code"], r["zip3"])
-            if k != key and key is not None:
-                flush()
-                n += 1
-                group = []
+            k = (r["zip3"], r["code_type"], r["code"])
+            if k != key:
+                if key is not None:
+                    flush()
+                    n += 1
+                    group = []
+                if r["zip3"] != zip3:
+                    if zip3 is not None:
+                        end_zip3()
+                        slices = {k_: [] for k_ in pack.KINDS}
+                    zip3 = r["zip3"]
             key = k
             group.append(_price(r))
     if key is not None:
         flush()
         n += 1
+        end_zip3()
+    # ZIP3s with a service but no code rows at all.
+    for d in sorted(p for p in svc_dir.glob("*") if p.is_dir() and p.name not in done):
+        zip3, slices = d.name, {k_: [] for k_ in pack.KINDS}
+        end_zip3()
+    # Metadata last: it records where each code's slices ended up.
+    for mk, doc in meta_docs.items():
+        packer.add_meta(mk, doc)
     return n
 
 
@@ -558,10 +590,10 @@ def cash_comparison(pairs, min_n=8):
     return out
 
 
-def write_services(con, out) -> int:
+def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
     catalog = yaml.safe_load((paths.CONFIG / "services.yaml").read_text())["services"]
     hospital_type = dict(con.execute("select ccn, type from hospitals_out").fetchall())
-    index = []
+    index, service_metas = [], {}
     for svc in catalog:
         comp_meta = []  # role/setting/codes only, shared by every ZIP3 shard
         by_zip3: dict[str, list[list[dict]]] = {}  # zip3 -> [hospitals per component, in order]
@@ -603,13 +635,13 @@ def write_services(con, out) -> int:
         # Optional extras a person can add to the total (epidural, newborn care, ...): just the
         # name and code, the client loads that code's own ZIP3 shards when one is ticked.
         add_ons = [{"id": a["id"], "name": a["name"], "codes": [a["primary"]]} for a in svc.get("add_ons") or []]
-        _dump(out / "service" / svc["id"] / "meta.json",
-              meta | {"components": comp_meta} | ({"add_ons": add_ons} if add_ons else {}))
+        service_metas[svc["id"]] = meta | {"components": comp_meta} | ({"add_ons": add_ons} if add_ons else {})
         for zip3, per_comp in by_zip3.items():
             for hs in per_comp:
                 hs.sort(key=lambda h: h["ccn"])
-            _dump(out / "service" / svc["id"] / f"{zip3}.json",
-                  {"components": [{"hospitals": hs} for hs in per_comp]})
+            (svc_dir / zip3).mkdir(parents=True, exist_ok=True)
+            (svc_dir / zip3 / f"{svc['id']}.json").write_bytes(
+                pack.dumps({"components": [{"hospitals": hs} for hs in per_comp]}))
         # "TYPE:code" for every code the service covers, so the search box can send someone who
         # types a billing code to the plain-language service that rolls it up.
         codes = [f"{c['type']}:{c['code']}" for comp in svc["components"]
@@ -617,7 +649,7 @@ def write_services(con, out) -> int:
         index.append({k: svc.get(k) for k in ("id", "name", "synonyms", "category", "reviewed")}
                      | {"hospitals": total_hospitals, "codes": codes, "cash_cmp": cash_comparison(pairs)})
     _dump(out / "index.json", {"services": index})
-    return len(catalog)
+    return len(catalog), service_metas
 
 
 ZCTA_GAZETTEER = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip"

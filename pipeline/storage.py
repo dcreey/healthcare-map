@@ -2,6 +2,8 @@
 
   push   local data/ -> buckets (staged Parquet per region, static site output, raw downloads
          if kept) and web/ -> the site bucket root (the website itself)
+  prune  one-off: delete the old loose price shards (data/code, data/service) from the site bucket,
+         once the site is serving packs
   pull   buckets -> local data/ (fresh machine: restore staged data so steps run incrementally)
 
 Uses `gcloud storage rsync`: incremental (only changed files move) and parallel.
@@ -28,21 +30,28 @@ class Tree:
     push_flags: list[str]
     pull: bool = True  # raw downloads are disposable: re-fetch rather than pull
     pull_flags: tuple[str, ...] = ()
+    files: str | None = None  # glob: copy just these files, no rsync (which would list the whole remote prefix)
 
 
 def trees() -> list[Tree]:
+    """In publish order: a browser must never see a manifest or app that points at files not uploaded yet."""
     b = yaml.safe_load((paths.CONFIG / "gcp.yaml").read_text())["buckets"]
+    site = f"gs://{b['site']}"
     return [
         Tree(paths.STAGED, f"gs://{b['staged']}", MIRROR),
         Tree(paths.RAW, f"gs://{b['raw']}", [], pull=False),
-        # The unified nationwide output lives under its own prefix, not the bucket root: mirroring
-        # it straight to the root would delete the web app files below as "unmatched."
-        Tree(paths.OUT / "data", f"gs://{b['site']}/data",
-             [*MIRROR, "--cache-control", "public, max-age=3600"]),
-        Tree(paths.OUT / "_basemap", f"gs://{b['site']}/basemap", MIRROR, pull=False),
-        # The web app lives at the site bucket's root, next to `data/` and `basemap/`. Not
-        # mirrored: deleting unmatched objects at the root would delete those.
-        Tree(paths.ROOT / "web", f"gs://{b['site']}", ["--cache-control", "no-cache"], pull=False),
+        # Price packs and metadata have content hashes in their names, so they never change once
+        # published: cache them forever. The local copy keeps last build's files too (pack.py), so this
+        # mirror leaves one previous generation in the bucket for pages still running on it.
+        Tree(paths.OUT / "pack", f"{site}/pack", [*MIRROR, "--cache-control", "public, max-age=31536000, immutable"], pull=False),
+        # The small shared files (hospitals, services index, ZIP centroids...). Copied, not mirrored.
+        Tree(paths.OUT / "data", f"{site}/data/", ["--cache-control", "public, max-age=3600"], pull=False, files="*.json"),
+        Tree(paths.OUT / "_basemap", f"{site}/basemap", MIRROR, pull=False),
+        # Says which pack files make up the current build: never cached, and after the packs it names.
+        Tree(paths.OUT / "manifest", f"{site}/manifest", [*MIRROR, "--cache-control", "no-store"], pull=False),
+        # The web app lives at the site bucket root, last, so the page only changes once everything it
+        # reads is there.
+        Tree(paths.ROOT / "web", f"{site}/", ["--cache-control", "no-cache"], pull=False, files="*"),
     ]
 
 
@@ -55,10 +64,36 @@ def _rsync(src: str, dst: str, flags: list[str] | tuple[str, ...]) -> None:
     subprocess.run(cmd, check=True)
 
 
-def push() -> None:
+def _gcloud() -> str:
+    gcloud = shutil.which("gcloud")
+    if not gcloud:
+        raise SystemExit("gcloud not found; run inside `mise exec --` (see docs/infrastructure.md)")
+    return gcloud
+
+
+def push(web: bool = True) -> None:
     for t in trees():
-        if t.local.exists() and any(t.local.iterdir()):
+        if not (t.local.exists() and any(t.local.iterdir())):
+            continue
+        if not web and t.local == paths.ROOT / "web":
+            continue
+        if t.files:
+            files = sorted(str(p) for p in t.local.glob(t.files))  # folders too (web/_config)
+            cmd = [_gcloud(), "storage", "cp", "--recursive", *t.push_flags, *files, t.remote]
+            print("  gcloud " + " ".join(cmd[1:3]) + f" ... ({len(files)} files) -> {t.remote}", flush=True)
+            subprocess.run(cmd, check=True)
+        else:
             _rsync(str(t.local), t.remote, t.push_flags)
+
+
+def prune() -> None:
+    """Delete the loose price shards the site used before packs. Run only after the packed site is
+    live and checked: a page still running the old app would lose its data."""
+    b = yaml.safe_load((paths.CONFIG / "gcp.yaml").read_text())["buckets"]
+    for prefix in ("code", "service"):
+        cmd = [_gcloud(), "storage", "rm", "--recursive", f"gs://{b['site']}/data/{prefix}"]
+        print("  gcloud " + " ".join(cmd[1:]), flush=True)
+        subprocess.run(cmd, check=False)  # absent after the first prune
 
 
 def pull() -> None:

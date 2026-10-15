@@ -45,7 +45,7 @@ Always review the plan before applying. State lives in `gs://healthcare-mapping-
 | --- | --- |
 | `healthcare-mapping-prod-raw` | Price files as downloaded, only when the pipeline runs with `--keep-raw`. Deleted after 30 days, no soft delete; they can always be re-fetched. |
 | `healthcare-mapping-prod-staged` | The pipeline's working Parquet, mirroring `data/staged/`: one folder per region config (`chicago/`, `illinois/`, ...) each with `hospitals.parquet`, `mrf_index.parquet`, `charges/`, `rates/` (the open dataset), plus `_national/` (data shared by every region, e.g. the Medicare benchmark). Versioned: the 3 newest overwritten versions are kept for 14 days so a bad run can be rolled back. |
-| `healthcare-mapping-prod-site` | Static output for the website, unioned nationwide across every ingested region and published under `data/`: `data/index.json`, `codes.json`, `hospitals.json`, `code/{type}/{code}/{zip3}.json`, `service/{id}/{zip3}.json` (sharded by 3-digit ZIP prefix so the browser only fetches hospitals near what it's looking at). Private until `site_public = true`. |
+| `healthcare-mapping-prod-site` | Static output for the website, unioned nationwide across every ingested region and published under `data/`: `data/index.json`, `codes.json`, `hospitals.json`, `zip3.json`, and the prices as packs: `pack/{cpt,hcpcs,core}/{zip3}-{part}-{hash}.bin` (at most ~64 MB each, read by byte range so the browser only fetches hospitals near what it's looking at), `pack/meta/` and `manifest/packs.json` (see `pipeline/pack.py`). About 3,000 files nationwide, instead of ~17M loose shards. Private until `site_public = true`. |
 | `healthcare-mapping-prod-models` | Large artifacts that don't belong in git (reference datasets, models, archives). Versioned. |
 | `pipeline@healthcare-mapping-prod.iam.gserviceaccount.com` | Identity for future scheduled runs; object admin on the four buckets. No keys are created. |
 | Cloud Run service `web` | The private website: stock `nginx` image with the site bucket mounted read-only. No container build; publishing is `pipeline push`. Only `web_viewers` (default: dcreey@gmail.com) may invoke it. Its identity `web-site@` can only read the site bucket. |
@@ -63,7 +63,7 @@ mise exec -- uv run pipeline all --metro chicago               # incremental: on
 mise exec -- uv run pipeline build basemap push                 # rebuild the unified national output and publish it
 ```
 
-`push` and `pull` use `gcloud storage rsync`, so only changed files move. Staged data and site output are mirrored, so files the pipeline deleted (e.g. a hospital whose file started failing, or a ZIP3 shard that lost its last hospital) are deleted in the bucket too; the staged bucket's versioning keeps the old copies for 14 days.
+`push` and `pull` use `gcloud storage rsync`, so only changed files move. Staged data and the pack folders are mirrored, so files the pipeline deleted are deleted in the bucket too (packs keep one previous build for pages still running on it). Publish order is packs, shared data, manifest, then the web app. `prune` is a one-off that deletes the old loose `data/code` and `data/service` shards after the packed site is live; the staged bucket's versioning keeps the old copies for 14 days.
 
 Measured for Illinois alone: first push 2 min 20 s (2.4 GB), an unchanged re-push about 20 s, and a `pull` into an empty folder 1 min 45 s.
 

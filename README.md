@@ -24,13 +24,13 @@ Cloud resources (GCS buckets, Cloud Run, service accounts) are managed with Terr
 | `medicare` | What Medicare actually paid each hospital per inpatient DRG (CMS, public) | `data/staged/_national/medicare_inpatient.parquet` |
 | `quality` | CMS Care Compare quality signals (HCAHPS patient experience, safety composite, hip/knee complications) | `data/staged/_national/quality.parquet` |
 | `basemap` | Self-hosted map tiles nationwide (PMTiles extract of OpenStreetMap via Protomaps), fonts and icons | `data/out/_basemap/` |
-| `build` | Unions every staged region (deduped by hospital and by source file), normalizes code types and payers, aggregates per code and per service, shards by 3-digit ZIP prefix | `rates/{file_id}.parquet` per region (open dataset), `data/out/data/*.json` (static site) |
+| `build` | Unions every staged region (deduped by hospital and by source file), normalizes code types and payers, aggregates per code and per service, packs prices by 3-digit ZIP prefix | `rates/{file_id}.parquet` per region (open dataset), `data/out/{data,pack,manifest}` (static site) |
 
 Config lives in `config/`:
 - `metros/{metro}.yaml`: counties, hospital types, health-system domains, and manual fixes for hospitals' own data errors (each commented)
 - `services.yaml`: plain-language services, the codes that count as the same service, and our own label for each code; `reviewed: true` only after a person checks it
 - `payers.yaml`: regex rules mapping raw payer/plan names to an insurer and product line
 
-Static output (`data/out/data/`): `index.json` (services), `codes.json` (every priced code), `hospitals.json`, `code/{TYPE}/{code}/meta.json` + `{zip3}.json`, `service/{id}/meta.json` + `{zip3}.json` — sharded by 3-digit ZIP prefix so the site only fetches hospitals near what's being searched, instead of one nationwide file. Every number is a published price or a median/min/max of published prices. Per-diem rates are counted but excluded from headline statistics.
+Static output: `data/out/data/` has `index.json` (services), `codes.json` (every priced code), `hospitals.json`, `zip3.json`; `data/out/pack/` holds the prices, packed per 3-digit ZIP prefix into ~64 MB part files (`cpt`, `hcpcs`, `core`) that the browser reads by byte range, plus metadata files (description, category and where each code's slices are); `data/out/manifest/packs.json` lists the files that make up the current build (see `pipeline/pack.py`). The site only fetches hospitals near what's being searched, instead of one nationwide file. Every number is a published price or a median/min/max of published prices. Per-diem rates are counted but excluded from headline statistics.
 
 Set `DATA_ROOT` to move data elsewhere (e.g. a mounted bucket).
