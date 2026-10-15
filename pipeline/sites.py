@@ -61,9 +61,7 @@ def classify(name: str) -> tuple[str, bool] | None:
             if kind == "other" and hospitalish:
                 return "campus", False  # a cancer hospital is a hospital
             return kind, True
-    if HOSPITAL.search(name) or re.search(r"health|medical|care|cent", name, re.I):
-        return "campus", False
-    return None
+    return "campus", False  # no clue in the name: a place the file lists, kept like a campus unless it is the hospital itself
 
 
 def same_hospital(a: str, b: str) -> bool:
