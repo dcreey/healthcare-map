@@ -38,12 +38,22 @@ const STRINGS = {
     perDiem: (n) => `${n} insurer rate${n === 1 ? " is" : "s are"} per day and not shown in the range.`,
     notPublished: "Not published",
     allInsurers: "Rates by insurer",
-    nonContracted: "If your plan has no contract here",
+    outOfState: "Out of state or unlisted plan", notListed: "not listed by this hospital",
+    cashInline: (v) => `cash ${v}`, insurerInline: (v) => `insurer ${v}`,
+    typicalPlan: "The typical insurer rate",
+    vsCashSummary: (plan, b, t) => `${plan} beats cash at ${b} of ${t} hospitals here`,
+    vsCashRegion: (pct, n) => ` · across Illinois and Ohio: ${pct}% of ${n} hospitals`,
+    faqLegend: "✅ the plan you picked usually beats the cash price · ⚖️ about the same as cash · ⚠️ cash is often as cheap or cheaper. Based on hospitals in Illinois and Ohio.",
+    flagBetter: "Better than cash", flagSame: "About the same as cash", flagWorse: "Costs more than cash",
+    flagSameNote: (d) => `This price is within about 5% of this hospital's cash price (${d} apart), so the two are about the same. If you haven't met your deductible, ask the hospital for its cash (self-pay) price and compare. Once your deductible is met, insurance usually costs you less than either number.`,
+    flagBetterNote: (d) => `This price is ${d} lower than this hospital's cash price, so using this plan beats paying cash. Your own bill still depends on your deductible and coinsurance.`,
+    flagWorseNote: (d) => `This price is ${d} higher than this hospital's cash price. If you're uninsured or haven't met your deductible, paying cash could cost you less, so ask the hospital for its cash (self-pay) price. Once your deductible is met, insurance usually costs you less than either number.`,
+    notListedFloor: "not listed by this hospital; could be equal to or greater than ",
+    floorOnly: "could be equal to or greater than ",
     hospitalCalls: "The hospital calls it",
     roles: { facility: "Hospital (facility) charge", professional: "Doctor's fee" },
     rolesShort: { facility: "Hospital fee", professional: "Doctor's fee" },
     totalSmall: "hospital + doctor",
-    onlyFee: { facility: "hospital fee only", professional: "doctor's fee only" },
     missingFee: { facility: "Hospital fee: not published in this hospital's file", professional: "Doctor's fee: not in this hospital's file (doctors often bill separately)" },
     hospitalLabel: "Hospital",
     outsideRadius: (n, q, mi) => `${n} more hospital${n === 1 ? "" : "s"} matching “${q}” ${n === 1 ? "is" : "are"} farther than ${mi} miles from this ZIP.`,
@@ -53,6 +63,26 @@ const STRINGS = {
     groupNone: "Doesn't publish a price for this service",
     partialTotal: "partial total",
     howTotal: "How this total is built",
+    addonsTitle: "Add to the total", addToTotal: "Add these to the total",
+    addonsHint: "These are usually billed separately. Tick any to add their price to every hospital's total.",
+    estimateLabel: "Estimate missing fees",
+    estimatedSmall: (keys) => (keys.includes("facility") ? "incl. est. hospital fee" : "incl. est. doctor's fee"), totalAddons: "with add-ons",
+    estimatedDoctor: (n) => `${n} include an estimated doctor's fee`,
+    estimatedFacility: (n) => `${n} include an estimated hospital fee`,
+    estNote: "The doctor's fee in this total is our estimate: this hospital doesn't publish one.",
+    estNoteFacility: "The hospital fee in this total is our estimate: this hospital's file has no comparable hospital price for this service.",
+    notInFile: "not in this hospital's file", estShort: "est.",
+    missingList: (names) => `missing: ${names}`,
+    missingAddon: (n) => `${n}: not in this hospital's file`,
+    legendPartial: "Partial price: a fee is missing",
+    partialNote: (missing) => `Only part of the total: ${missing} isn't in this hospital's file, so your total will be higher.`,
+    missingShort: { facility: "the hospital fee", professional: "the doctor's fee" },
+    caseLabel: "Show",
+    caseBest: "Best case", caseTypical: "Typical", caseWorst: "Worst case",
+    caseNote: { best: "Showing best case: the 10th percentile of what insurers paid.", worst: "Showing worst case: the 90th percentile of what insurers paid." },
+    caseLine: (lo, mid, hi) => `Best case ${lo} · Typical ${mid} · Worst case ${hi}`,
+    noSpread: "This hospital didn't report a range, so all three cases show the typical figure.",
+    barTitle: (lo, mid, hi) => `Best ${lo} · Typical ${mid} · Worst ${hi}`,
     estimatedNote: (n, t) => `${n === t ? "All" : `${n} of ${t}`} of this hospital's insurer rates here are the median amount the insurer actually paid over the past year. The hospital's file lists these as a percentage of charges rather than a fixed dollar price.`,
     noDollarRate: "This hospital doesn't publish a dollar rate for this selection. Its cash and list prices are below.",
     groupPartial: "Only part of the total is published",
@@ -96,8 +126,12 @@ const STRINGS = {
       medicare: "What Medicare actually paid this hospital on average for this diagnosis, from CMS claims data. A public benchmark for comparison, not a rate you'd be charged.",
       range: "The middle 50% of every negotiated rate this hospital reported for this code, across every insurer and plan. The same code is often priced very differently plan to plan.",
       insurers: "If your insurer and plan are listed below, that's the specific negotiated rate reported for you — more precise than the typical rate above. A plan not listed here isn't free — it just isn't priced in this hospital's file, or we couldn't match its payer name to an insurer. To estimate what you'd owe: check your insurance card or plan documents for your coinsurance percentage. Before your deductible is met, insurance rules require you to be billed close to the negotiated rate in full, not the list price. Once your deductible is met, you'd typically owe that rate times your coinsurance percentage instead (20% coinsurance ≈ rate × 0.2). If your plan doesn't show a coinsurance percentage, assume the full amount until your deductible is met. If your insurer decides this service isn't a covered benefit, the negotiated rate doesn't apply at all — you'd typically be billed a separate, often much higher rate that usually doesn't count toward your deductible or out-of-pocket maximum either.",
+      estimate: (all) => { const i = all.professional || {}; return `Most hospitals' price files don't include the doctor's fee, because doctors usually bill separately. To give a combined total anyway, we estimate it, and mark every estimate. How: (1) we find where this hospital's fee falls among the ${i.nSource ?? "nearby"} hospitals in this area that publish one, from cheapest to priciest. (2) We take the doctor's fee at the matching spot among the ${i.nPublished ?? "nearby"} hospitals that do publish a doctor's fee. (3) Pricier hospitals don't reliably have pricier doctors: where both are published (${i.nBoth ?? 0} hospitals here) the link is weak (correlation ${(i.rho ?? 0).toFixed(2)}, where 1 is perfect), so we pull the estimate toward the middle by that same amount. The best and worst cases use the 25th and 75th percentile of published doctor's fees, so the range is wide on purpose. This is a guess, not this hospital's real fee. Untick "Estimate missing fees" to see only published numbers.`; },
+      estimateFacility: (all) => { const i = all.facility || {}; return `Some hospitals publish a doctor's fee for this service but no comparable hospital price: often small hospitals that bill by line item rather than by case. To give a combined total anyway, we estimate the hospital fee, and mark every estimate. How: (1) we find where this hospital's doctor's fee falls among the ${i.nSource ?? "nearby"} hospitals in this area that publish one. (2) We take the hospital fee at the matching spot among the ${i.nPublished ?? "nearby"} hospitals that do publish one. (3) The two move together only weakly (correlation ${(i.rho ?? 0).toFixed(2)} across ${i.nBoth ?? 0} hospitals that publish both), so we pull the estimate toward the middle by that same amount. Hospital fees also differ by hospital size, which this doesn't capture, so the range (25th to 75th percentile of published hospital fees) is wide. This is a guess, not this hospital's real price. Untick "Estimate missing fees" to see only published numbers.`; },
+      cashVsPlan: "How often the plan's price is lower than the hospital's cash price. \"Here\" counts the hospitals currently in your list; the Illinois and Ohio figure counts every hospital we have for this procedure. For care billed in pieces it looks at the main (hospital) bill. ✅ means the plan usually beats cash (70% of hospitals or more); ⚠️ means cash is often as cheap or cheaper (under 55%); ⚖️ means the two are about the same or it's mixed (in between). Plans differ a lot: Medicare Advantage and Medicaid usually beat cash, while some networks and repricers (for example MultiPlan or First Health) usually don't. This compares prices, not what you'd pay: your deductible and coinsurance still apply.",
+      cases: "Some hospitals' price files include what insurers actually paid over the past year: a median plus the 10th and 90th percentiles. Best case is the 10th percentile (insurers paid less than that in about 1 of 10 cases) and worst case is the 90th (they paid more in about 1 of 10). We take the middle across a hospital's plans, the same way as the typical figure. Where a hospital reports no range, all three show the typical figure. This is history, not a guarantee: your price depends on your plan, your care and extras billed separately. For services billed in pieces, the pieces' ranges are added, which is only a rough guide.",
       combined: "Some care is billed in more than one piece, such as a hospital fee and a separate doctor's fee. Each hospital publishes those pieces in its own price file. We add together the pieces a hospital publishes, using whatever the Insurance selector is set to (the typical insurer rate, the cash price, or your plan's rate), so the total follows your selection. Some hospitals' files leave out one piece, often the doctor's fee because doctors bill separately. Those are shown as \"hospital fee only\" or \"doctor's fee only\", listed after the complete totals and left uncolored, so they never look cheaper than a hospital that includes both. Extras like anesthesia or newborn care may be billed on top. A total is not your bill: your deductible, copay and coinsurance still apply.",
-      nonContracted: "What this hospital lists for these insurers' members when it has no contract with the plan, usually the full list price. This is not a negotiated rate, so it isn't counted in the typical rate or the range. It may apply if your plan is out of network, for example an out-of-state plan the hospital has no local agreement with, though your plan's own out-of-network rules still decide what you owe. Check your explanation of benefits.",
+      nonContracted: "What this hospital lists for members of plans it has no contract with, usually its full list price. It is not a negotiated rate, so it isn't in the typical rate or the range. It may apply if your plan is from another state, or simply isn't one this hospital lists (for example an out-of-state plan with no local agreement). If you picked an insurer above, this is that insurer's figure when the hospital lists one; otherwise it is the middle of what the hospital lists for unlisted plans. When a hospital lists no figure for unlisted plans, we show the highest price it does list (its top negotiated, list or cash price): what an unlisted plan is billed could be equal to that or greater. For care billed in pieces the pieces are added, and a + means a piece wasn't listed. Your plan's own out-of-network and out-of-state rules decide what you actually owe, so check your explanation of benefits.",
       cmsRating: "CMS's official Overall Hospital Quality Star Rating (1–5 stars), from its Care Compare \"Hospital General Information\" data. It rolls up dozens of measures — mortality, safety, readmissions, patient experience, and timely, effective care — into one score. Not every hospital gets a rating; some don't report enough measures to be scored.",
       experienceRating: "CMS's HCAHPS Patient Survey Star Rating (1–5 stars), from a standardized survey of discharged patients. It summarizes how patients rated things like communication with doctors and nurses, staff responsiveness, pain management, and cleanliness and quietness — not clinical outcomes.",
     },
@@ -133,12 +167,22 @@ const STRINGS = {
     perDiem: (n) => `${n} tarifa${n === 1 ? " es" : "s son"} por día y no se incluye${n === 1 ? "" : "n"} en el rango.`,
     notPublished: "No publicado",
     allInsurers: "Tarifas por aseguradora",
-    nonContracted: "Si su plan no tiene contrato aquí",
+    outOfState: "Plan de otro estado o no listado", notListed: "no listado por este hospital",
+    cashInline: (v) => `efectivo ${v}`, insurerInline: (v) => `seguro ${v}`,
+    typicalPlan: "La tarifa típica de seguro",
+    vsCashSummary: (plan, b, t) => `${plan} es mejor que el efectivo en ${b} de ${t} hospitales aquí`,
+    vsCashRegion: (pct, n) => ` · en Illinois y Ohio: ${pct}% de ${n} hospitales`,
+    faqLegend: "✅ el plan que eligió suele ser mejor que el precio en efectivo · ⚖️ casi igual que en efectivo · ⚠️ el efectivo suele costar igual o menos. Basado en hospitales de Illinois y Ohio.",
+    flagBetter: "Mejor que en efectivo", flagSame: "Casi igual que en efectivo", flagWorse: "Cuesta más que en efectivo",
+    flagSameNote: (d) => `Este precio está a menos de un 5% del precio en efectivo de este hospital (${d} de diferencia), así que son casi iguales. Si aún no alcanza su deducible, pida al hospital su precio en efectivo (autopago) y compare. Una vez alcanzado su deducible, el seguro suele costarle menos que cualquiera de las dos cifras.`,
+    flagBetterNote: (d) => `Este precio es ${d} menor que el precio en efectivo de este hospital, así que usar este plan es mejor que pagar en efectivo. Su factura real aún depende de su deducible y coseguro.`,
+    flagWorseNote: (d) => `Este precio es ${d} mayor que el precio en efectivo de este hospital. Si no tiene seguro o aún no alcanza su deducible, pagar en efectivo podría costarle menos, así que pida al hospital su precio en efectivo (autopago). Una vez alcanzado su deducible, el seguro suele costarle menos que cualquiera de las dos cifras.`,
+    notListedFloor: "no listado por este hospital; podría ser igual o mayor que ",
+    floorOnly: "podría ser igual o mayor que ",
     hospitalCalls: "El hospital lo llama",
     roles: { facility: "Cargo del hospital", professional: "Honorarios del médico" },
     rolesShort: { facility: "Tarifa del hospital", professional: "Honorarios del médico" },
     totalSmall: "hospital + médico",
-    onlyFee: { facility: "solo tarifa del hospital", professional: "solo honorarios del médico" },
     missingFee: { facility: "Tarifa del hospital: no aparece en el archivo de este hospital", professional: "Honorarios del médico: no aparecen en el archivo de este hospital (los médicos suelen cobrar aparte)" },
     hospitalLabel: "Hospital",
     outsideRadius: (n, q, mi) => `${n} hospital${n === 1 ? "" : "es"} más que coincide${n === 1 ? "" : "n"} con “${q}” ${n === 1 ? "está" : "están"} a más de ${mi} millas de este código postal.`,
@@ -148,6 +192,26 @@ const STRINGS = {
     groupNone: "No publica un precio para este servicio",
     partialTotal: "total parcial",
     howTotal: "Cómo se calcula este total",
+    addonsTitle: "Agregar al total", addToTotal: "Agregar esto al total",
+    addonsHint: "Esto suele facturarse aparte. Marque lo que quiera para sumar su precio al total de cada hospital.",
+    estimateLabel: "Estimar las tarifas que faltan",
+    estimatedSmall: (keys) => (keys.includes("facility") ? "incl. tarifa del hospital estimada" : "incl. honorarios estimados"), totalAddons: "con extras",
+    estimatedDoctor: (n) => `${n} incluyen honorarios médicos estimados`,
+    estimatedFacility: (n) => `${n} incluyen una tarifa del hospital estimada`,
+    estNote: "Los honorarios médicos de este total son una estimación nuestra: este hospital no publica ninguno.",
+    estNoteFacility: "La tarifa del hospital de este total es una estimación nuestra: el archivo de este hospital no tiene un precio comparable del hospital para este servicio.",
+    notInFile: "no aparece en el archivo de este hospital", estShort: "est.",
+    missingList: (names) => `falta: ${names}`,
+    missingAddon: (n) => `${n}: no aparece en el archivo de este hospital`,
+    legendPartial: "Precio parcial: falta una tarifa",
+    partialNote: (missing) => `Solo una parte del total: ${missing} no está en el archivo de este hospital, así que su total será mayor.`,
+    missingShort: { facility: "la tarifa del hospital", professional: "los honorarios del médico" },
+    caseLabel: "Mostrar",
+    caseBest: "Mejor caso", caseTypical: "Típico", caseWorst: "Peor caso",
+    caseNote: { best: "Mostrando el mejor caso: el percentil 10 de lo que pagaron las aseguradoras.", worst: "Mostrando el peor caso: el percentil 90 de lo que pagaron las aseguradoras." },
+    caseLine: (lo, mid, hi) => `Mejor caso ${lo} · Típico ${mid} · Peor caso ${hi}`,
+    noSpread: "Este hospital no reportó un rango, así que los tres casos muestran la cifra típica.",
+    barTitle: (lo, mid, hi) => `Mejor ${lo} · Típico ${mid} · Peor ${hi}`,
     estimatedNote: (n, t) => `${n === t ? "Todas" : `${n} de ${t}`} las tarifas de seguros de este hospital aquí son la mediana de lo que la aseguradora realmente pagó en el último año. El archivo del hospital las indica como un porcentaje de los cargos, no como un precio fijo en dólares.`,
     noDollarRate: "Este hospital no publica una tarifa en dólares para esta selección. Abajo se muestran sus precios en efectivo y de lista.",
     groupPartial: "Solo se publica una parte del total",
@@ -191,8 +255,12 @@ const STRINGS = {
       medicare: "Lo que Medicare realmente le pagó a este hospital en promedio por este diagnóstico, según datos de reclamos de CMS. Un punto de referencia público para comparar, no una tarifa que le cobrarían a usted.",
       range: "El 50% central de todas las tarifas negociadas que este hospital reportó para este código, entre todas las aseguradoras y planes. El mismo código suele tener precios muy distintos según el plan.",
       insurers: "Si su aseguradora y plan aparecen abajo, esa es la tarifa negociada específica reportada para usted — más precisa que la tarifa típica de arriba. Un plan que no aparece aquí no es gratis — simplemente no tiene precio en el archivo de este hospital, o no pudimos identificar su aseguradora. Para estimar lo que pagaría: revise su tarjeta de seguro o los documentos de su plan para conocer su porcentaje de coseguro. Antes de alcanzar su deducible, las reglas del seguro exigen que se le facture casi la tarifa negociada completa, no el precio de lista. Una vez alcanzado su deducible, normalmente pagaría esa tarifa multiplicada por su porcentaje de coseguro (un coseguro del 20% ≈ tarifa × 0.2). Si su plan no muestra un porcentaje de coseguro, asuma el monto completo hasta alcanzar su deducible. Si su aseguradora decide que este servicio no está cubierto, la tarifa negociada no aplica en absoluto — normalmente le facturarían una tarifa aparte, a menudo mucho más alta, que tampoco suele contar para su deducible ni para su máximo de gastos de bolsillo.",
+      estimate: (all) => { const i = all.professional || {}; return `La mayoría de los archivos de precios no incluyen los honorarios del médico, porque los médicos suelen cobrar aparte. Para dar un total combinado de todos modos, los estimamos y marcamos cada estimación. Cómo: (1) vemos dónde queda la tarifa de este hospital entre los ${i.nSource ?? "cercanos"} hospitales de esta zona que la publican, del más barato al más caro. (2) Tomamos los honorarios del médico en el lugar equivalente entre los ${i.nPublished ?? "cercanos"} hospitales que sí publican honorarios. (3) Los hospitales más caros no siempre tienen médicos más caros: donde se publican ambos (${i.nBoth ?? 0} hospitales aquí) la relación es débil (correlación ${(i.rho ?? 0).toFixed(2)}, donde 1 es perfecta), así que acercamos la estimación al centro en esa misma medida. Los mejores y peores casos usan los percentiles 25 y 75 de los honorarios publicados, por eso el rango es amplio a propósito. Es una suposición, no los honorarios reales de este hospital. Desmarque "Estimar las tarifas que faltan" para ver solo números publicados.`; },
+      estimateFacility: (all) => { const i = all.facility || {}; return `Algunos hospitales publican los honorarios del médico para este servicio pero no un precio comparable del hospital: a menudo hospitales pequeños que facturan por partida y no por caso. Para dar un total combinado de todos modos, estimamos la tarifa del hospital y marcamos cada estimación. Cómo: (1) vemos dónde queda el honorario del médico de este hospital entre los ${i.nSource ?? "cercanos"} hospitales de esta zona que lo publican. (2) Tomamos la tarifa del hospital en el lugar equivalente entre los ${i.nPublished ?? "cercanos"} hospitales que sí la publican. (3) Ambas se mueven juntas solo débilmente (correlación ${(i.rho ?? 0).toFixed(2)} entre ${i.nBoth ?? 0} hospitales que publican ambas), así que acercamos la estimación al centro en esa misma medida. Las tarifas de hospital también varían según su tamaño, lo cual esto no captura, por eso el rango (percentiles 25 a 75 de las tarifas publicadas) es amplio. Es una suposición, no el precio real de este hospital. Desmarque "Estimar las tarifas que faltan" para ver solo números publicados.`; },
+      cashVsPlan: "Con qué frecuencia el precio del plan es menor que el precio en efectivo del hospital. \"Aquí\" cuenta los hospitales de su lista actual; la cifra de Illinois y Ohio cuenta todos los hospitales que tenemos para este procedimiento. En atención facturada en piezas se mira la factura principal (la del hospital). ✅ significa que el plan suele ser mejor que el efectivo (70% de los hospitales o más); ⚠️ significa que el efectivo suele costar igual o menos (menos de 55%); ⚖️ significa que ambos son casi iguales o que es mixto (entre ambos). Los planes difieren mucho: Medicare Advantage y Medicaid suelen ser mejores que el efectivo, mientras que algunas redes y reprecificadores (por ejemplo MultiPlan o First Health) normalmente no. Esto compara precios, no lo que usted pagaría: su deducible y coseguro siguen aplicando.",
+      cases: "Algunos archivos de precios incluyen lo que las aseguradoras realmente pagaron en el último año: una mediana más los percentiles 10 y 90. El mejor caso es el percentil 10 (las aseguradoras pagaron menos que eso en aproximadamente 1 de cada 10 casos) y el peor caso es el 90 (pagaron más en aproximadamente 1 de cada 10). Tomamos el valor central entre los planes del hospital, igual que la cifra típica. Donde un hospital no reporta un rango, los tres muestran la cifra típica. Es historia, no una garantía: su precio depende de su plan, su atención y extras que se facturan aparte. En servicios facturados en piezas, se suman los rangos de las piezas, lo cual es solo una guía aproximada.",
       combined: "Parte de la atención se factura en más de una pieza, como la tarifa del hospital y los honorarios del médico por separado. Cada hospital publica esas piezas en su propio archivo de precios. Sumamos las piezas que publica el hospital, según lo que elija en el selector de seguro (la tarifa típica de seguro, el precio en efectivo o la tarifa de su plan), así que el total sigue su selección. Algunos archivos omiten una pieza, a menudo los honorarios del médico porque los médicos cobran aparte. Esos casos se muestran como \"solo tarifa del hospital\" o \"solo honorarios del médico\", después de los totales completos y sin color, para que nunca parezcan más baratos que un hospital que incluye ambas piezas. Pueden cobrarse aparte extras como la anestesia o el cuidado del recién nacido. Un total no es su factura: su deducible, copago y coseguro siguen aplicando.",
-      nonContracted: "Lo que este hospital anota para los miembros de estas aseguradoras cuando no tiene contrato con el plan, normalmente el precio de lista completo. No es una tarifa negociada, por eso no cuenta en la tarifa típica ni en el rango. Puede aplicar si su plan está fuera de la red, por ejemplo un plan de otro estado con el que el hospital no tiene acuerdo local, aunque las reglas de su plan para atención fuera de la red determinan lo que debe. Revise su explicación de beneficios.",
+      nonContracted: "Lo que este hospital anota para los miembros de planes con los que no tiene contrato, normalmente su precio de lista completo. No es una tarifa negociada, por eso no cuenta en la tarifa típica ni en el rango. Puede aplicar si su plan es de otro estado, o simplemente no es uno que este hospital liste (por ejemplo un plan de otro estado sin acuerdo local). Si eligió una aseguradora arriba, esta es la cifra de esa aseguradora cuando el hospital la lista; si no, es el valor central de lo que el hospital lista para planes no listados. Cuando un hospital no lista ninguna cifra para planes no listados, mostramos el precio más alto que sí lista (su tarifa negociada, de lista o en efectivo más alta): lo que se factura a un plan no listado podría ser igual o mayor. En la atención facturada en piezas se suman las piezas, y un + significa que una pieza no estaba listada. Las reglas de su plan para atención fuera de la red y fuera del estado determinan lo que realmente debe, así que revise su explicación de beneficios.",
       cmsRating: "La calificación oficial de CMS en estrellas para la calidad general del hospital (1 a 5 estrellas), de los datos \"Hospital General Information\" de Care Compare. Combina docenas de medidas — mortalidad, seguridad, reingresos, experiencia del paciente y atención oportuna y eficaz — en una sola puntuación. No todos los hospitales reciben una calificación; algunos no reportan suficientes medidas para ser calificados.",
       experienceRating: "La calificación en estrellas de la encuesta HCAHPS de CMS (1 a 5 estrellas), de una encuesta estandarizada a pacientes dados de alta. Resume cómo calificaron los pacientes aspectos como la comunicación con médicos y enfermeras, la capacidad de respuesta del personal, el manejo del dolor y la limpieza y tranquilidad — no resultados clínicos.",
     },
@@ -205,6 +273,12 @@ const state = {
   item: null,          // the selected service or code, in service shape
   insurance: "typical",
   zip: "", distance: 25, sort: "price", hospQuery: "",
+  openCcn: null,        // the hospital whose card is open: part of the shared link
+  included: new Set(),  // add-on ids ticked for the current service (epidural, newborn care, ...)
+  pendingInc: null,     // add-ons named in a shared link, applied when the service loads
+  estimate: true,       // fill in a missing doctor's fee with an estimate
+  estInfo: null,
+  scenario: "typical",  // typical | best | worst: which point of the reported spread to compare
   map: null, mapReady: null, lastRows: [], activeCcn: null,
 };
 
@@ -246,6 +320,22 @@ async function getJSONOptional(path) {
 
 /** The headline number for one hospital's price record under the current insurance filter. */
 function priceFor(rec) {
+  const typ = typicalPrice(rec);
+  if (typ == null || state.scenario === "typical") return typ;
+  const r = spreadFor(rec);
+  if (!r) return typ;
+  return state.scenario === "best" ? Math.min(r[0], typ) : Math.max(r[1], typ);
+}
+/** [low, high] the hospital reports for the current insurance filter (10th/90th percentile of what
+ *  insurers paid), or null when it reports no spread. */
+function spreadFor(rec) {
+  const ins = state.insurance;
+  if (ins === "typical") return rec.products?.commercial != null ? rec.product_range?.commercial || null : (rec.neg_lo != null ? [rec.neg_lo, rec.neg_hi] : null);
+  if (ins === "cash") return null;
+  if (ins.startsWith("product:")) return rec.product_range?.[ins.slice(8)] || null;
+  return rec.insurer_range?.[ins] || null;
+}
+function typicalPrice(rec) {
   if (!rec) return null;
   const ins = state.insurance;
   if (ins === "typical") return rec.products?.commercial ?? rec.neg_median ?? null;
@@ -253,14 +343,107 @@ function priceFor(rec) {
   if (ins.startsWith("product:")) return rec.products?.[ins.slice(8)] ?? null;
   return rec.insurers?.[ins] ?? null;
 }
+const shortName = (comp) => STRINGS[state.lang].rolesShort[comp.role] || name(comp.name) || comp.role;
+const missingName = (comp) => STRINGS[state.lang].missingShort[comp.role] || name(comp.name);
+/** Rank of a value in a sorted list, 0 (lowest) to 1 (highest); ties share their midpoint. */
+function percentRank(sorted, v) {
+  let below = 0, equal = 0;
+  for (const x of sorted) { if (x < v) below++; else if (x === v) equal++; }
+  return (below + equal / 2) / sorted.length;
+}
+function spearman(a, b) {
+  const rank = (v) => { const idx = v.map((x, i) => i).sort((i, j) => v[i] - v[j]); const r = new Array(v.length); let i = 0;
+    while (i < idx.length) { let j = i; while (j + 1 < idx.length && v[idx[j + 1]] === v[idx[i]]) j++; for (let k = i; k <= j; k++) r[idx[k]] = (i + j) / 2; i = j + 1; } return r; };
+  const ra = rank(a), rb = rank(b), n = a.length, ma = ra.reduce((x, y) => x + y, 0) / n, mb = rb.reduce((x, y) => x + y, 0) / n;
+  let c = 0, va = 0, vb = 0;
+  for (let i = 0; i < n; i++) { c += (ra[i] - ma) * (rb[i] - mb); va += (ra[i] - ma) ** 2; vb += (rb[i] - mb) ** 2; }
+  return va && vb ? c / Math.sqrt(va * vb) : 0;
+}
+/** Fill a missing hospital fee or doctor's fee with an estimate. Where the hospital's published fee ranks
+ *  among the same kind of fee elsewhere is mapped onto the same point of the other fee's published
+ *  values, pulled toward the middle by how weakly the two actually move together (the measured rank
+ *  correlation). Best/worst use the 25th/75th percentile of the published fees, so an estimate always
+ *  carries a wide range. Only a published fee is ever used as the starting point. */
+function estimateMissingFees(list) {
+  state.estInfo = {};
+  if (!list.length) return;
+  // The comparison pool is every hospital whose prices are loaded nearby, not just those inside the
+  // distance filter: a few dozen hospitals give a steadier rank and correlation than a handful.
+  const pool = state.hospitals.map((h) => partsFor(state.item, h.ccn));
+  const at = (parts, key) => parts.findIndex((p) => p.key === key);
+  for (const [target, source] of [["professional", "facility"], ["facility", "professional"]]) {
+    const ti = at(list[0].parts, target), si = at(list[0].parts, source);
+    if (ti < 0 || si < 0) continue;
+    const S_ = pool.map((ps) => ps[si].typ).filter((v) => v != null).sort((a, b) => a - b);
+    const published = pool.filter((ps) => ps[ti].typ != null);
+    if (S_.length < 8 || published.length < 8) continue;
+    const T = published.map((ps) => ps[ti].typ).sort((a, b) => a - b);
+    const both = pool.filter((ps) => ps[si].typ != null && ps[ti].typ != null);
+    const rho = both.length >= 8 ? Math.max(0, spearman(both.map((ps) => ps[si].typ), both.map((ps) => ps[ti].typ))) : 0;
+    const p25 = quantile(T, 0.25), p75 = quantile(T, 0.75);
+    let n = 0;
+    for (const r of list) {
+      const src = r.parts[si], dst = r.parts[ti];
+      if (dst.typ != null || src.typ == null || src.est) continue;
+      const typ = quantile(T, 0.5 + rho * (percentRank(S_, src.typ) - 0.5));
+      const lo = Math.min(typ, p25), hi = Math.max(typ, p75);
+      Object.assign(dst, { typ, lo, hi, est: true, price: state.scenario === "best" ? lo : state.scenario === "worst" ? hi : typ });
+      n++;
+    }
+    state.estInfo[target] = { n, nSource: S_.length, nPublished: published.length, nBoth: both.length, rho };
+  }
+}
+const FLAG_ICONS = { better: "✅", same: "⚖️", worse: "⚠️" };   // plan beats cash / about the same / costs more
+const FLAG_BETTER_PCT = 70, FLAG_WORSE_PCT = 55;               // % of hospitals where the plan beats cash
+const FLAG_SAME_TOLERANCE = 0.05;                              // a price within 5% of cash counts as the same
+const flagKindForPct = (pct) => (pct >= FLAG_BETTER_PCT ? "better" : pct < FLAG_WORSE_PCT ? "worse" : "same");
+/** The icon for a [hospitals, % beating cash, median rate/cash] stat: ✅, ⚖️ or ⚠️ ("" if too few hospitals). */
+function flagIcon(stat) {
+  if (!stat || stat[0] < 8) return "";
+  return FLAG_ICONS[flagKindForPct(stat[1])];
+}
+const flagKindOf = (icon) => Object.keys(FLAG_ICONS).find((k) => FLAG_ICONS[k] === icon);
+/** The comparison stat for the plan currently selected: the typical insurer rate, or one insurer. */
+function planStat(svc) {
+  const ins = state.insurance, c = svc?.cash_cmp;
+  if (!c || ins === "cash" || ins.startsWith("product:")) return ins === "typical" ? c?.typical : null;
+  return ins === "typical" ? c.typical : c[ins];
+}
 /** Every bill a hospital publishes for the selected item (hospital fee, doctor's fee, ...), each
  *  with its price under the current insurance filter. People pay the sum, so rows() adds the
  *  bills up, and flags a hospital whose file is missing one of them. */
+/** Bills of the same role are alternatives (knee replacement has a hospital-stay and an outpatient
+ *  hospital fee), never to be added together. Add-ons are each their own bill. */
+const billKey = (comp) => (comp.role === "addon" ? `addon:${comp.id}` : comp.role);
+function partFor(comp, ccn) {
+  const rec = comp.byCcn.get(ccn) || null;
+  const typ = rec ? typicalPrice(rec) : null, r = typ != null ? spreadFor(rec) : null;
+  return { comp, rec, price: rec ? priceFor(rec) : null, typ, cash: rec?.cash ?? null, ins: rec ? (rec.products?.commercial ?? rec.neg_median ?? null) : null,
+           lo: r ? Math.min(r[0], typ) : typ, hi: r ? Math.max(r[1], typ) : typ };
+}
+/** One part per bill: for alternatives, the first (catalog order, so hospital stay before outpatient) that
+ *  the hospital prices under the current filter, else the first it publishes at all. */
 function partsFor(item, ccn) {
-  return item.components.map((comp) => {
-    const rec = comp.byCcn.get(ccn) || null;
-    return { comp, rec, price: rec ? priceFor(rec) : null };
+  const groups = new Map();
+  for (const comp of item.components) {
+    const key = billKey(comp);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(comp);
+  }
+  const parts = [...groups].map(([key, comps]) => {
+    const cands = comps.map((c) => partFor(c, ccn));
+    const pick = cands.find((c) => c.price != null) || cands.find((c) => c.rec) || cands[0];
+    return { ...pick, key, alternatives: comps.length > 1, cands };
   });
+  // The catalog uses one CPT for both the outpatient hospital fee and the doctor's fee (knee: 27447). A
+  // hospital that lists that code once is not publishing two prices: keep it as the hospital fee, and
+  // treat the doctor's fee as missing rather than counting the same listing twice.
+  const same = (a, b) => a.rec && b.rec && a.rec.code_type === b.rec.code_type && a.rec.code === b.rec.code && a.typ === b.typ && a.rec.n_rates === b.rec.n_rates;
+  const doctor = parts.find((x) => x.key === "professional"), hospital = parts.find((x) => x.key === "facility");
+  if (doctor && hospital && hospital.cands.some((c) => same(c, doctor))) {
+    Object.assign(doctor, { rec: null, price: null, typ: null, lo: null, hi: null, cash: null, ins: null });
+  }
+  return parts;
 }
 /** Every word typed in the Hospital box must appear in the hospital's name or city. */
 function matchesHospital(h) {
@@ -273,6 +456,21 @@ function outsideRadiusMatches() {
   const origin = state.zip && state.zips?.[state.zip];
   if (!state.hospQuery || !origin || !state.distance) return [];
   return state.hospitals.filter((h) => matchesHospital(h) && haversineMiles(origin, [h.lat, h.lon]) > state.distance);
+}
+/** The highest price a hospital lists for a bill (negotiated, list or cash): a floor for what a plan it
+ *  doesn't list could be billed. */
+function highestListed(rec) {
+  const v = [rec.neg_max, rec.max_rate, rec.gross, rec.cash].filter((x) => x != null && x > 0);
+  return v.length ? Math.max(...v) : null;
+}
+/** What the hospital lists for plans it has no contract with. With an insurer picked, that insurer's
+ *  figure when listed; otherwise the middle of what it lists for unlisted plans. */
+function outOfNetworkFor(rec) {
+  const m = rec.non_contracted;
+  if (!m) return null;
+  const ins = state.insurance;
+  if (ins !== "typical" && ins !== "cash" && !ins.startsWith("product:") && m[ins.split("|")[0]] != null) return m[ins.split("|")[0]];
+  return quantile(Object.values(m).sort((a, b) => a - b), 0.5);
 }
 /** Best cash/list price to show for a hospital with no price under the current filter. */
 function fallbackFor(r) {
@@ -312,6 +510,9 @@ async function init() {
   applyLang();
   buildInsuranceOptions();
   if (params.get("ins")) state.insurance = params.get("ins");
+  if (["best", "worst"].includes(params.get("case"))) state.scenario = params.get("case");
+  if (params.get("inc")) state.pendingInc = params.get("inc").split(",");
+  if (params.get("est") === "0") state.estimate = false;
   if (params.get("h")) { state.hospQuery = params.get("h"); $("hospital").value = state.hospQuery; }
   if (params.get("dist") !== null) { state.distance = Number(params.get("dist")) || 0; $("distance").value = state.distance || ""; }
   if (params.get("zip")) {
@@ -319,8 +520,10 @@ async function init() {
     await ensureZips();
     if (!hasMapParam) flyToZip();  // an explicit #map= shared link always wins
   }
+  if ((params.get("s") || params.get("c")) && state.byCcn.has(params.get("card"))) state.openCcn = params.get("card");
   if (params.get("s")) await selectService(params.get("s"));
   else if (params.get("c")) { const [type, code] = params.get("c").split(":"); await selectCode(type, code); }
+  if (state.openCcn && state.item) openCard(state.openCcn);
 }
 
 async function ensureCodes() {
@@ -402,14 +605,38 @@ async function loadZip3(item, zip3s) {
 /** ZIP3s of the hospitals matching the Hospital box, so one far from the map's current view still
  *  has its prices loaded (otherwise it would wrongly look like it publishes nothing). */
 function hospitalZip3s() {
-  if (!state.hospQuery) return [];
-  return [...new Set(state.hospitals.filter(matchesHospital).map((h) => h.zip.slice(0, 3)))].slice(0, 40);
+  const open = state.openCcn && state.byCcn.get(state.openCcn);
+  const zips = state.hospQuery ? state.hospitals.filter(matchesHospital).map((h) => h.zip.slice(0, 3)) : [];
+  if (open) zips.push(open.zip.slice(0, 3));
+  return [...new Set(zips)].slice(0, 40);
 }
 async function loadNearbyShards() {
   const item = state.item;
   const center = searchCenter();
   if (!item || !center) return false;
-  return loadZip3(item, [...new Set([...zip3sToLoad(center), ...hospitalZip3s()])]);
+  const zip3s = [...new Set([...zip3sToLoad(center), ...hospitalZip3s()])];
+  let changed = await loadZip3(item, zip3s);
+  for (const a of item.addOns || []) if (state.included.has(a.id)) changed = (await loadAddOn(a, zip3s)) || changed;
+  return changed;
+}
+/** An add-on is an ordinary code, so its prices come from that code's own ZIP3 shards. A code can have
+ *  several records per hospital (one per setting); keep the one that carries a price. */
+async function loadAddOn(a, zip3s) {
+  const todo = zip3s.filter((z) => !a._loaded.has(z));
+  if (!todo.length) return false;
+  todo.forEach((z) => a._loaded.add(z));
+  const docs = (await Promise.all(todo.map((z) => getJSONOptional(`${a._prefix}/${z}.json`)))).filter(Boolean);
+  const hasPrice = (r) => (r.products?.commercial ?? r.neg_median) != null;
+  for (const doc of docs) for (const h of doc.hospitals) {
+    const cur = a.byCcn.get(h.ccn);
+    if (!cur || (!hasPrice(cur) && hasPrice(h))) a.byCcn.set(h.ccn, h);
+  }
+  a.hospitals = [...a.byCcn.values()];
+  return docs.length > 0;
+}
+function applyAddOns() {
+  const item = state.item;
+  item.components = [...item.baseComponents, ...item.addOns.filter((a) => state.included.has(a.id))];
 }
 
 async function selectService(id) {
@@ -420,12 +647,23 @@ async function selectService(id) {
   });
   item._shardPrefix = `service/${id}`;
   item._loaded = new Set();
+  // Optional extras (epidural, newborn care, ...): bills of their own, added to the total only when ticked.
+  item.baseComponents = item.components;
+  item.addOns = (meta.add_ons || []).map((a) => ({
+    id: a.id, name: a.name, role: "addon", setting: null, codes: a.codes, hospitals: [], byCcn: new Map(),
+    _prefix: `code/${a.codes[0].type}/${a.codes[0].code}`, _loaded: new Set(),
+  }));
+  const wanted = state.pendingInc || [];
+  state.included = new Set(wanted.filter((x) => item.addOns.some((a) => a.id === x)));
+  state.pendingInc = null;
+  item.components = [...item.baseComponents, ...item.addOns.filter((a) => state.included.has(a.id))];
   state.item = item;
   await loadNearbyShards();
   $("q").value = name(meta.name);
   afterSelect();
 }
 async function selectCode(type, code) {
+  state.included = new Set();
   const meta = await getJSON(`code/${type}/${code}/meta.json`);
   const label = meta.description || `${type} ${code}`;
   const item = prepare({
@@ -441,7 +679,27 @@ async function selectCode(type, code) {
   $("q").value = `${label} (${type} ${code})`;
   afterSelect();
 }
+function renderAddOns() {
+  const list = $("addons-list");
+  list.innerHTML = "";
+  for (const a of state.item?.addOns || []) {
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = state.included.has(a.id);
+    box.addEventListener("change", async () => {
+      if (box.checked) state.included.add(a.id); else state.included.delete(a.id);
+      applyAddOns();
+      await loadNearbyShards();
+      buildInsuranceOptions();
+      render(); writeHash();
+    });
+    label.append(box, document.createTextNode(" " + name(a.name)));
+    list.appendChild(label);
+  }
+}
 function afterSelect() {
+  renderAddOns();
   buildInsuranceOptions();
   render();
   writeHash();
@@ -467,7 +725,7 @@ async function suggest(query) {
       if (hits.every((h) => h > 0)) score = Math.max(score, 50 + hits.reduce((a, b) => a + b, 0));
       else if (n.includes(q)) score = Math.max(score, 40);
     }
-    if (score) out.push({ kind: "service", id: s.id, label: name(s.name), hint: t("hospitalsCount")(s.hospitals), score });
+    if (score) out.push({ kind: "service", id: s.id, label: name(s.name), hint: t("hospitalsCount")(s.hospitals), flag: flagIcon(planStat(s)), score });
   }
   const codes = await ensureCodes();
   const upper = query.trim().toUpperCase();
@@ -483,7 +741,7 @@ async function suggest(query) {
       if (!score) continue;
       const hint = `${type} ${code}`;
       const prior = out.find((o) => o.kind === "service" && o.id === s.id);
-      if (!prior) out.push({ kind: "service", id: s.id, label: name(s.name), hint, score });
+      if (!prior) out.push({ kind: "service", id: s.id, label: name(s.name), hint, flag: flagIcon(planStat(s)), score });
       else if (score > prior.score) Object.assign(prior, { score, hint });
     }
   }
@@ -529,7 +787,8 @@ function showSuggestions(items, query = "") {
     li.setAttribute("role", "option");
     li.innerHTML = `<span></span><span class="hint"></span>`;
     li.firstChild.textContent = it.label;
-    li.lastChild.textContent = it.hint;
+    li.lastChild.textContent = (it.flag ? it.flag + " " : "") + it.hint;
+    if (it.flag) li.lastChild.title = STRINGS[state.lang]["flag" + { better: "Better", same: "Same", worse: "Worse" }[flagKindOf(it.flag)]];
     li.addEventListener("mousedown", (e) => { e.preventDefault(); choose(it); });
     ul.appendChild(li);
   });
@@ -552,6 +811,7 @@ function choose(it) {
 }
 
 function buildFaqList() {
+  $("faq-legend").textContent = STRINGS[state.lang].faqLegend;
   const ul = $("faq-list");
   ul.innerHTML = "";
   const items = [...state.services].sort((a, b) => name(a.name).localeCompare(name(b.name), state.lang));
@@ -560,7 +820,8 @@ function buildFaqList() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "faq-item";
-    btn.textContent = name(s.name);
+    const icon = flagIcon(planStat(s));
+    btn.textContent = (icon ? icon + " " : "") + name(s.name);
     // Only changes what's searched (the "s" param); zip, map view and insurance stay as they are.
     btn.addEventListener("click", () => { $("faq").close(); selectService(s.id); });
     li.appendChild(btn);
@@ -608,11 +869,15 @@ function buildInsuranceOptions() {
 
 function rows() {
   const origin = state.zip && state.zips?.[state.zip];
-  const out = [];
+  const list = [];
   for (const h of state.hospitals) {
     const dist = origin ? haversineMiles(origin, [h.lat, h.lon]) : null;
     if (dist != null && state.distance && dist > state.distance) continue;
-    const parts = state.item ? partsFor(state.item, h.ccn) : [];
+    list.push({ h, dist, parts: state.item ? partsFor(state.item, h.ccn) : [] });
+  }
+  state.estInfo = null;
+  if (state.item && state.estimate) estimateMissingFees(list);
+  return list.map(({ h, dist, parts }) => {
     const priced = parts.filter((p) => p.price != null);
     const price = priced.length ? priced.reduce((sum, p) => sum + p.price, 0) : null;
     // total: every bill priced. partial: some. unpriced: it publishes the service but no price
@@ -621,9 +886,24 @@ function rows() {
       : priced.length === parts.length ? "total"
       : priced.length ? "partial"
       : parts.some((p) => p.rec) ? "unpriced" : "none";
-    out.push({ h, parts, price, kind, dist });
-  }
-  return out;
+    const sum = (key) => priced.reduce((t, p) => t + (p[key] ?? p.typ), 0);
+    const range = priced.length ? { lo: sum("lo"), typ: sum("typ"), hi: sum("hi") } : null;
+    // Beside the selected plan's price: the cash price, for an easy comparison (or, when Cash is the
+    // selected plan, the typical insurer rate instead).
+    const cmpKey = state.insurance === "cash" ? "ins" : "cash";
+    const cmpParts = parts.filter((p) => p[cmpKey] != null);
+    const cmp = cmpParts.length ? { key: cmpKey, value: cmpParts.reduce((t, p) => t + p[cmpKey], 0), partial: cmpParts.length < parts.length } : null;
+    // ✅ / ⚖️ / ⚠️: is the price shown cheaper than, about the same as, or dearer than cash? Only when
+    // both are complete figures.
+    const estimated = parts.some((p) => p.est);
+    const estKeys = parts.filter((p) => p.est).map((p) => p.key);
+    let flag = null;
+    if (state.insurance !== "cash" && cmp && !cmp.partial && price != null && !estimated) {
+      const d = cmp.value - price, tol = Math.max(1, cmp.value * FLAG_SAME_TOLERANCE);
+      flag = { kind: d > tol ? "better" : d < -tol ? "worse" : "same", delta: Math.abs(d) };
+    }
+    return { h, parts, price, kind, dist, range, cmp, flag, estimated, estKeys };
+  });
 }
 
 function render() {
@@ -631,6 +911,12 @@ function render() {
   const list = $("results"), summary = $("summary");
   $("intro").hidden = !!state.item;
   $("legend").hidden = !state.item;
+  $("case-switch").hidden = !state.item;
+  const hasBoth = !!state.item?.components.some((c) => c.role === "professional") && !!state.item?.components.some((c) => c.role === "facility");
+  $("estimate-row").hidden = !hasBoth;
+  $("estimate").checked = state.estimate;
+  $("addons").hidden = !state.item?.addOns?.length;
+  document.querySelectorAll("#case-switch button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.case === state.scenario)));
   list.innerHTML = "";
   summary.innerHTML = "";
   if (!state.item) { drawMarkers([]); return; }
@@ -650,7 +936,19 @@ function render() {
   const sorted = priced.map((r) => r.price);
   const lo = quantile(sorted, 0.25), hi = quantile(sorted, 0.75), med = quantile(sorted, 0.5);
   const cut1 = quantile(sorted, 1 / 3), cut2 = quantile(sorted, 2 / 3);
-  for (const r of universe) r.band = r.kind !== basisKind ? "none" : r.price <= cut1 ? "low" : r.price <= cut2 ? "mid" : "high";
+  // One shared dollar axis for the range bars, so spreads are comparable between hospitals.
+  const ranged = priced.filter((r) => r.range);
+  state.axis = ranged.length ? { lo: Math.min(...ranged.map((r) => r.range.lo)), hi: Math.max(...ranged.map((r) => r.range.hi)) } : null;
+  // Complete totals and partial prices are each coloured against their own kind (a hospital fee alone
+  // is only comparable with other hospital fees), and partial ones are drawn hollow so they can't be
+  // mistaken for a complete total. Hospitals with no price stay grey.
+  const cuts = (rs) => { const v = rs.map((r) => r.price).sort((a, b) => a - b); return [quantile(v, 1 / 3), quantile(v, 2 / 3)]; };
+  const [t1, t2] = cuts(totals), [p1, p2] = cuts(partials);
+  const bandOf = (price, c1, c2) => (price <= c1 ? "low" : price <= c2 ? "mid" : "high");
+  for (const r of universe) {
+    r.band = r.kind === "total" ? bandOf(r.price, t1, t2)
+      : r.kind === "partial" ? (partials.length < 3 ? "mid" : bandOf(r.price, p1, p2)) : "none";
+  }
 
   const title = document.createElement("h2");
   title.textContent = name(state.item.name);
@@ -673,9 +971,34 @@ function render() {
     const p = document.createElement("p");
     p.textContent = `${S.typicalIs(money(med))} · ${S.withPrice(totals.length + partials.length, universe.length)}`;
     if (state.item.components.length > 1) {
-      p.textContent += ` · ${S.fullTotals(totals.length)}`;
+      p.textContent += ` · ${S.fullTotals(totals.filter((r) => !r.estimated).length)}`;
       p.append(" ", explainToggle("combined"));
     }
+    summary.appendChild(p);
+  }
+  // How this plan fares against cash: across the hospitals in this list, and across all of Illinois and Ohio.
+  if (state.insurance !== "cash" && !state.insurance.startsWith("product:")) {
+    const better = universe.filter((r) => r.flag?.kind === "better").length, flagged = universe.filter((r) => r.flag).length;
+    if (flagged >= 3) {
+      const svc = state.services.find((x) => x.id === state.item.id), stat = planStat(svc);
+      const plan = state.insurance === "typical" ? S.typicalPlan : $("insurance").selectedOptions[0].textContent;
+      const p = document.createElement("p");
+      p.textContent = `${FLAG_ICONS[flagKindForPct(100 * better / flagged)]} ${S.vsCashSummary(plan, better, flagged)}${stat ? S.vsCashRegion(stat[1], stat[0]) : ""} `;
+      p.append(explainToggle("cashVsPlan"));
+      summary.appendChild(p);
+    }
+  }
+  for (const [key, label, explain] of [["professional", S.estimatedDoctor, "estimate"], ["facility", S.estimatedFacility, "estimateFacility"]]) {
+    if (!state.estInfo?.[key]?.n) continue;
+    const p = document.createElement("p");
+    p.textContent = label(universe.filter((r) => r.estKeys.includes(key)).length) + " ";
+    p.append(explainToggle(explain));
+    summary.appendChild(p);
+  }
+  if (state.scenario !== "typical") {
+    const p = document.createElement("p");
+    p.textContent = S.caseNote[state.scenario] + " ";
+    p.append(explainToggle("cases"));
     summary.appendChild(p);
   }
   if (state.zip && !state.zips?.[state.zip]) {
@@ -699,7 +1022,7 @@ function render() {
   // ratio; capping the field to the affordable half first, then ranking by rating, does not.
   const medianPrice = quantile(priced.map((r) => r.price).sort((a, b) => a - b), 0.5);
   const scored = priced
-    .filter((r) => r.price <= medianPrice && r.h.psi90_compare !== "worse" && r.h.hipknee_compare !== "worse")
+    .filter((r) => !r.estimated && r.price <= medianPrice && r.h.psi90_compare !== "worse" && r.h.hipknee_compare !== "worse")
     .map((r) => {
       const stars = [r.h.cms_star_rating, r.h.hcahps_star].filter((v) => v != null);
       const quality = stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : null;
@@ -768,23 +1091,75 @@ function render() {
  *  cash/list price for a hospital that publishes no price under the current filter. */
 function priceCell(r) {
   const S = STRINGS[state.lang];
-  if (r.kind === "total") return { text: money(r.price), small: r.parts.length > 1 ? S.totalSmall : null };
+  if (r.kind === "total") {
+    if (r.estimated) return { text: "≈" + money(r.price), small: S.estimatedSmall(r.estKeys) };
+    return { text: money(r.price), small: r.parts.length > 2 ? S.totalAddons : r.parts.length > 1 ? S.totalSmall : null };
+  }
   if (r.kind === "partial") {
-    const only = r.parts.find((p) => p.price != null);
-    return { text: money(r.price), small: S.onlyFee[only.comp.role] || S.partialTotal };
+    const gone = r.parts.filter((p) => p.price == null).map((p) => missingName(p.comp));
+    return { text: money(r.price), small: S.missingList(gone.join(", ")) };
   }
   if (r.kind === "none") return { text: S.notPublished, small: null };
   const fb = fallbackFor(r);
   return fb ? { text: money(fb.value), small: fb.key === "cash" ? S.cashShort : S.listShort } : { text: S.notPublished, small: null };
 }
 
+/** A thin bar on a shared axis: the best-to-worst span the hospital reports, with a tick at typical. */
+function rangeBar(range, axis, S) {
+  const span = axis.hi - axis.lo || 1;
+  const pct = (v) => Math.max(0, Math.min(100, ((v - axis.lo) / span) * 100));
+  const bar = document.createElement("span");
+  bar.className = "rangebar";
+  bar.title = S.barTitle(money(range.lo), money(range.typ), money(range.hi));
+  if (range.hi > range.lo) {
+    const seg = document.createElement("i");
+    seg.style.left = pct(range.lo) + "%";
+    seg.style.width = Math.max(pct(range.hi) - pct(range.lo), 1.5) + "%";
+    bar.append(seg);
+  }
+  const tick = document.createElement("b");
+  tick.style.left = pct(range.typ) + "%";
+  bar.append(tick);
+  return bar;
+}
+
+/** The cash price under the price, and an icon saying whether that price beats it: ✅ better than cash,
+ *  ⚖️ about the same, ⚠️ costs more than cash. The icon is a button that opens an explanation under the row. */
+function cashFlag(r, S) {
+  if (!r.cmp || r.kind === "unpriced") return null;   // an unpriced hospital's cash price is already its price
+  const line = document.createElement("div");
+  line.className = "cashline";
+  let note = null;
+  if (r.flag) {
+    const icon = document.createElement("button");
+    icon.type = "button";
+    icon.className = "flag";
+    icon.textContent = FLAG_ICONS[r.flag.kind];
+    icon.title = icon.ariaLabel = { better: S.flagBetter, same: S.flagSame, worse: S.flagWorse }[r.flag.kind];
+    note = document.createElement("div");
+    note.className = "flag-note";
+    note.hidden = true;
+    note.textContent = ({ better: S.flagBetterNote, same: S.flagSameNote, worse: S.flagWorseNote }[r.flag.kind])(money(r.flag.delta));
+    icon.setAttribute("aria-expanded", "false");
+    icon.addEventListener("click", () => { note.hidden = !note.hidden; icon.setAttribute("aria-expanded", String(!note.hidden)); });
+    line.append(icon);
+  }
+  const text = document.createElement("span");
+  const label = r.cmp.key === "cash" ? S.cashInline : S.insurerInline;
+  text.textContent = label(money(r.cmp.value) + (r.cmp.partial ? "+" : ""));
+  line.append(text);
+  return { line, note };
+}
+
 function listItem(r, bestValueCcn) {
   const S = STRINGS[state.lang];
   const li = document.createElement("li");
-  if (r.kind === "unpriced" || r.kind === "none") li.className = "dim";
+  li.className = "row" + (r.kind === "unpriced" || r.kind === "none" ? " dim" : "");
+  const open = () => openCard(r.h.ccn);
   const b = document.createElement("button");
   b.type = "button";
-  b.innerHTML = `<i class="dot ${r.band}" aria-hidden="true"></i><span><span class="name"></span><br><span class="sub"></span><span class="ratings"></span></span><span class="price"></span>`;
+  b.className = "main-btn";
+  b.innerHTML = `<i class="dot ${r.band}${r.kind === "partial" ? " partial" : ""}" aria-hidden="true"></i><span class="main"><span class="name"></span><br><span class="sub"></span><span class="ratings"></span></span>`;
   b.querySelector(".name").textContent = titleCase(r.h.name);
   const bits = [titleCase(r.h.city), r.dist != null ? S.miles(r.dist) : null];
   b.querySelector(".sub").textContent = bits.filter(Boolean).join(" · ");
@@ -799,13 +1174,7 @@ function listItem(r, bestValueCcn) {
   };
   addRating(S.listCms, r.h.cms_star_rating);
   addRating(S.listExperience, r.h.hcahps_star);
-  const cell = priceCell(r), priceEl = b.querySelector(".price");
-  priceEl.textContent = cell.text;
-  if (cell.small) {
-    const small = document.createElement("small");
-    small.textContent = cell.small;
-    priceEl.append(small);
-  }
+  if (r.kind === "total" && r.range && state.axis) b.querySelector(".main").append(rangeBar(r.range, state.axis, S));
   if (r.h.ccn === bestValueCcn) {
     const badge = document.createElement("span");
     badge.className = "best-value";
@@ -813,8 +1182,28 @@ function listItem(r, bestValueCcn) {
     badge.title = S.bestValueHint;
     b.querySelector(".name").after(badge);
   }
-  b.addEventListener("click", () => openCard(r.h.ccn));
+  b.addEventListener("click", open);
   li.appendChild(b);
+
+  // Price column: the price (opens the card too), then the cash price with its icon.
+  const side = document.createElement("div");
+  side.className = "pricecol";
+  const cell = priceCell(r);
+  const priceBtn = document.createElement("button");
+  priceBtn.type = "button";
+  priceBtn.className = "price";
+  priceBtn.textContent = cell.text;
+  if (cell.small) {
+    const small = document.createElement("small");
+    small.textContent = cell.small;
+    priceBtn.append(small);
+  }
+  priceBtn.addEventListener("click", open);
+  side.append(priceBtn);
+  const cash = r.kind === "none" ? null : cashFlag(r, S);
+  if (cash) side.append(cash.line);
+  li.appendChild(side);
+  if (cash?.note) li.appendChild(cash.note);   // after the price column, so the note gets its own row
   return li;
 }
 
@@ -831,7 +1220,8 @@ function explainToggle(key) {
   btn.setAttribute("aria-expanded", "false");
   const note = document.createElement("span");
   note.className = "explain-note";
-  note.textContent = S.explain[key];
+  const text = S.explain[key];
+  note.textContent = typeof text === "function" ? text(state.estInfo || {}) : text;
   note.hidden = true;
   btn.addEventListener("click", (e) => {
     e.preventDefault();
@@ -850,11 +1240,19 @@ function titleCase(s) {
 
 // --- card ----------------------------------------------------------------------------
 
+/** Close the hospital card and take it out of the shareable link. Everything that closes the card goes
+ *  through here; the dialog's own close event (the Escape key) is only a backup. */
+function closeCard() {
+  if ($("card").open) $("card").close();
+  if (state.openCcn) { state.openCcn = null; writeHash(); }
+  highlight(null);
+}
+
 function openCard(ccn) {
   const S = STRINGS[state.lang], h = state.byCcn.get(ccn), item = state.item;
-  const parts = partsFor(item, ccn);
+  const parts = state.lastRows?.find((r) => r.h.ccn === ccn)?.parts || partsFor(item, ccn);
   const first = parts.find((p) => p.rec) || null;   // source date and range come from a published bill
-  const multi = item.components.length > 1;
+  const multi = parts.length > 1;
   const priced = parts.filter((p) => p.price != null);
   const total = priced.length ? priced.reduce((sum, p) => sum + p.price, 0) : null;
   const body = $("card-body");
@@ -898,17 +1296,45 @@ function openCard(ccn) {
 
   const head = el("div", "headline");
   const billLabel = multi ? (priced.length === 0 ? "" : ` · ${priced.length === parts.length ? S.totalSmall : S.partialTotal}`)
-    : first?.comp.role ? ` · ${S.rolesShort[first.comp.role]}` : "";
+    : first?.comp.role ? ` · ${shortName(first.comp)}` : "";
   head.append(el("div", "what", `${name(item.name)}${billLabel} · ${
-    state.insurance === "typical" ? S.headline.typical : state.insurance === "cash" ? S.headline.cash : S.headline.plan + ": " + $("insurance").selectedOptions[0].textContent}`));
+    state.insurance === "typical" ? S.headline.typical : state.insurance === "cash" ? S.headline.cash : S.headline.plan + ": " + $("insurance").selectedOptions[0].textContent}${
+    state.scenario === "typical" ? "" : " · " + (state.scenario === "best" ? S.caseBest : S.caseWorst)}`));
   head.append(el("div", "amount", total == null ? S.notPublished : money(total)));
-  if (multi) {
-    // What the total is made of, including any bill this hospital's file doesn't contain.
-    const breakdown = el("ul", "breakdown");
-    for (const p of parts) {
-      breakdown.append(el("li", null, p.price != null ? `${S.rolesShort[p.comp.role] || p.comp.role}: ${money(p.price)}` : S.missingFee[p.comp.role] || S.notPublished));
+  if (total != null) {
+    const sum = (key) => priced.reduce((t, p) => t + (p[key] ?? p.typ), 0);
+    const lo = sum("lo"), typ = sum("typ"), hi = sum("hi");
+    if (hi > lo) {
+      const line = el("div", "range", S.caseLine(money(lo), money(typ), money(hi)) + " ");
+      line.append(explainToggle("cases"));
+      head.append(line);
+    } else if (state.scenario !== "typical") {
+      head.append(el("div", "range", S.noSpread));
     }
-    head.append(breakdown);
+  }
+  if (priced.length && priced.length < parts.length) {
+    const missing = parts.filter((p) => p.price == null).map((p) => missingName(p.comp)).join(" and ");
+    head.append(el("div", "partial-note", S.partialNote(missing)));
+  }
+  for (const p of parts.filter((x) => x.est)) {
+    const est = el("div", "partial-note", (p.key === "facility" ? S.estNoteFacility : S.estNote) + " ");
+    est.append(explainToggle(p.key === "facility" ? "estimateFacility" : "estimate"));
+    head.append(est);
+  }
+  if (multi) {
+    // One line: the total is the sum of these, including any bill this hospital's file doesn't contain.
+    const line = el("div", "inline-breakdown");
+    line.append("= ");
+    parts.forEach((p, i) => {
+      if (i) line.append(" + ");
+      const label = shortName(p.comp).toLowerCase() + (p.alternatives && S.settings[p.comp.setting] ? ` (${S.settings[p.comp.setting]})` : "");
+      if (p.price != null) {
+        line.append(el("strong", null, (p.est ? "≈" : "") + money(p.price)), ` ${label}${p.est ? ` (${S.estShort})` : ""}`);
+      } else {
+        line.append(el("span", "muted", `${label}: ${S.notInFile}`));
+      }
+    });
+    head.append(line);
     const how = el("div", "range");
     how.append(document.createTextNode(S.howTotal + " "), explainToggle("combined"));
     head.append(how);
@@ -925,7 +1351,7 @@ function openCard(ccn) {
     const wrap = el("div", multi ? "component" : null);
     if (comp.role) {
       const setting = S.settings[comp.setting] ? ` (${S.settings[comp.setting]})` : "";
-      wrap.append(el("h3", null, S.roles[comp.role] + setting));
+      wrap.append(el("h3", null, (S.roles[comp.role] || name(comp.name)) + setting));
     }
     const code = comp.codes.find((c) => c.type === rec.code_type && (c.code === rec.code || `${c.code}-1` === rec.code)) || comp.codes[0];
     wrap.append(el("div", "code", `${code.label ? code.label + " · " : ""}${rec.code_type || code.type} ${rec.code || code.code}`));
@@ -951,7 +1377,10 @@ function openCard(ccn) {
     if (rec.n_per_diem) wrap.append(el("p", "source", S.perDiem(rec.n_per_diem)));
 
     const ins = Object.entries(rec.insurers || {}).filter(([k]) => !k.startsWith("Other|")).sort((a, b) => a[1] - b[1]);
-    if (ins.length) {
+    // What the hospital lists for plans it has no contract with closes the list: it is the line for an
+    // out-of-state or otherwise unlisted plan.
+    const ncValue = outOfNetworkFor(rec);
+    if (ins.length || ncValue != null) {
       const det = el("details", "insurers");
       const summary = el("summary", null, S.allInsurers);
       summary.append(explainToggle("insurers"));
@@ -963,33 +1392,36 @@ function openCard(ccn) {
         tr.append(el("th", null, `${insurer} · ${S.products[product] || product}`), el("td", null, money(v)));
         tbl.append(tr);
       }
+      const last = document.createElement("tr");
+      const th = el("th", null, S.outOfState);
+      th.append(explainToggle("nonContracted"));
+      const floor = ncValue == null ? highestListed(rec) : null;
+      last.append(th, el("td", null, ncValue != null ? money(ncValue) : floor != null ? S.floorOnly + money(floor) : S.notListed));
+      tbl.append(last);
       det.append(tbl);
       wrap.append(det);
     }
 
-    // Rates the hospital lists for insurers it has no contract with: not a negotiated rate, so
-    // kept out of the numbers above, but exactly what an out-of-network member may be billed.
-    const nc = Object.entries(rec.non_contracted || {}).filter(([k]) => k !== "Other").sort((a, b) => a[1] - b[1]);
-    if (nc.length) {
-      const det = el("details", "insurers");
-      const summary = el("summary", null, S.nonContracted);
-      summary.append(explainToggle("nonContracted"));
-      det.append(summary);
-      const tbl = el("table", "facts");
-      for (const [insurer, v] of nc) {
-        const tr = document.createElement("tr");
-        tr.append(el("th", null, insurer), el("td", null, money(v)));
-        tbl.append(tr);
-      }
-      det.append(tbl);
-      wrap.append(det);
-    }
     body.append(wrap);
   }
 
   if (item.not_included?.length) {
     const note = el("div", "note");
     note.append(el("strong", null, S.notIncluded + ": "), document.createTextNode(item.not_included.join(", ")));
+    if (item.addOns?.length) {
+      note.append(" ");
+      const go = el("button", "link-btn", S.addToTotal);
+      go.type = "button";
+      go.addEventListener("click", () => {
+        closeCard();
+        const box = $("addons");
+        box.open = true;
+        box.scrollIntoView({ block: "center" });
+        box.classList.add("flash");
+        setTimeout(() => box.classList.remove("flash"), 1600);
+      });
+      note.append(go);
+    }
     body.append(note);
   }
   if (item.notes) body.append(el("div", "note", item.notes));
@@ -1003,6 +1435,8 @@ function openCard(ccn) {
   body.append(src);
 
   $("card").showModal();
+  state.openCcn = ccn;
+  writeHash();
   highlight(ccn);
 }
 
@@ -1091,8 +1525,9 @@ function initMap(initialView) {
       paint: {
         "circle-color": ["get", "color"],
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, ["case", ["get", "priced"], 5, 3.5], 13, ["case", ["get", "priced"], 9, 6]],
-        "circle-stroke-color": ["case", ["get", "active"], "#1f5fbf", "#ffffff"],
-        "circle-stroke-width": ["case", ["get", "active"], 3, 1.5],
+        "circle-opacity": ["case", ["get", "partial"], 0.4, 1],
+        "circle-stroke-color": ["case", ["get", "active"], "#1f5fbf", ["get", "partial"], ["get", "color"], "#ffffff"],
+        "circle-stroke-width": ["case", ["get", "active"], 3, ["get", "partial"], 2.5, 1.5],
       },
     });
     const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
@@ -1120,7 +1555,7 @@ function drawMarkers(rowsIn) {
       type: "Feature",
       geometry: { type: "Point", coordinates: [r.h.lon, r.h.lat] },
       properties: {
-        ccn: r.h.ccn, color: BAND_COLORS[r.band], priced: r.price != null, sort: r.price != null ? 1 : 0,
+        ccn: r.h.ccn, color: BAND_COLORS[r.band], priced: r.price != null, sort: r.price != null ? 1 : 0, partial: r.kind === "partial",
         active: r.h.ccn === state.activeCcn,
         label: `${titleCase(r.h.name)}${r.price != null ? " · " + money(r.price) + (r.kind === "partial" ? "+" : "") : ""}`,
       },
@@ -1187,6 +1622,10 @@ function writeHash() {
   if (state.zip) p.set("zip", state.zip);
   if (state.zip && state.distance !== 25) p.set("dist", state.distance);
   if (state.hospQuery) p.set("h", state.hospQuery);
+  if (state.scenario !== "typical") p.set("case", state.scenario);
+  if (state.openCcn) p.set("card", state.openCcn);
+  if (state.included.size) p.set("inc", [...state.included].join(","));
+  if (!state.estimate) p.set("est", "0");
   if (state.map) {
     const c = state.map.getCenter();
     p.set("map", `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${state.map.getZoom().toFixed(1)}`);
@@ -1214,6 +1653,7 @@ function applyLang() {
     const files = new Set(state.hospitals.flatMap((h) => h.price_files || [])).size;
     $("data-meta").textContent = S.dataMeta(files, stateNames(), date(state.meta.data_dates.oldest), date(state.meta.data_dates.newest));
   }
+  if (state.item) renderAddOns();
   if (state.item) { $("q").value = state.item.kind === "service" ? name(state.item.name) : $("q").value; buildInsuranceOptions(); }
   render();
 }
@@ -1258,6 +1698,10 @@ function bindUI() {
     render(); writeHash();
   });
   $("sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
+  $("estimate").addEventListener("change", (e) => { state.estimate = e.target.checked; render(); writeHash(); });
+  document.querySelectorAll("#case-switch button").forEach((b) => b.addEventListener("click", () => {
+    state.scenario = b.dataset.case; render(); writeHash();
+  }));
   let hospTimer;
   $("hospital").addEventListener("input", (e) => {
     clearTimeout(hospTimer);
@@ -1271,9 +1715,9 @@ function bindUI() {
   document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => {
     state.lang = b.dataset.lang; localSet("lang", state.lang); applyLang();
   }));
-  $("card-close").addEventListener("click", () => $("card").close());
-  $("card").addEventListener("close", () => highlight(null));
-  $("card").addEventListener("click", (e) => { if (e.target === $("card")) $("card").close(); });
+  $("card-close").addEventListener("click", closeCard);
+  $("card").addEventListener("close", () => { if (state.openCcn) { state.openCcn = null; writeHash(); } highlight(null); });
+  $("card").addEventListener("click", (e) => { if (e.target === $("card")) closeCard(); });
   $("faq-link").addEventListener("click", openFaq);
   $("faq-close").addEventListener("click", () => $("faq").close());
   $("faq").addEventListener("click", (e) => { if (e.target === $("faq")) $("faq").close(); });

@@ -197,7 +197,7 @@ def run() -> None:
 
     # Hospitals are aggregated a few at a time (see code_hosp batches), so each step is small enough
     # to run in parallel; temp spill is capped explicitly instead of defaulting to all free disk.
-    con.execute("set threads = 6")
+    con.execute("set threads = 4")
     con.execute("set max_temp_directory_size = '40GB'")
     # One rates file per file_id nationwide: a file ingested under two regions is byte-identical
     # in both, so take the first copy rather than double-count its rows.
@@ -241,6 +241,9 @@ def run() -> None:
                  coalesce(rate, 0) > 0 and coalesce(methodology, '') <> 'per diem'
                    and regexp_matches(coalesce(payer_name, '') || ' ' || coalesce(plan_name, ''), '{NON_CONTRACTED_RE}') as non_contracted
           from (
+            select *, least(rate, coalesce(nullif(p10_amount, 0), rate)) as lo,
+                      greatest(rate, coalesce(nullif(p90_amount, 0), rate)) as hi
+            from (
             -- Rates quoted as a percent of charges or an algorithm have no fixed dollar amount, but
             -- hospitals must also publish the median of what the insurer actually paid (median_amount).
             -- Where both exist they agree (ratio 1.0), so use it when there is no dollar amount.
@@ -249,8 +252,10 @@ def run() -> None:
             select ccn, code_type, code, setting, modifiers, gross, cash, min, max, payer_name, plan_name,
                    insurer, product, negotiated_dollar, methodology, source_date, description,
                    case when negotiated_dollar > 0 then negotiated_dollar
-                        when negotiated_dollar is null and median_amount > 0 then median_amount end as rate
+                        when negotiated_dollar is null and median_amount > 0 then median_amount end as rate,
+                   p10_amount, p90_amount
             from read_parquet(__FILES__)
+            )
           )
           where code_type in {PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '')
             and ccn in (__CCNS__)
@@ -274,21 +279,27 @@ def run() -> None:
                  median(rate) filter (priced) as neg_median,
                  quantile_cont(rate, 0.75) filter (priced) as neg_p75,
                  max(rate) filter (priced) as neg_max,
+                 median(lo) filter (priced) as neg_lo,
+                 median(hi) filter (priced) as neg_hi,
                  any_value(source_date) as source_date,
                  mode(description) as hospital_label  -- the hospital's own wording for this code
           from r group by all
         ),
         by_insurer as (
           select code_type, code, ccn, setting,
-                 map_from_entries(list({{'key': insurer || '|' || product, 'value': round(med, 2)}})) as insurers
-          from (select code_type, code, ccn, setting_ as setting, insurer, product, median(rate) as med
+                 map_from_entries(list({{'key': insurer || '|' || product, 'value': round(med, 2)}})) as insurers,
+                 map_from_entries(list({{'key': insurer || '|' || product, 'value': [round(med_lo, 2), round(med_hi, 2)]}})) as insurer_range
+          from (select code_type, code, ccn, setting_ as setting, insurer, product, median(rate) as med,
+                       median(lo) as med_lo, median(hi) as med_hi
                 from r where priced and insurer is not null group by all)
           group by all
         ),
         by_product as (
           select code_type, code, ccn, setting,
-                 map_from_entries(list({{'key': product, 'value': round(med, 2)}})) as products
-          from (select code_type, code, ccn, setting_ as setting, product, median(rate) as med
+                 map_from_entries(list({{'key': product, 'value': round(med, 2)}})) as products,
+                 map_from_entries(list({{'key': product, 'value': [round(med_lo, 2), round(med_hi, 2)]}})) as product_range
+          from (select code_type, code, ccn, setting_ as setting, product, median(rate) as med,
+                       median(lo) as med_lo, median(hi) as med_hi
                 from r where priced and product is not null group by all)
           group by all
         ),
@@ -299,7 +310,7 @@ def run() -> None:
                 from r where non_contracted and insurer is not null group by all)
           group by all
         )
-        select b.*, p.products, i.insurers, nc.non_contracted,
+        select b.*, p.products, p.product_range, i.insurers, i.insurer_range, nc.non_contracted,
                m.avg_total_payment as medicare_avg, m.discharges as medicare_n, m.data_year as medicare_year
         from base b
         left join by_product p using (code_type, code, ccn, setting)
@@ -323,7 +334,7 @@ def run() -> None:
     batch_bytes: list[float] = []
     for ccn, nbytes in sorted(ccn_bytes.items(), key=lambda kv: -kv[1]):
         for i, used in enumerate(batch_bytes):
-            if used + nbytes <= 1.0e9:
+            if used + nbytes <= 0.4e9:
                 batches[i].append(ccn); batch_bytes[i] += nbytes
                 break
         else:
@@ -399,6 +410,17 @@ def _price(r: dict) -> dict:
         p["products"] = dict(sorted(r["products"].items()))
     if r.get("insurers"):
         p["insurers"] = dict(sorted(r["insurers"].items()))
+    # Best/worst case: median across plans of each plan's 10th/90th percentile paid. Only kept where a
+    # hospital actually reports a spread; elsewhere the UI shows the typical figure for all three.
+    for key, mids, rng in (("insurer_range", r.get("insurers"), r.get("insurer_range")),
+                           ("product_range", r.get("products"), r.get("product_range"))):
+        spread = {k: [round(lo, 2), round(hi, 2)] for k, (lo, hi) in (rng or {}).items()
+                  if (mid := (mids or {}).get(k)) and (lo < mid * 0.995 or hi > mid * 1.005)}
+        if spread:
+            p[key] = dict(sorted(spread.items()))
+    if r.get("neg_lo") is not None and r.get("neg_median") and (
+            r["neg_lo"] < r["neg_median"] * 0.995 or r["neg_hi"] > r["neg_median"] * 1.005):
+        p["neg_lo"], p["neg_hi"] = _round(r["neg_lo"]), _round(r["neg_hi"])
     if r.get("non_contracted"):
         p["non_contracted"] = dict(sorted(r["non_contracted"].items()))
     if r.get("medicare_avg"):
@@ -517,6 +539,25 @@ def catalog_labels() -> dict[tuple[str, str], str]:
     return labels
 
 
+def cash_comparison(pairs, min_n=8):
+    """How often a plan's price beats the hospital's cash price, for one service: per plan, the number of
+    hospitals, the % where the plan's rate is below cash, and the median rate/cash. `pairs` is
+    (cash, typical insurer rate, {insurer|product: rate}) per hospital. Plans with fewer than min_n
+    hospitals are left out (too few to say anything about)."""
+    def stat(vals):
+        if len(vals) < min_n:
+            return None
+        ratios = sorted(rate / cash for rate, cash in vals)
+        return [len(vals), round(100 * sum(1 for rate, cash in vals if rate < cash * 0.99) / len(vals)), round(ratios[len(ratios) // 2], 2)]
+    out = {}
+    if s := stat([(t, c) for c, t, _ in pairs if c and t]):
+        out["typical"] = s
+    for k in sorted({k for _, _, ins in pairs for k in ins if not k.startswith("Other|")}):
+        if s := stat([(ins[k], c) for c, _, ins in pairs if c and k in ins]):
+            out[k] = s
+    return out
+
+
 def write_services(con, out) -> int:
     catalog = yaml.safe_load((paths.CONFIG / "services.yaml").read_text())["services"]
     hospital_type = dict(con.execute("select ccn, type from hospitals_out").fetchall())
@@ -524,6 +565,7 @@ def write_services(con, out) -> int:
     for svc in catalog:
         comp_meta = []  # role/setting/codes only, shared by every ZIP3 shard
         by_zip3: dict[str, list[list[dict]]] = {}  # zip3 -> [hospitals per component, in order]
+        pairs = []  # (cash, typical, insurers) per hospital for the first bill, for cash_comparison
         total_hospitals = 0
         for i, comp in enumerate(svc["components"]):
             codes = [comp["primary"], *comp.get("alternates", [])]
@@ -551,11 +593,18 @@ def write_services(con, out) -> int:
             for r in best.values():
                 if hospital_type.get(r["ccn"]) in excluded:
                     continue
+                if i == 0:
+                    pairs.append((r.get("cash"), (r.get("products") or {}).get("commercial") or r.get("neg_median"),
+                                  dict(r.get("insurers") or {})))
                 total_hospitals += 1
                 bucket = by_zip3.setdefault(r["zip3"], [[] for _ in svc["components"]])
                 bucket[i].append(_price(r) | {"code_type": r["code_type"], "code": r["code"]})
         meta = {k: svc.get(k) for k in ("id", "name", "category", "notes", "not_included", "reviewed")}
-        _dump(out / "service" / svc["id"] / "meta.json", meta | {"components": comp_meta})
+        # Optional extras a person can add to the total (epidural, newborn care, ...): just the
+        # name and code, the client loads that code's own ZIP3 shards when one is ticked.
+        add_ons = [{"id": a["id"], "name": a["name"], "codes": [a["primary"]]} for a in svc.get("add_ons") or []]
+        _dump(out / "service" / svc["id"] / "meta.json",
+              meta | {"components": comp_meta} | ({"add_ons": add_ons} if add_ons else {}))
         for zip3, per_comp in by_zip3.items():
             for hs in per_comp:
                 hs.sort(key=lambda h: h["ccn"])
@@ -566,7 +615,7 @@ def write_services(con, out) -> int:
         codes = [f"{c['type']}:{c['code']}" for comp in svc["components"]
                  for c in [comp["primary"], *comp.get("alternates", [])]]
         index.append({k: svc.get(k) for k in ("id", "name", "synonyms", "category", "reviewed")}
-                     | {"hospitals": total_hospitals, "codes": codes})
+                     | {"hospitals": total_hospitals, "codes": codes, "cash_cmp": cash_comparison(pairs)})
     _dump(out / "index.json", {"services": index})
     return len(catalog)
 

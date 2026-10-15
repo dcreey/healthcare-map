@@ -38,6 +38,21 @@ services:
           - {type: CPT, code: "59400", label: "Doctor's fee: vaginal delivery with prenatal and after-birth care"}  # with prenatal and postpartum care
           - {type: CPT, code: "59410", label: "Doctor's fee: vaginal delivery with after-birth care"}  # with postpartum care
     not_included: [Anesthesia (epidural), Newborn care, Prenatal visits unless billed as 59400]
+    # Billed separately from the birth itself. Each is its own code with its own price files, so the
+    # site can add any of them to a hospital's total on request (never by default).
+    add_ons:
+      - id: newborn-stay
+        name: {en: Newborn hospital stay, es: Estancia del recién nacido en el hospital}
+        primary: {type: MS-DRG, code: "795", label: "Normal newborn hospital stay"}
+      - id: newborn-doctor
+        name: {en: Newborn doctor care, es: Atención médica del recién nacido}
+        primary: {type: CPT, code: "99460", label: "Doctor's fee: newborn exam in the hospital, per day"}
+      - id: prenatal
+        name: {en: Prenatal visits (7 or more), es: Visitas prenatales (7 o más)}
+        primary: {type: CPT, code: "59426", label: "Doctor's fee: prenatal visits, 7 or more"}
+      - id: epidural
+        name: {en: Epidural for labor, es: Epidural para el parto}
+        primary: {type: CPT, code: "01967", label: "Anesthesia: epidural for labor and vaginal birth"}
 
   - id: c-section
     name: {en: C-section, es: Cesárea}
@@ -66,6 +81,21 @@ services:
           - {type: CPT, code: "59510", label: "Doctor's fee: C-section with prenatal and after-birth care"}
           - {type: CPT, code: "59515", label: "Doctor's fee: C-section with after-birth care"}
     not_included: [Anesthesia, Newborn care]
+    # Billed separately from the birth itself. Each is its own code with its own price files, so the
+    # site can add any of them to a hospital's total on request (never by default).
+    add_ons:
+      - id: newborn-stay
+        name: {en: Newborn hospital stay, es: Estancia del recién nacido en el hospital}
+        primary: {type: MS-DRG, code: "795", label: "Normal newborn hospital stay"}
+      - id: newborn-doctor
+        name: {en: Newborn doctor care, es: Atención médica del recién nacido}
+        primary: {type: CPT, code: "99460", label: "Doctor's fee: newborn exam in the hospital, per day"}
+      - id: prenatal
+        name: {en: Prenatal visits (7 or more), es: Visitas prenatales (7 o más)}
+        primary: {type: CPT, code: "59426", label: "Doctor's fee: prenatal visits, 7 or more"}
+      - id: epidural
+        name: {en: Anesthesia for the C-section, es: Anestesia para la cesárea}
+        primary: {type: CPT, code: "01961", label: "Anesthesia: C-section delivery"}
 
   - id: screening-mammogram
     name: {en: Screening mammogram, es: Mamografía de detección}

@@ -68,6 +68,21 @@
         </div>
       </form>
 
+      <div class="case-switch" id="case-switch" role="group" hidden>
+        <span data-i18n="caseLabel">Show</span>
+        <button type="button" data-case="best" data-i18n="caseBest">Best case</button>
+        <button type="button" data-case="typical" aria-pressed="true" data-i18n="caseTypical">Typical</button>
+        <button type="button" data-case="worst" data-i18n="caseWorst">Worst case</button>
+      </div>
+      <label class="estimate-row" id="estimate-row" hidden>
+        <input type="checkbox" id="estimate" checked>
+        <span data-i18n="estimateLabel">Estimate missing doctor's fees</span>
+      </label>
+      <details class="addons" id="addons" hidden>
+        <summary data-i18n="addonsTitle">Add to the total</summary>
+        <p class="addons-hint" data-i18n="addonsHint"></p>
+        <div id="addons-list"></div>
+      </details>
       <div id="summary" class="summary" aria-live="polite"></div>
       <ol id="results" class="results"></ol>
       <div id="intro" class="intro">
@@ -83,6 +98,7 @@
         <span><i class="dot low"></i><span data-i18n="lower">Lower</span></span>
         <span><i class="dot mid"></i><span data-i18n="middle">Middle</span></span>
         <span><i class="dot high"></i><span data-i18n="higher">Higher</span></span>
+        <span><i class="dot mid partial"></i><span data-i18n="legendPartial">Partial price: a fee is missing</span></span>
       </div>
     </section>
   </main>
@@ -97,6 +113,7 @@
     <div id="faq-body">
       <h2 id="faq-title" data-i18n="faqTitle">What's covered</h2>
       <p class="addr" data-i18n="faqIntro"></p>
+      <p class="addr" id="faq-legend"></p>
       <ul id="faq-list" class="faq-list"></ul>
     </div>
   </dialog>
