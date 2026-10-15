@@ -188,14 +188,15 @@ def run() -> None:
                    for k in c["ccns"]):
                 continue
         sid = hashlib.sha1(f"{c['address']}|{c['kind']}".lower().encode()).hexdigest()[:6]
-        rows.append((parent, f"{parent}~{sid}", c["name"], c["kind"], c["address"], c["street"], c["city"], c["state"], c["zip"], lat, lon, approx, c["mrf_url"]))
+        rows.append((parent, f"{parent}~{sid}", c["name"], c["kind"], c["address"], c["street"], c["city"], c["state"], c["zip"], lat, lon, approx,
+                     c["mrf_url"], (not c["explicit"]) or c["repeated"]))
     rows = list({r[1]: r for r in rows}.values())
     for ccn, name in primary.items():
-        rows.append((ccn, ccn, name, "primary", None, None, None, None, None, None, None, False, None))
+        rows.append((ccn, ccn, name, "primary", None, None, None, None, None, None, None, False, None, False))
     paths.ensure(paths.NATIONAL)
     con.execute("create table s (parent varchar, id varchar, name varchar, kind varchar, address varchar, street varchar, "
-                "city varchar, state varchar, zip varchar, lat double, lon double, approx boolean, mrf_url varchar)")
-    con.executemany("insert into s values (?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+                "city varchar, state varchar, zip varchar, lat double, lon double, approx boolean, mrf_url varchar, guess boolean)")
+    con.executemany("insert into s values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
     con.execute(f"copy (select * from s order by parent, kind, name) to '{SITES}' (format parquet)")
     counts = dict(con.execute("select kind, count(*) from s group by 1 order by 2 desc").fetchall())
     print(f"sites: {counts} -> {SITES}")
@@ -243,10 +244,10 @@ def attach(hospitals: list[dict]) -> None:
     if not SITES.exists():
         return
     found = duckdb.connect().execute(
-        f"select parent, id, name, kind, street, city, state, zip, lat, lon, approx from '{SITES}' order by parent, kind, name"
+        f"select parent, id, name, kind, street, city, state, zip, lat, lon, approx, guess from '{SITES}' order by parent, kind, name"
     ).fetchall()
     names, by_parent = {}, {}
-    for parent, sid, name, kind, street, city, state, zip5, lat, lon, approx in found:
+    for parent, sid, name, kind, street, city, state, zip5, lat, lon, approx, guess in found:
         if kind == "primary":
             names[parent] = name
             continue
@@ -254,6 +255,8 @@ def attach(hospitals: list[dict]) -> None:
                 "zip": zip5, "lat": round(lat, 5), "lon": round(lon, 5)}
         if approx:
             site["approx"] = True
+        if guess:
+            site["guess"] = True  # its kind was worked out from a generic or repeated name
         by_parent.setdefault(parent, []).append(site)
     for h in hospitals:
         h["name"] = h.pop("cms_name", h["name"])  # start again from CMS's name, so this can be re-run

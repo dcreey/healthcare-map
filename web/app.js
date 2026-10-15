@@ -84,6 +84,36 @@ const STRINGS = {
     alsoCovers: "The same price file also covers:",
     cmsListedAs: (n) => `CMS lists this hospital as ${n}.`,
     approxPin: "The pin is placed by ZIP code, so the exact spot may be off.",
+    kindAbout: "About these places",
+    kindNoteNone: "Showing hospitals. Pick a service and we'll also show the other kinds of place that fit it.",
+    kindNoteDefault: (list) => `Showing the kinds of place that fit this search: ${list}. Switch any kind on or off above.`,
+    kindNoteChanged: "You've changed which kinds of place show.",
+    kindReset: "Back to what fits this search",
+    kindHints: {
+      hospital: "Hospitals, including other campuses of the same system",
+      emergency: "Emergency departments that a hospital's price file lists",
+      urgent: "Urgent and walk-in care that a hospital's price file lists. Most urgent care centers aren't listed.",
+      clinic: "Clinics that a hospital's price file lists. Most clinics aren't, so this is far from all of them.",
+      diagnostic: "Imaging and lab sites that a hospital's price file lists",
+      surgery: "Surgery centers that a hospital's price file lists",
+      behavioral: "Behavioral health units and hospitals that a price file lists",
+      rehab: "Rehabilitation units and hospitals",
+      other: "Dialysis, infusion, hospice, home care and similar sites that a price file lists",
+    },
+    sitesHeading: "About the places on the map",
+    sitesCounts: (n, parts) => `Right now: ${n} places beyond the hospitals themselves (${parts}).`,
+    sitesBody: [
+      "Every price comes from a hospital's price file. A file covers one license, and its header lists the places that license covers: other hospital campuses, emergency departments, behavioral health and rehab units, and sometimes clinics. We show each as its own pin, with the same prices as the hospital's file.",
+      "We don't have most clinics. Independent doctors' offices and clinics don't have to publish prices, and hospital files rarely list every office. Only places a file names appear here, so a map with few clinics doesn't mean there are few.",
+      "We only show the kinds of place that make sense for what you searched (nobody has a baby at a clinic). The Show buttons switch any kind on or off, and typing a name in the Hospital box finds a place of any kind.",
+      "Clinics and urgent care don't charge a hospital fee, so for them we show only the doctor's fee. A site's prices are its hospital file's: a clinic or other site may bill differently.",
+      "We work out what kind of place each one is from its name, so a few are probably labelled wrongly (the card says when we guessed). Pins marked approximate are placed by ZIP code, not street address.",
+      "A hospital's name is the one in its own price file when that differs from CMS's list. The card shows CMS's name too.",
+    ],
+    siteSource: (parent) => `Listed as a place covered by ${parent}'s price file.`,
+    siteGuess: "We worked out what kind of place this is from its name, so it may be labelled wrongly.",
+    sitePriceCaveat: "These are the hospital file's prices. A clinic or other site may bill differently.",
+    dataMetaSites: (n) => ` Plus ${n} other places those files cover.`,
     combinedTitle: "Hospital fee + doctor's fee",
     noFacilityNote: (kind) => `No hospital fee here: a ${kind.toLowerCase()} doesn't charge one, so only the doctor's fee is shown.`,
     doctorOnlySmall: "doctor's fee only",
@@ -224,6 +254,36 @@ const STRINGS = {
     alsoCovers: "El mismo archivo de precios también cubre:",
     cmsListedAs: (n) => `CMS registra este hospital como ${n}.`,
     approxPin: "El marcador se ubica por código postal, por lo que el lugar exacto puede variar.",
+    kindAbout: "Sobre estos lugares",
+    kindNoteNone: "Se muestran hospitales. Elija un servicio y también mostraremos los otros tipos de lugar que corresponden.",
+    kindNoteDefault: (list) => `Se muestran los tipos de lugar que corresponden a esta búsqueda: ${list}. Active o desactive cualquier tipo arriba.`,
+    kindNoteChanged: "Usted cambió qué tipos de lugar se muestran.",
+    kindReset: "Volver a lo que corresponde a esta búsqueda",
+    kindHints: {
+      hospital: "Hospitales, incluidos otros campus del mismo sistema",
+      emergency: "Servicios de emergencia que figuran en el archivo de precios de un hospital",
+      urgent: "Atención urgente y sin cita que figura en el archivo de un hospital. La mayoría de los centros de atención urgente no figuran.",
+      clinic: "Clínicas que figuran en el archivo de un hospital. La mayoría no figura, así que esto está lejos de ser todas.",
+      diagnostic: "Sitios de imágenes y laboratorio que figuran en el archivo de un hospital",
+      surgery: "Centros de cirugía que figuran en el archivo de un hospital",
+      behavioral: "Unidades y hospitales de salud conductual que figuran en un archivo de precios",
+      rehab: "Unidades y hospitales de rehabilitación",
+      other: "Diálisis, infusión, cuidados paliativos, atención domiciliaria y sitios similares que figuran en un archivo de precios",
+    },
+    sitesHeading: "Sobre los lugares del mapa",
+    sitesCounts: (n, parts) => `Ahora mismo: ${n} lugares además de los hospitales (${parts}).`,
+    sitesBody: [
+      "Todos los precios vienen del archivo de precios de un hospital. Un archivo cubre una licencia, y su encabezado enumera los lugares que esa licencia cubre: otros campus del hospital, servicios de emergencia, unidades de salud conductual y rehabilitación, y a veces clínicas. Mostramos cada uno como un marcador propio, con los mismos precios que el archivo del hospital.",
+      "No tenemos la mayoría de las clínicas. Los consultorios y clínicas independientes no están obligados a publicar precios, y los archivos de los hospitales rara vez enumeran todos los consultorios. Solo aparecen los lugares que un archivo nombra, así que un mapa con pocas clínicas no significa que haya pocas.",
+      "Solo mostramos los tipos de lugar que tienen sentido para lo que buscó (nadie tiene un bebé en una clínica). Los botones Mostrar activan o desactivan cualquier tipo, y escribir un nombre en el cuadro de Hospital encuentra un lugar de cualquier tipo.",
+      "Las clínicas y la atención urgente no cobran tarifa de hospital, por lo que solo mostramos la tarifa del médico. Los precios de un sitio son los del archivo de su hospital: una clínica u otro sitio puede facturar distinto.",
+      "Deducimos qué tipo de lugar es cada uno por su nombre, así que algunos probablemente estén mal clasificados (la ficha indica cuándo lo adivinamos). Los marcadores aproximados se ubican por código postal, no por dirección.",
+      "El nombre de un hospital es el de su propio archivo de precios cuando difiere de la lista de CMS. La ficha también muestra el nombre de CMS.",
+    ],
+    siteSource: (parent) => `Figura como un lugar cubierto por el archivo de precios de ${parent}.`,
+    siteGuess: "Deducimos qué tipo de lugar es por su nombre, así que puede estar mal clasificado.",
+    sitePriceCaveat: "Estos son los precios del archivo del hospital. Una clínica u otro sitio puede facturar distinto.",
+    dataMetaSites: (n) => ` Más otros ${n} lugares que esos archivos cubren.`,
     combinedTitle: "Tarifa del hospital + tarifa del médico",
     noFacilityNote: (kind) => `Aquí no hay tarifa de hospital: ${kind.toLowerCase()} no la cobra, por lo que solo se muestra la tarifa del médico.`,
     doctorOnlySmall: "solo tarifa del médico",
@@ -500,7 +560,7 @@ function expandSites(hospitals) {
     for (const x of h.sites || []) {
       out.push(place({
         ccn: x.id, priceCcn: h.ccn, parentCcn: h.ccn, isSite: true, kind: x.kind === "campus" ? "hospital" : x.kind,
-        name: x.name, address: x.address, city: x.city, state: x.state, zip: x.zip, lat: x.lat, lon: x.lon, approx: !!x.approx,
+        name: x.name, address: x.address, city: x.city, state: x.state, zip: x.zip, lat: x.lat, lon: x.lon, approx: !!x.approx, guess: !!x.guess,
         type: h.type, price_files: h.price_files, source_date: h.source_date, has_insurer_rates: h.has_insurer_rates,
       }));
     }
@@ -925,7 +985,26 @@ function choose(it) {
 }
 
 function buildFaqList() {
-  $("faq-legend").textContent = STRINGS[state.lang].faqLegend;
+  const S0 = STRINGS[state.lang];
+  $("faq-legend").textContent = S0.faqLegend;
+  $("faq-sites-title").textContent = S0.sitesHeading;
+  const sitesBody = $("faq-sites-body");
+  sitesBody.innerHTML = "";
+  const extra = state.hospitals.filter((h) => h.isSite), by = new Map();
+  for (const h of extra) by.set(h.kind, (by.get(h.kind) || 0) + 1);
+  if (extra.length) {
+    const parts = KINDS.filter((k) => by.has(k)).map((k) => `${by.get(k)} ${S0.kinds[k].toLowerCase()}`).join(", ");
+    const p = document.createElement("p");
+    p.className = "addr";
+    p.textContent = S0.sitesCounts(extra.length, parts);
+    sitesBody.append(p);
+  }
+  for (const text of S0.sitesBody) {
+    const p = document.createElement("p");
+    p.className = "addr";
+    p.textContent = text;
+    sitesBody.append(p);
+  }
   const ul = $("faq-list");
   ul.innerHTML = "";
   const items = [...state.services].sort((a, b) => name(a.name).localeCompare(name(b.name), state.lang));
@@ -942,10 +1021,13 @@ function buildFaqList() {
     ul.appendChild(li);
   }
 }
-function openFaq() {
+function openFaq(section) {
   showSuggestions([]);
   buildFaqList();
+  const box = $("faq-sites");
+  box.open = section === "sites";
   $("faq").showModal();
+  if (section === "sites") box.scrollIntoView({ block: "start" });
 }
 
 // --- insurance filter ------------------------------------------------------------------
@@ -1021,14 +1103,34 @@ function rows() {
   });
 }
 
-/** One toggle per kind of place there is any of; pressed ones are showing. */
+/** One toggle per kind of place there is any of, with how many; pressed ones are showing. Under them, a
+ *  line saying why these are the ones showing (or that the visitor changed them). */
 function updateKindChips() {
-  const S = STRINGS[state.lang], present = new Set(state.hospitals.map((h) => h.kind));
-  document.querySelectorAll("#kind-switch button").forEach((b) => {
-    b.textContent = S.kinds[b.dataset.kind];
-    b.hidden = !present.has(b.dataset.kind);
-    b.setAttribute("aria-pressed", String(state.kinds.has(b.dataset.kind)));
+  const S = STRINGS[state.lang], count = new Map();
+  for (const h of state.hospitals) count.set(h.kind, (count.get(h.kind) || 0) + 1);
+  document.querySelectorAll("#kind-switch button[data-kind]").forEach((b) => {
+    const k = b.dataset.kind;
+    b.textContent = `${S.kinds[k]} · ${count.get(k) || 0}`;
+    b.title = S.kindHints[k];
+    b.hidden = !count.has(k);
+    b.setAttribute("aria-pressed", String(state.kinds.has(k)));
   });
+  $("kind-about").textContent = S.kindAbout;
+  const note = $("kind-note");
+  note.textContent = "";
+  if (![...count.keys()].some((k) => k !== "hospital")) { note.hidden = true; return; }
+  note.hidden = false;
+  if (!state.item) note.textContent = S.kindNoteNone;
+  else if (sameKinds(state.kinds, defaultKinds(state.item))) note.textContent = S.kindNoteDefault([...state.kinds].map((k) => S.kinds[k].toLowerCase()).join(", "));
+  else {
+    note.append(S.kindNoteChanged + " ");
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "link-btn";
+    reset.textContent = S.kindReset;
+    reset.addEventListener("click", () => { state.kinds = defaultKinds(state.item); render(); writeHash(); });
+    note.append(reset);
+  }
 }
 
 function render() {
@@ -1292,7 +1394,8 @@ function listItem(r, bestValueCcn) {
   if (r.h.kind !== "hospital" && S.kindTags[r.h.kind]) {
     const tag = document.createElement("span");
     tag.className = "kind-tag";
-    tag.textContent = S.kindTags[r.h.kind];
+    tag.textContent = S.kindTags[r.h.kind] + (r.h.guess ? " ?" : "");
+    tag.title = S.kindHints[r.h.kind] + (r.h.guess ? ` — ${S.siteGuess}` : "");
     b.querySelector(".name").after(tag);
   }
   const bits = [titleCase(r.h.city), r.dist != null ? S.miles(r.dist) : null];
@@ -1507,6 +1610,9 @@ function openCard(ccn) {
     go.addEventListener("click", () => openCard(parent.ccn));
     note.append(go);
     body.append(note);
+    body.append(el("p", "source", S.siteSource(titleCase(parent.name))));
+    if (h.guess) body.append(el("p", "source", S.siteGuess));
+    if (h.kind !== "hospital") body.append(el("p", "source", S.sitePriceCaveat));
     if (h.approx) body.append(el("p", "source", S.approxPin));
     if (NO_FACILITY.has(h.kind) && item.components.some((c) => c.role === "facility")) {
       body.append(el("p", "site-note", S.noFacilityNote(S.kindTags[h.kind])));
@@ -1903,7 +2009,7 @@ function applyLang() {
   document.querySelectorAll("[data-i18n]").forEach((e) => { e.textContent = S[e.dataset.i18n]; });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((e) => { e.placeholder = S[e.dataset.i18nPlaceholder]; });
   document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
-  document.querySelectorAll("#kind-switch button").forEach((b) => { b.textContent = S.kinds[b.dataset.kind]; });
+  updateKindChips();
   $("area-name").textContent = S.coverageBadge;
   const ex = $("examples");
   ex.innerHTML = "";
@@ -1915,7 +2021,9 @@ function applyLang() {
   }
   if (state.meta) {
     const files = new Set(state.hospitals.flatMap((h) => h.price_files || [])).size;
-    $("data-meta").textContent = S.dataMeta(files, stateNames(), date(state.meta.data_dates.oldest), date(state.meta.data_dates.newest));
+    const extra = state.hospitals.filter((h) => h.isSite).length;
+    $("data-meta").textContent = S.dataMeta(files, stateNames(), date(state.meta.data_dates.oldest), date(state.meta.data_dates.newest))
+      + (extra ? S.dataMetaSites(extra) : "");
   }
   if (state.item) renderAddOns();
   if (state.item) { $("q").value = state.item.kind === "service" ? name(state.item.name) : $("q").value; buildInsuranceOptions(); }
@@ -1963,7 +2071,8 @@ function bindUI() {
   });
   $("sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
   $("estimate").addEventListener("change", (e) => { state.estimate = e.target.checked; render(); writeHash(); });
-  document.querySelectorAll("#kind-switch button").forEach((b) => b.addEventListener("click", () => {
+  $("kind-about").addEventListener("click", () => openFaq("sites"));
+  document.querySelectorAll("#kind-switch button[data-kind]").forEach((b) => b.addEventListener("click", () => {
     const k = b.dataset.kind;
     if (state.kinds.has(k)) state.kinds.delete(k); else state.kinds.add(k);
     render(); writeHash();

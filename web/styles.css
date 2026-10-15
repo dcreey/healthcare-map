@@ -218,3 +218,10 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 /* The combined hospital + doctor section: the total, with its parts spelled out beneath. */
 .combined .breakdown { color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 2px; }
 .combined td strong { font-size: 1.05em; }
+
+.kind-switch .link-btn { margin-left: 4px; font-size: 13px; }
+.kind-note { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.kind-note .link-btn { font-size: inherit; }
+.faq-sites { margin: 10px 0 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.faq-sites summary { cursor: pointer; font-weight: 600; }
+.faq-sites .addr { margin: 8px 0; }
