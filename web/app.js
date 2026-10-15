@@ -1054,10 +1054,18 @@ function showPickPrompt() {
   ul._items = [];
   ul._active = -1;
 }
-function choose(it) {
+async function choose(it) {
   showSuggestions([]);
-  if (it.kind === "service") selectService(it.id);
-  else selectCode(it.type, it.code);
+  if (it.kind === "service") await selectService(it.id);
+  else await selectCode(it.type, it.code);
+  scrollToResults();
+}
+/** On a phone the results sit below the search box and filters, off screen after a search: bring them into view.
+ *  (On a wide screen the list is already beside the map.) */
+function scrollToResults() {
+  if (!matchMedia("(max-width: 800px)").matches || !state.item) return;
+  document.activeElement?.blur?.();   // put the on-screen keyboard away
+  $("summary").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function buildFaqList() {
@@ -1092,7 +1100,7 @@ function buildFaqList() {
     const icon = flagIcon(planStat(s));
     btn.textContent = (icon ? icon + " " : "") + name(s.name);
     // Only changes what's searched (the "s" param); zip, map view and insurance stay as they are.
-    btn.addEventListener("click", () => { $("faq").close(); selectService(s.id); });
+    btn.addEventListener("click", async () => { $("faq").close(); await selectService(s.id); scrollToResults(); });
     li.appendChild(btn);
     ul.appendChild(li);
   }
