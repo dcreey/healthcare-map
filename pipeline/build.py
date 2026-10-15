@@ -482,6 +482,7 @@ def write_codes(con, out, packer, svc_dir) -> int:
             doc["category"] = rbcs[c]
         if t == "MS-DRG" and c in national:
             doc["medicare_national"] = national[c]
+        doc["site_kinds"] = sites.code_kinds(t, c)
         meta_docs[pack.meta_key(t, c)] = doc
     # Stream the (large) result, grouped by ZIP3 then code: one ZIP3's slices are in memory at a time
     # (a dense metro is a few hundred MB). No other query may run on `con` until it is consumed.
@@ -637,7 +638,8 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
         # Optional extras a person can add to the total (epidural, newborn care, ...): just the
         # name and code, the client loads that code's own ZIP3 shards when one is ticked.
         add_ons = [{"id": a["id"], "name": a["name"], "codes": [a["primary"]]} for a in svc.get("add_ons") or []]
-        service_metas[svc["id"]] = meta | {"components": comp_meta} | ({"add_ons": add_ons} if add_ons else {})
+        service_metas[svc["id"]] = (meta | {"components": comp_meta, "site_kinds": sites.service_kinds(svc)}
+                                    | ({"add_ons": add_ons} if add_ons else {}))
         for zip3, per_comp in by_zip3.items():
             for hs in per_comp:
                 hs.sort(key=lambda h: h["ccn"])

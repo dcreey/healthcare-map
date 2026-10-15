@@ -14,42 +14,56 @@ Output: staged/_national/sites.parquet, one row per site, plus `primary` rows th
         "Northwestern Medicine Palos Hospital"). Geocodes are cached in staged/_national/site_geocodes.parquet.
 """
 
+import csv
 import hashlib
 import re
 
 import duckdb
 import httpx
+import yaml
 from rapidfuzz import fuzz
 
 from . import paths
 from .discover import STREET_THRESHOLD, normalize_name, parse_address
 from .hospitals import geocode
 
-# What a site is, from its name. Checked in this order.
-DROP = re.compile(r"hospice|home ?care|home health|clinic|urgent|immediate care|walk.?in|express|employer|pharmacy|"
-                  r"laborator|\blab\b|imaging|dialysis|infusion|surgery center|surgical center|physician|medical group|"
-                  r"swing|\bacu\b|\bswg\b|primary care|wellness|therapy|cancer center|sleep|dental|vision|optical|almost home", re.I)
-BEHAVIORAL = re.compile(r"psych|behavior|mental|geri.?psych|detox|addiction|substance|\bbhc\b|\bbhu\b", re.I)
+# What a site is, from its name. Checked in this order; the first match wins.
+UNIT = re.compile(r"swing|\bacu\b|\bswg\b|almost home", re.I)  # bed types and the like, not places
+BEHAVIORAL = re.compile(r"psych|behavior|mental|geri.?psych|detox|addiction|substance|\bbhc\b|\bbhu\b|counsel", re.I)
 EMERGENCY = re.compile(r"emergency|\bER\b|\bED\b|free.?standing", re.I)
-REHAB = re.compile(r"rehab", re.I)
+URGENT = re.compile(r"urgent|immediate care|walk.?in|express|convenient|after.?hours", re.I)
+OTHER = re.compile(r"hospice|home ?care|home health|dialysis|infusion|cancer|oncology|pharmacy|ambulance|transport|equipment", re.I)
+REHAB = re.compile(r"rehab|therapy|physical med", re.I)
+DIAGNOSTIC = re.compile(r"imaging|radiolog|laborator|\blab\b|\bmri\b|\bct\b|mammo|x-?ray|diagnostic|sleep|pathology", re.I)
+SURGERY = re.compile(r"surgery cent|surgical|\basc\b|surgicenter", re.I)
+CLINIC = re.compile(r"(?<!cleveland )(?<!mayo )clinic|physician|medical group|primary care|family (health|medicine)|wellness|employer|occupational|"
+                    r"dental|vision|optical|medical office|medical plaza|associates|practice|women'?s health", re.I)
+# Names that could as easily be the hospital itself ("Lima Memorial Health System"): treated like a campus.
 HOSPITAL = re.compile(r"hospital|medical cent|health system|children|campus", re.I)
-KINDS = ("behavioral", "emergency", "rehab")  # a unit can share its parent hospital's address; campuses can't
+KINDS = ("emergency", "urgent", "clinic", "diagnostic", "surgery", "behavioral", "rehab", "other")  # can share a hospital's address; campuses can't
 
 GEOCODES = paths.NATIONAL / "site_geocodes.parquet"
 SITES = paths.NATIONAL / "sites.parquet"
 
 
-def classify(name: str) -> str | None:
-    """behavioral / emergency / rehab / campus (another hospital), or None to drop."""
-    if DROP.search(name) and not EMERGENCY.search(name):
+def classify(name: str) -> tuple[str, bool] | None:
+    """(kind, explicit): emergency / urgent / clinic / diagnostic / surgery / behavioral / rehab / other,
+    or campus (another hospital); None for what isn't a place (bed types). `explicit` is False for a
+    generic name ("Kettering Health Hamilton") that may well be the hospital itself."""
+    if UNIT.search(name):
         return None
-    if BEHAVIORAL.search(name):
-        return "behavioral"
-    if EMERGENCY.search(name):
-        return "emergency"
-    if REHAB.search(name):
-        return "rehab"
-    return "campus" if HOSPITAL.search(name) else None
+    if re.search(r"hospital\s*(&|and)\s*clinics", name, re.I):
+        return "campus", False  # "Carlinville Area Hospital & Clinics": the hospital, under its health-system name
+    hospitalish = re.search(r"\bhosp\b|hospital|medical cent", name, re.I)
+    for kind, pattern in (("behavioral", BEHAVIORAL), ("emergency", EMERGENCY), ("urgent", URGENT), ("other", OTHER),
+                          ("rehab", REHAB), ("diagnostic", DIAGNOSTIC), ("surgery", SURGERY), ("clinic", CLINIC)):
+        if pattern.search(name):
+            if kind == "other" and hospitalish:
+                return "campus", False  # a cancer hospital is a hospital
+            return kind, True
+    if HOSPITAL.search(name) or re.search(r"health|medical|care|cent", name, re.I):
+        return "campus", False
+    return None
 
 
 def same_hospital(a: str, b: str) -> bool:
@@ -126,19 +140,23 @@ def run() -> None:
             street, city, state, zip5 = split_address(addr)
             if not (name and street and state in states):
                 continue
-            kind = classify(name)
-            # One name on many addresses ("Blessing Hospital" at a dozen clinics) is a label for a health
-            # system's locations, not a hospital campus.
-            if kind == "campus" and sum(1 for n, _ in sites if n == name) > 1:
-                kind = None
+            got = classify(name)
+            kind, explicit = got if got else (None, True)
+            # One name on many addresses ("Blessing Hospital" at a dozen offices) labels a health system's
+            # locations rather than naming a hospital campus: a clinic, told apart by its street.
+            if kind and sum(1 for n, _ in sites if n == name) > 1:
+                if kind == "campus":
+                    kind = "clinic"
+                name = f"{name} - {street}"
             if kind:
-                by_address.setdefault((address_key(addr), addr), {}).setdefault(kind, []).append(name)
+                by_address.setdefault((address_key(addr), addr), {}).setdefault(kind, []).append((name, explicit))
         for (key, addr), kinds in by_address.items():
             at = hospital_at(addr)
             street, city, state, zip5 = split_address(addr)
-            for kind, names in kinds.items():
+            for kind, entries in kinds.items():
+                names, explicit = [n for n, _ in entries], any(e for _, e in entries)
                 name = sorted(set(names), key=lambda n: (len(n), n))[0] if kind != "campus" else names[0]
-                if at and kind == "campus":
+                if at and not explicit:
                     # The hospital itself. If its file calls it something recognisable but different from
                     # CMS's name, that is its current name.
                     if at in ccns and names.count(name) == 1 and sum(1 for n, _ in sites if n == name) == 1:
@@ -147,7 +165,7 @@ def run() -> None:
                     continue
                 if at and at not in ccns and kind not in KINDS:
                     continue
-                candidates.append({"mrf_url": url, "ccns": ccns, "at": at if at in ccns else None, "name": name, "kind": kind,
+                candidates.append({"mrf_url": url, "ccns": ccns, "at": at if at in ccns else None, "name": name, "kind": kind, "explicit": explicit,
                                    "address": addr, "street": street, "city": city, "state": state, "zip": zip5})
 
     geocoded = _geocode(candidates)
@@ -158,7 +176,7 @@ def run() -> None:
             continue
         # Parent: the hospital the site sits at (units), else the nearest hospital of the file.
         parent = c["at"] or min(c["ccns"], key=lambda k: _miles(h_by[k][5], h_by[k][6], lat, lon))
-        if c["kind"] == "campus":
+        if not c["explicit"]:
             # The hospital itself, listed under an address CMS spells differently: same place, so no new pin
             # (but its file's name for it is still its current name).
             same = [k for k in c["ccns"] if same_hospital(c["name"], cms_name[k])]
@@ -244,3 +262,47 @@ def attach(hospitals: list[dict]) -> None:
             h["name"] = names[h["ccn"]]
         if h["ccn"] in by_parent:
             h["sites"] = by_parent[h["ccn"]]
+
+
+# --- which kinds of place make sense for what was searched (config/site_kinds.yaml) ------------------
+
+_RELEVANCE = None
+_RBCS = None
+
+
+def _relevance() -> dict:
+    global _RELEVANCE
+    if _RELEVANCE is None:
+        _RELEVANCE = yaml.safe_load((paths.CONFIG / "site_kinds.yaml").read_text())
+    return _RELEVANCE
+
+
+def _with_hospital(kinds: list[str]) -> list[str]:
+    known = _relevance()["kinds"]
+    return [k for k in known if k == "hospital" or k in kinds]
+
+
+def service_kinds(service: dict) -> list[str]:
+    """Kinds of place to show by default for a curated service."""
+    cfg = _relevance()
+    return _with_hospital(cfg["services"].get(service["id"]) or cfg["service_categories"].get(service.get("category")) or ["hospital"])
+
+
+def code_kinds(code_type: str, code: str) -> list[str]:
+    """Kinds of place to show by default for a billing code on its own."""
+    global _RBCS
+    cfg = _relevance()
+    if code_type in ("MS-DRG", "APR-DRG"):
+        base = code.split("-")[0]
+        n = int(base) if base.isdigit() else 0
+        behavioral = 876 <= n <= 897 if code_type == "MS-DRG" else 740 <= n <= 776
+        rehab = code_type == "MS-DRG" and 945 <= n <= 946
+        return _with_hospital(cfg["drg"]["behavioral" if behavioral else "rehab" if rehab else "default"])
+    if _RBCS is None:
+        with open(paths.CONFIG / "rbcs.csv", newline="") as f:
+            _RBCS = {r["code"]: (r["category"], r["subcategory"]) for r in csv.DictReader(f)}
+    category, subcategory = _RBCS.get(code, ("", ""))
+    by = cfg["codes"]
+    kinds = by.get(f"{category}/{subcategory}") or by.get(category) or ["hospital"]
+    # Psychotherapy and other behavioral health codes sit under E&M; the RBCS subcategory already says so.
+    return _with_hospital(kinds)

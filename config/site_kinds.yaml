@@ -1,0 +1,64 @@
+# Which kinds of place make sense for a service or code. Everything a hospital's price file covers is a
+# pin (pipeline/sites.py), but nobody has a baby at a clinic, so the site only shows the kinds listed here
+# for what's been searched. Visitors can switch any kind on or off themselves.
+#
+# Kinds: hospital, emergency, urgent (urgent / immediate / walk-in care), clinic (clinics, physician
+# offices), diagnostic (imaging and labs), surgery (surgery centers), behavioral, rehab, other (dialysis,
+# infusion, cancer centers, hospice, home care...). "hospital" is always shown.
+kinds: [hospital, emergency, urgent, clinic, diagnostic, surgery, behavioral, rehab, other]
+
+# Curated services (config/services.yaml): by category, then per service where it differs.
+service_categories:
+  pregnancy: [hospital]
+  imaging: [hospital, diagnostic]
+  procedures: [hospital, surgery]
+  surgery: [hospital, surgery]
+  visits: [hospital, clinic, urgent]
+  lab: [hospital, diagnostic, clinic, urgent]
+  therapy: [hospital, rehab, clinic]
+  mental-health: [hospital, behavioral, clinic]
+services:
+  emergency-visit: [hospital, emergency, urgent]
+  pregnancy-ultrasound: [hospital, clinic, diagnostic]
+  prenatal-blood-panel: [hospital, clinic, diagnostic]
+  ekg: [hospital, clinic, urgent]
+  sleep-study: [hospital, clinic]
+  annual-physical-new: [hospital, clinic]
+  specialist-consultation: [hospital, clinic]
+
+# Any other CPT / HCPCS code, by CMS's RBCS type of service (config/rbcs.csv): "Category/Subcategory"
+# first, then "Category".
+codes:
+  "E&M/Emergency Department Services": [hospital, emergency, urgent]
+  "E&M/Critical Care Services": [hospital, emergency]
+  "E&M/Observation Care Services": [hospital, emergency]
+  "E&M/Behavioral Health Services": [hospital, behavioral, clinic]
+  "E&M/Hospital Inpatient Services": [hospital]
+  "E&M/Nursing Facility Services": [hospital, other]
+  "E&M/Home Services": [other]
+  "E&M/Hospice": [other]
+  "E&M/Ophthalmological Services": [hospital, clinic]
+  "E&M": [hospital, clinic, urgent]
+  "Treatment/Physical, Occupational, and Speech Therapy": [hospital, rehab, clinic]
+  "Treatment/Spinal Manipulation": [clinic, rehab]
+  "Treatment/Dialysis": [hospital, other]
+  "Treatment/Chemotherapy": [hospital, other]
+  "Treatment/Radiation Oncology": [hospital, other]
+  "Treatment/Injections and Infusions (nononcologic)": [hospital, clinic, urgent, other]
+  "Treatment": [hospital, clinic]
+  "Test/General Laboratory": [hospital, diagnostic, clinic, urgent]
+  "Test/Cardiography": [hospital, clinic, diagnostic]
+  "Test": [hospital, diagnostic, clinic]
+  "Imaging": [hospital, diagnostic]
+  "Procedure": [hospital, surgery]
+  "Anesthesia": [hospital, surgery]
+  "DME": [hospital, clinic]
+  "Other/Ambulance": [hospital, emergency]
+  "Other": [hospital, clinic]
+
+# Inpatient stays (MS-DRG, APR-DRG): hospitals, plus psychiatric units for the mental-health and
+# substance-use groups and rehab units for rehabilitation.
+drg:
+  default: [hospital]
+  behavioral: [hospital, behavioral]   # MS-DRG 876-897; APR-DRG 740-776
+  rehab: [hospital, rehab]             # MS-DRG 945-946

@@ -70,10 +70,15 @@
 
       <div class="case-switch kind-switch" id="kind-switch" role="group" aria-label="Kinds of place">
         <span data-i18n="kindLabel">Show</span>
-        <button type="button" data-kind="hospital" aria-pressed="true">Hospitals</button>
-        <button type="button" data-kind="emergency" aria-pressed="true">Emergency departments</button>
-        <button type="button" data-kind="behavioral" aria-pressed="true">Behavioral health</button>
-        <button type="button" data-kind="rehab" aria-pressed="true">Rehabilitation</button>
+        <button type="button" data-kind="hospital" aria-pressed="false">Hospitals</button>
+        <button type="button" data-kind="emergency" aria-pressed="false">Emergency departments</button>
+        <button type="button" data-kind="urgent" aria-pressed="false">Urgent care</button>
+        <button type="button" data-kind="clinic" aria-pressed="false">Clinics</button>
+        <button type="button" data-kind="diagnostic" aria-pressed="false">Imaging &amp; labs</button>
+        <button type="button" data-kind="surgery" aria-pressed="false">Surgery centers</button>
+        <button type="button" data-kind="behavioral" aria-pressed="false">Behavioral health</button>
+        <button type="button" data-kind="rehab" aria-pressed="false">Rehabilitation</button>
+        <button type="button" data-kind="other" aria-pressed="false">Other sites</button>
       </div>
       <div class="case-switch" id="case-switch" role="group" hidden>
         <span data-i18n="caseLabel">Show</span>

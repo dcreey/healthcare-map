@@ -76,10 +76,10 @@ const STRINGS = {
     missingList: (names) => `missing: ${names}`,
     missingAddon: (n) => `${n}: not in this hospital's file`,
     legendPartial: "Partial price: a fee is missing",
-    legendSite: "Dark ring: an emergency, behavioral health or rehab site that shares its hospital's prices",
+    legendSite: "Dark ring: a clinic, emergency department or other site that shares its hospital's prices",
     kindLabel: "Show",
-    kinds: { hospital: "Hospitals", emergency: "Emergency departments", behavioral: "Behavioral health", rehab: "Rehabilitation" },
-    kindTags: { emergency: "Emergency dept.", behavioral: "Behavioral health", rehab: "Rehab" },
+    kinds: { hospital: "Hospitals", emergency: "Emergency departments", urgent: "Urgent care", clinic: "Clinics", diagnostic: "Imaging & labs", surgery: "Surgery centers", behavioral: "Behavioral health", rehab: "Rehabilitation", other: "Other sites" },
+    kindTags: { emergency: "Emergency dept.", urgent: "Urgent care", clinic: "Clinic", diagnostic: "Imaging/lab", surgery: "Surgery center", behavioral: "Behavioral health", rehab: "Rehab", other: "Other" },
     siteNote: (parent) => `Shares its prices with ${parent}: one price file covers both, so the figures are the same.`,
     alsoCovers: "The same price file also covers:",
     cmsListedAs: (n) => `CMS lists this hospital as ${n}.`,
@@ -213,10 +213,10 @@ const STRINGS = {
     missingList: (names) => `falta: ${names}`,
     missingAddon: (n) => `${n}: no aparece en el archivo de este hospital`,
     legendPartial: "Precio parcial: falta una tarifa",
-    legendSite: "Anillo oscuro: un sitio de emergencias, salud conductual o rehabilitación que comparte los precios de su hospital",
+    legendSite: "Anillo oscuro: una clínica, sala de emergencias u otro sitio que comparte los precios de su hospital",
     kindLabel: "Mostrar",
-    kinds: { hospital: "Hospitales", emergency: "Servicios de emergencia", behavioral: "Salud conductual", rehab: "Rehabilitación" },
-    kindTags: { emergency: "Emergencias", behavioral: "Salud conductual", rehab: "Rehab" },
+    kinds: { hospital: "Hospitales", emergency: "Servicios de emergencia", urgent: "Atención urgente", clinic: "Clínicas", diagnostic: "Imágenes y laboratorios", surgery: "Centros de cirugía", behavioral: "Salud conductual", rehab: "Rehabilitación", other: "Otros sitios" },
+    kindTags: { emergency: "Emergencias", urgent: "Atención urgente", clinic: "Clínica", diagnostic: "Imágenes/lab.", surgery: "Centro de cirugía", behavioral: "Salud conductual", rehab: "Rehab", other: "Otro" },
     siteNote: (parent) => `Comparte sus precios con ${parent}: un mismo archivo de precios cubre ambos, por lo que las cifras son iguales.`,
     alsoCovers: "El mismo archivo de precios también cubre:",
     cmsListedAs: (n) => `CMS registra este hospital como ${n}.`,
@@ -284,7 +284,7 @@ const STRINGS = {
   },
 };
 
-const KINDS = ["hospital", "emergency", "behavioral", "rehab"];
+const KINDS = ["hospital", "emergency", "urgent", "clinic", "diagnostic", "surgery", "behavioral", "rehab", "other"];
 
 const state = {
   lang: localGet("lang") || ((navigator.language || "en").startsWith("es") ? "es" : "en"),
@@ -292,7 +292,8 @@ const state = {
   item: null,          // the selected service or code, in service shape
   insurance: "typical",
   zip: "", distance: 25, sort: "price", hospQuery: "",
-  kinds: new Set(KINDS),  // which kinds of place to show: hospitals, emergency departments, behavioral health, rehab
+  kinds: new Set(["hospital"]),  // which kinds of place to show; each service or code sets its own defaults (siteKinds)
+  keepKinds: false,     // a shared link named the kinds: keep them for the first thing it selects
   openCcn: null,        // the hospital whose card is open: part of the shared link
   included: new Set(),  // add-on ids ticked for the current service (epidural, newborn care, ...)
   pendingInc: null,     // add-ons named in a shared link, applied when the service loads
@@ -461,6 +462,14 @@ function partsFor(item, ccn) {
 }
 /** The id prices are keyed by: a site (campus, emergency department, unit) shares its hospital's price file. */
 const priceId = (h) => h.priceCcn || h.ccn;
+/** Kinds of place that make sense for what's selected: nobody has a baby at a clinic. */
+const defaultKinds = (item) => new Set(item ? item.siteKinds || ["hospital"] : ["hospital"]);
+/** Start a new selection from its default kinds, unless a shared link named some. */
+function applyDefaultKinds(item) {
+  if (!state.keepKinds) state.kinds = defaultKinds(item);
+  state.keepKinds = false;
+}
+const sameKinds = (a, b) => a.size === b.size && [...a].every((k) => b.has(k));
 /** hospitals.json lists each hospital with the other places its price file covers. Make each place an entry
  *  of its own, sharing the hospital's prices, with a kind to filter by. Places on the very same spot as
  *  another (a psychiatric unit inside its hospital) are nudged apart so both can be clicked. */
@@ -487,10 +496,10 @@ function expandSites(hospitals) {
   }
   return out;
 }
-/** Every word typed in the Hospital box must appear in the hospital's name or city, and its kind must be switched on. */
+/** With nothing typed in the Hospital box, a place shows if its kind is switched on. Typing a name finds it
+ *  whatever its kind. Every word typed must appear in the name or city. */
 function matchesHospital(h) {
-  if (!state.kinds.has(h.kind)) return false;
-  if (!state.hospQuery) return true;
+  if (!state.hospQuery) return state.kinds.has(h.kind);
   const hay = fold(`${h.name} ${h.cms_name || ""} ${h.city}`);
   return fold(state.hospQuery).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
@@ -553,12 +562,16 @@ async function init() {
   const hasMapParam = !!parseMapParam(params.get("map"));
   initMap(parseMapParam(params.get("map")) || defaultView());
   applyLang();
+  updateKindChips();
   buildInsuranceOptions();
   if (params.get("ins")) state.insurance = params.get("ins");
   if (["best", "worst"].includes(params.get("case"))) state.scenario = params.get("case");
   if (params.get("inc")) state.pendingInc = params.get("inc").split(",");
   if (params.get("est") === "0") state.estimate = false;
-  if (params.get("show") !== null) state.kinds = new Set(params.get("show").split(",").filter((k) => KINDS.includes(k)));
+  if (params.get("show") !== null) {
+    state.kinds = new Set(params.get("show").split(",").filter((k) => KINDS.includes(k)));
+    state.keepKinds = true;
+  }
   if (params.get("h")) { state.hospQuery = params.get("h"); $("hospital").value = state.hospQuery; }
   if (params.get("dist") !== null) { state.distance = Number(params.get("dist")) || 0; $("distance").value = state.distance || ""; }
   if (params.get("zip")) {
@@ -731,6 +744,7 @@ async function selectService(id) {
   });
   item._kind = "core";
   item._z = meta.z;
+  item.siteKinds = meta.site_kinds;
   item._loaded = new Set();
   // Optional extras (epidural, newborn care, ...): bills of their own, added to the total only when ticked.
   item.baseComponents = item.components;
@@ -743,6 +757,7 @@ async function selectService(id) {
   state.pendingInc = null;
   item.components = [...item.baseComponents, ...item.addOns.filter((a) => state.included.has(a.id))];
   state.item = item;
+  applyDefaultKinds(item);
   await loadNearbyShards();
   $("q").value = name(meta.name);
   afterSelect();
@@ -759,8 +774,10 @@ async function selectCode(type, code) {
   });
   item._kind = kindOf(type);
   item._z = meta.z;
+  item.siteKinds = meta.site_kinds;
   item._loaded = new Set();
   state.item = item;
+  applyDefaultKinds(item);
   await loadNearbyShards();
   $("q").value = `${label} (${type} ${code})`;
   afterSelect();
@@ -992,6 +1009,16 @@ function rows() {
   });
 }
 
+/** One toggle per kind of place there is any of; pressed ones are showing. */
+function updateKindChips() {
+  const S = STRINGS[state.lang], present = new Set(state.hospitals.map((h) => h.kind));
+  document.querySelectorAll("#kind-switch button").forEach((b) => {
+    b.textContent = S.kinds[b.dataset.kind];
+    b.hidden = !present.has(b.dataset.kind);
+    b.setAttribute("aria-pressed", String(state.kinds.has(b.dataset.kind)));
+  });
+}
+
 function render() {
   const S = STRINGS[state.lang];
   const list = $("results"), summary = $("summary");
@@ -1003,10 +1030,7 @@ function render() {
   $("estimate").checked = state.estimate;
   $("addons").hidden = !state.item?.addOns?.length;
   document.querySelectorAll("#case-switch button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.case === state.scenario)));
-  document.querySelectorAll("#kind-switch button").forEach((b) => {
-    b.textContent = S.kinds[b.dataset.kind];
-    b.setAttribute("aria-pressed", String(state.kinds.has(b.dataset.kind)));
-  });
+  updateKindChips();
   list.innerHTML = "";
   summary.innerHTML = "";
   if (!state.item) { drawMarkers([]); return; }
@@ -1680,7 +1704,7 @@ function drawMarkers(rowsIn) {
       geometry: { type: "Point", coordinates: [r.h.lon, r.h.lat] },
       properties: {
         ccn: r.h.ccn, color: BAND_COLORS[r.band], priced: r.price != null, sort: r.price != null ? 1 : 0, partial: r.kind === "partial",
-        unit: r.h.kind === "emergency" || r.h.kind === "behavioral" || r.h.kind === "rehab",
+        unit: !!r.h.isSite && r.h.kind !== "hospital",
         active: r.h.ccn === state.activeCcn,
         label: `${titleCase(r.h.name)}${r.price != null ? " · " + money(r.price) + (r.kind === "partial" ? "+" : "") : ""}`,
       },
@@ -1749,7 +1773,7 @@ function writeHash() {
   if (state.hospQuery) p.set("h", state.hospQuery);
   if (state.scenario !== "typical") p.set("case", state.scenario);
   if (state.openCcn) p.set("card", state.openCcn);
-  if (state.kinds.size < KINDS.length) p.set("show", KINDS.filter((k) => state.kinds.has(k)).join(","));
+  if (!sameKinds(state.kinds, defaultKinds(state.item))) p.set("show", KINDS.filter((k) => state.kinds.has(k)).join(","));
   if (state.included.size) p.set("inc", [...state.included].join(","));
   if (!state.estimate) p.set("est", "0");
   if (state.map) {
@@ -1828,7 +1852,7 @@ function bindUI() {
   $("estimate").addEventListener("change", (e) => { state.estimate = e.target.checked; render(); writeHash(); });
   document.querySelectorAll("#kind-switch button").forEach((b) => b.addEventListener("click", () => {
     const k = b.dataset.kind;
-    if (state.kinds.has(k)) { if (state.kinds.size > 1) state.kinds.delete(k); } else state.kinds.add(k);
+    if (state.kinds.has(k)) state.kinds.delete(k); else state.kinds.add(k);
     render(); writeHash();
   }));
   document.querySelectorAll("#case-switch button").forEach((b) => b.addEventListener("click", () => {
