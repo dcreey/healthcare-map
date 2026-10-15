@@ -130,6 +130,7 @@ const STRINGS = {
     groupPartial: "Only part of the total is published",
     groupUnpriced: "No price published for this selection (cash or list price shown when available)",
     cashShort: "cash price", listShort: "list price",
+    noCashInline: "no cash price",
     fullTotals: (n) => `${n} publish both the hospital and doctor fees`,
     settings: { inpatient: "hospital stay", outpatient: "outpatient", both: "" },
     notIncluded: "May be billed separately",
@@ -300,6 +301,7 @@ const STRINGS = {
     groupPartial: "Solo se publica una parte del total",
     groupUnpriced: "Sin precio publicado para esta selección (se muestra el precio en efectivo o de lista si existe)",
     cashShort: "precio en efectivo", listShort: "precio de lista",
+    noCashInline: "sin precio efectivo",
     fullTotals: (n) => `${n} publican la tarifa del hospital y los honorarios del médico`,
     settings: { inpatient: "hospitalización", outpatient: "ambulatorio", both: "" },
     notIncluded: "Se puede cobrar aparte",
@@ -1323,7 +1325,7 @@ function priceCell(r) {
   const S = STRINGS[state.lang];
   if (r.kind === "total") {
     if (r.estimated) return { text: "≈" + money(r.price), small: S.estimatedSmall(r.estKeys) };
-    return { text: money(r.price), small: r.parts.length > 2 ? S.totalAddons : r.parts.length > 1 ? S.totalSmall : NO_FACILITY.has(r.h.kind) ? S.doctorOnlySmall : null };
+    return { text: money(r.price), small: r.parts.length > 2 ? S.totalAddons : NO_FACILITY.has(r.h.kind) ? S.doctorOnlySmall : null };
   }
   if (r.kind === "partial") {
     const gone = r.parts.filter((p) => p.price == null).map((p) => missingName(p.comp));
@@ -1356,7 +1358,16 @@ function rangeBar(range, axis, S) {
 /** The cash price under the price, and an icon saying whether that price beats it: ✅ better than cash,
  *  ⚖️ about the same, ⚠️ costs more than cash. The icon is a button that opens an explanation under the row. */
 function cashFlag(r, S) {
-  if (!r.cmp || r.kind === "unpriced") return null;   // an unpriced hospital's cash price is already its price
+  if (r.kind === "unpriced") return null;   // an unpriced hospital's cash price is already its price
+  if (!r.cmp) {
+    // Say so rather than leave a blank: no cash price is listed for this one (when Cash is the plan, the
+    // price column itself already says "Not published").
+    if (state.insurance === "cash") return null;
+    const line = document.createElement("div");
+    line.className = "cashline";
+    line.textContent = S.noCashInline;
+    return { line, note: null };
+  }
   const line = document.createElement("div");
   line.className = "cashline";
   let note = null;
@@ -1403,7 +1414,6 @@ function listItem(r, bestValueCcn) {
   const ratings = b.querySelector(".ratings");
   const addRating = (label, n) => {
     if (n == null) return;
-    if (ratings.childNodes.length) ratings.append(" · ");
     const span = document.createElement("span");
     span.textContent = `${label} ${starGlyphs(n)}`;
     span.title = S.stars(n);

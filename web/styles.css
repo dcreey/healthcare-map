@@ -109,19 +109,20 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .results li.row { display: grid; grid-template-columns: 1fr auto; align-items: stretch; }
 .results li.row > button.main-btn {
   width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
-  display: grid; grid-template-columns: 12px 1fr; gap: 10px; align-items: center;
+  display: grid; grid-template-columns: 12px 1fr; gap: 8px; align-items: center;
   background: transparent; border: 0; border-radius: var(--radius); padding: 10px 6px 10px 12px;
 }
-.pricecol { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 6px 12px 6px 0; min-width: 92px; }
+.pricecol { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 6px 10px 6px 0; min-width: 72px; }
 .pricecol button.price { background: transparent; border: 0; padding: 4px 0 0; font: inherit; color: inherit; cursor: pointer; }
 .cashline { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .cashline .flag { background: transparent; border: 0; padding: 0 1px; font-size: 14px; line-height: 1; cursor: pointer; }
 .flag-note { grid-column: 1 / -1; padding: 0 12px 10px 34px; font-size: 12px; color: var(--muted); }
 .results .name { font-weight: 600; }
 .results .sub { color: var(--muted); font-size: 13px; }
-.results .ratings { display: block; color: var(--muted); font-size: 12px; }
+.results .ratings { display: block; color: var(--muted); font-size: 11px; letter-spacing: -0.2px; }
+.results .ratings > span { display: inline-block; white-space: nowrap; margin-right: 8px; }   /* "Patients ★★★★☆" wraps as a unit, never between the label and its stars */
 .results .price { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
-.results .price small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.results .price small { display: block; max-width: 84px; margin-left: auto; font-weight: 400; color: var(--muted); font-size: 12px; }
 .results .empty { color: var(--muted); font-size: 14px; padding: 8px 2px; }
 .results .group-title { color: var(--muted); font-size: 13px; font-weight: 600; padding: 10px 2px 2px; }
 .results li.dim > button { opacity: .85; }
