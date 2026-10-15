@@ -160,7 +160,7 @@ const STRINGS = {
     stars: (n) => `${n} of 5 stars`,
     compare: { better: "Better", same: "No different", worse: "Worse" },
     qualitySource: "Quality data: CMS Care Compare.",
-    sortLabel: "Sort by", sortPrice: "Price", sortRating: "CMS rating", sortExperience: "Customer rating",
+    sortLabel: "Sort by", sortPrice: "Price", sortDistance: "Distance", sortRating: "CMS rating", sortExperience: "Customer rating",
     bestValue: "Best overall",
     bestValueHint: "Best rating among hospitals priced at or below the middle of the range, with no below-average safety flags.",
     listCms: "CMS", listExperience: "Patients",
@@ -342,7 +342,7 @@ const STRINGS = {
     stars: (n) => `${n} de 5 estrellas`,
     compare: { better: "Mejor", same: "Sin diferencia", worse: "Peor" },
     qualitySource: "Datos de calidad: CMS Care Compare.",
-    sortLabel: "Ordenar por", sortPrice: "Precio", sortRating: "Calificación de CMS", sortExperience: "Calificación de pacientes",
+    sortLabel: "Ordenar por", sortPrice: "Precio", sortDistance: "Distancia", sortRating: "Calificación de CMS", sortExperience: "Calificación de pacientes",
     bestValue: "Mejor en general",
     bestValueHint: "Mejor calificación entre hospitales con precio en la mitad más baja del rango, sin alertas de seguridad por debajo del promedio.",
     listCms: "CMS", listExperience: "Pacientes",
@@ -684,6 +684,7 @@ async function init() {
     state.kinds = new Set(params.get("show").split(",").filter((k) => KINDS.includes(k)));
     state.keepKinds = true;
   }
+  if (["distance", "rating", "experience"].includes(params.get("sort"))) { state.sort = params.get("sort"); $("sort").value = state.sort; }
   if (params.get("h")) { state.hospQuery = params.get("h"); $("hospital").value = state.hospQuery; }
   if (params.get("dist") !== null) { state.distance = Number(params.get("dist")) || 0; $("distance").value = state.distance || ""; }
   if (params.get("zip")) {
@@ -1190,6 +1191,11 @@ function render() {
   $("addons").hidden = !state.item?.addOns?.length;
   document.querySelectorAll("#case-switch button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.case === state.scenario)));
   updateKindChips();
+  // Distance can only be sorted by once there is a ZIP to measure from.
+  const hasZip = !!(state.zip && state.zips?.[state.zip]);
+  $("sort").querySelector('option[value="distance"]').disabled = !hasZip;
+  if (state.sort === "distance" && !hasZip) state.sort = "price";
+  $("sort").value = state.sort;
   list.innerHTML = "";
   summary.innerHTML = "";
   if (!state.item) { drawMarkers([]); return; }
@@ -1296,8 +1302,9 @@ function render() {
   const byQuality = sortField
     ? [...shown].sort((a, b) => (b.h[sortField] ?? -1) - (a.h[sortField] ?? -1) || a.price - b.price)
     : shown;
-  const byDistance = state.zip && state.zips?.[state.zip] && !sortField
-    ? [...byQuality].sort((a, b) => a.dist - b.dist)
+  // Price (the default) keeps `shown`'s order, cheapest first; Distance needs a ZIP to measure from.
+  const byDistance = state.sort === "distance" && state.zip && state.zips?.[state.zip]
+    ? [...shown].sort((a, b) => a.dist - b.dist || a.price - b.price)
     : byQuality;
 
   // Best value: the best-rated hospital among the cheaper half (price at or below the median),
@@ -2062,6 +2069,7 @@ function writeHash() {
   if (state.zip) p.set("zip", state.zip);
   if (state.zip && state.distance !== 25) p.set("dist", state.distance);
   if (state.hospQuery) p.set("h", state.hospQuery);
+  if (state.sort !== "price") p.set("sort", state.sort);
   if (state.scenario !== "typical") p.set("case", state.scenario);
   if (state.openCcn) p.set("card", state.openCcn);
   if (!sameKinds(state.kinds, defaultKinds(state.item))) p.set("show", KINDS.filter((k) => state.kinds.has(k)).join(","));
@@ -2141,7 +2149,7 @@ function bindUI() {
     await loadNearbyShards();
     render(); writeHash();
   });
-  $("sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
+  $("sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); writeHash(); });
   $("estimate").addEventListener("change", (e) => { state.estimate = e.target.checked; render(); writeHash(); });
   $("kind-about").addEventListener("click", () => openFaq("sites"));
   document.querySelectorAll("#kind-switch button[data-kind]").forEach((b) => b.addEventListener("click", () => {
