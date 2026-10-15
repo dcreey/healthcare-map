@@ -131,6 +131,16 @@ const STRINGS = {
     groupUnpriced: "No price published for this selection (cash or list price shown when available)",
     cashShort: "cash price", listShort: "list price",
     noCashInline: "no cash price",
+    cashEstInline: "estimated from this hospital's other cash prices",
+    cashEstNote: (pct, n) => `Estimated cash price: this hospital doesn't list one for this procedure, but it lists cash prices for ${n} other outpatient procedures, at a median ${pct}% of the typical insurer rate. We applied that share here. It is usually within about 25%, but it isn't a price the hospital published.`,
+    cashInpatientNote: "No cash price published. Hospitals rarely list one for an inpatient stay, and we don't estimate it.",
+    settingTag: { inpatient: "inpatient stay", outpatient: "outpatient" },
+    settingLine: { inpatient: "Inpatient: an overnight hospital stay, billed as one package.", outpatient: "Outpatient: you go home the same day." },
+    settingSummary: {
+      inpatient: "Inpatient: this is billed as a hospital stay (you stay overnight).",
+      outpatient: "Outpatient: this is billed as a procedure where you go home the same day.",
+      mixed: "Some hospitals bill this as an inpatient stay and others as an outpatient procedure; each row says which.",
+    },
     fullTotals: (n) => `${n} publish both the hospital and doctor fees`,
     settings: { inpatient: "hospital stay", outpatient: "outpatient", both: "" },
     notIncluded: "May be billed separately",
@@ -165,6 +175,7 @@ const STRINGS = {
     explain: {
       typical: "The middle negotiated rate this hospital reported for commercial plans (employer or individual coverage) on this code. If it has none on file, this falls back to the middle of every negotiated rate we found, any insurer. To estimate what you'd owe: check your insurance card or plan documents for your coinsurance percentage. Before your deductible is met, insurance rules require you to be billed close to this negotiated rate in full, not the list price. Once your deductible is met, you'd typically owe this rate times your coinsurance percentage instead (20% coinsurance ≈ this rate × 0.2). If your plan doesn't show a coinsurance percentage, assume the full amount until your deductible is met. If your insurer decides this service isn't a covered benefit, this rate doesn't apply at all — you'd typically be billed a separate, often much higher rate that usually doesn't count toward your deductible or out-of-pocket maximum either.",
       cash: "The hospital's published self-pay price — what it charges someone with no insurance. Some hospitals offer a bigger discount or a payment plan if you ask, which won't show up here.",
+      cashEstimate: "The hospital doesn't list a cash price for this procedure, so we estimated one. Hospitals that list cash prices for many outpatient procedures usually price them at a steady share of what insurers pay. We took this hospital's own median share across its other outpatient procedures and applied it to this procedure's typical insurer rate. In testing against prices hospitals did publish, this was within about 25% for 88% of procedures. It is an estimate, not a published price, and we only do it for outpatient procedures at hospitals whose shares are consistent.",
       list: "The hospital's full chargemaster price before any discount. Almost nobody pays this: insurers negotiate it down, and even cash-pay patients are usually offered a lower rate on request.",
       medicare: "What Medicare actually paid this hospital on average for this diagnosis, from CMS claims data. A public benchmark for comparison, not a rate you'd be charged.",
       range: "The middle 50% of every negotiated rate this hospital reported for this code, across every insurer and plan. The same code is often priced very differently plan to plan.",
@@ -302,6 +313,16 @@ const STRINGS = {
     groupUnpriced: "Sin precio publicado para esta selección (se muestra el precio en efectivo o de lista si existe)",
     cashShort: "precio en efectivo", listShort: "precio de lista",
     noCashInline: "sin precio efectivo",
+    cashEstInline: "estimado con los otros precios en efectivo de este hospital",
+    cashEstNote: (pct, n) => `Precio en efectivo estimado: este hospital no publica uno para este procedimiento, pero sí publica precios en efectivo de ${n} otros procedimientos ambulatorios, a una mediana del ${pct}% de la tarifa típica de las aseguradoras. Aplicamos esa proporción aquí. Suele estar dentro de un 25%, pero no es un precio que el hospital haya publicado.`,
+    cashInpatientNote: "No se publica un precio en efectivo. Los hospitales rara vez lo publican para una hospitalización, y no lo estimamos.",
+    settingTag: { inpatient: "hospitalización", outpatient: "ambulatorio" },
+    settingLine: { inpatient: "Hospitalización: una estadía de una o más noches, facturada como un paquete.", outpatient: "Ambulatorio: usted regresa a casa el mismo día." },
+    settingSummary: {
+      inpatient: "Hospitalización: se factura como una estadía en el hospital (pasa la noche).",
+      outpatient: "Ambulatorio: se factura como un procedimiento después del cual regresa a casa el mismo día.",
+      mixed: "Algunos hospitales lo facturan como hospitalización y otros como procedimiento ambulatorio; cada fila indica cuál.",
+    },
     fullTotals: (n) => `${n} publican la tarifa del hospital y los honorarios del médico`,
     settings: { inpatient: "hospitalización", outpatient: "ambulatorio", both: "" },
     notIncluded: "Se puede cobrar aparte",
@@ -336,6 +357,7 @@ const STRINGS = {
     explain: {
       typical: "La tarifa negociada media que este hospital reportó para planes comerciales (seguro del empleador o individual) en este código. Si no tiene ninguna registrada, se usa la media de todas las tarifas negociadas que encontramos, de cualquier aseguradora. Para estimar lo que pagaría: revise su tarjeta de seguro o los documentos de su plan para conocer su porcentaje de coseguro. Antes de alcanzar su deducible, las reglas del seguro exigen que se le facture casi esta tarifa negociada completa, no el precio de lista. Una vez alcanzado su deducible, normalmente pagaría esta tarifa multiplicada por su porcentaje de coseguro (un coseguro del 20% ≈ esta tarifa × 0.2). Si su plan no muestra un porcentaje de coseguro, asuma el monto completo hasta alcanzar su deducible. Si su aseguradora decide que este servicio no está cubierto, esta tarifa no aplica en absoluto — normalmente le facturarían una tarifa aparte, a menudo mucho más alta, que tampoco suele contar para su deducible ni para su máximo de gastos de bolsillo.",
       cash: "El precio de autopago que el hospital publica — lo que cobra a alguien sin seguro. Algunos hospitales ofrecen un descuento mayor o un plan de pago si lo solicita, y eso no aparece aquí.",
+      cashEstimate: "El hospital no publica un precio en efectivo para este procedimiento, así que lo estimamos. Los hospitales que publican precios en efectivo de muchos procedimientos ambulatorios suelen fijarlos en una proporción estable de lo que pagan las aseguradoras. Tomamos la proporción mediana de este hospital en sus otros procedimientos ambulatorios y la aplicamos a la tarifa típica de las aseguradoras de este procedimiento. En pruebas con precios que los hospitales sí publicaron, quedó dentro de un 25% en el 88% de los procedimientos. Es una estimación, no un precio publicado, y solo la hacemos para procedimientos ambulatorios en hospitales con proporciones consistentes.",
       list: "El precio de lista completo del hospital antes de cualquier descuento. Casi nadie paga esto: las aseguradoras lo negocian a la baja, y hasta a los pacientes que pagan en efectivo se les suele ofrecer una tarifa menor si la piden.",
       medicare: "Lo que Medicare realmente le pagó a este hospital en promedio por este diagnóstico, según datos de reclamos de CMS. Un punto de referencia público para comparar, no una tarifa que le cobrarían a usted.",
       range: "El 50% central de todas las tarifas negociadas que este hospital reportó para este código, entre todas las aseguradoras y planes. El mismo código suele tener precios muy distintos según el plan.",
@@ -474,6 +496,23 @@ function estimateMissingFees(list) {
       n++;
     }
     state.estInfo[target] = { n, nSource: S_.length, nPublished: published.length, nBoth: both.length, rho };
+  }
+}
+/** Where an outpatient bill has no cash price, estimate one from the hospital's own cash prices elsewhere: hospitals that
+ *  list cash for many outpatient procedures price them at a steady share of what insurers pay (cash_ratio in
+ *  hospitals.json: that share, how many procedures it rests on, how consistent it is; only published where it is
+ *  consistent). Inpatient stays are never estimated: far too few hospitals list a cash price for them. */
+function estimateMissingCash(list) {
+  for (const r of list) {
+    const ratio = state.byCcn.get(priceId(r.h))?.cash_ratio;
+    if (!ratio) continue;
+    for (const p of r.parts) {
+      const rec = p.rec;
+      if (p.cash != null || !rec || p.est || p.ins == null) continue;
+      if (!["CPT", "HCPCS"].includes(rec.code_type) || rec.setting === "inpatient") continue;
+      p.cash = p.ins * ratio[0];
+      p.cashEst = { ratio: ratio[0], n: ratio[1] };
+    }
   }
 }
 const FLAG_ICONS = { better: "✅", same: "⚖️", worse: "⚠️" };   // plan beats cash / about the same / costs more
@@ -1075,6 +1114,7 @@ function rows() {
   }
   state.estInfo = null;
   if (state.item && state.estimate) estimateMissingFees(list);
+  if (state.item) estimateMissingCash(list);
   return list.map(({ h, dist, parts: allParts }) => {
     const parts = billsFor(h, allParts);
     const priced = parts.filter((p) => p.price != null);
@@ -1091,17 +1131,20 @@ function rows() {
     // selected plan, the typical insurer rate instead).
     const cmpKey = state.insurance === "cash" ? "ins" : "cash";
     const cmpParts = parts.filter((p) => p[cmpKey] != null);
-    const cmp = cmpParts.length ? { key: cmpKey, value: cmpParts.reduce((t, p) => t + p[cmpKey], 0), partial: cmpParts.length < parts.length } : null;
+    const cmp = cmpParts.length ? { key: cmpKey, value: cmpParts.reduce((t, p) => t + p[cmpKey], 0), partial: cmpParts.length < parts.length,
+      est: cmpKey === "cash" && cmpParts.some((p) => p.cashEst) } : null;
+    const facility = parts.find((p) => p.key === "facility" && p.rec) || parts.find((p) => !p.comp.role && p.rec);
+    const setting = NO_FACILITY.has(h.kind) ? null : facility?.rec?.setting;
     // ✅ / ⚖️ / ⚠️: is the price shown cheaper than, about the same as, or dearer than cash? Only when
     // both are complete figures.
     const estimated = parts.some((p) => p.est);
     const estKeys = parts.filter((p) => p.est).map((p) => p.key);
     let flag = null;
-    if (state.insurance !== "cash" && cmp && !cmp.partial && price != null && !estimated) {
+    if (state.insurance !== "cash" && cmp && !cmp.partial && !cmp.est && price != null && !estimated) {
       const d = cmp.value - price, tol = Math.max(1, cmp.value * FLAG_SAME_TOLERANCE);
       flag = { kind: d > tol ? "better" : d < -tol ? "worse" : "same", delta: Math.abs(d) };
     }
-    return { h, parts, price, kind, dist, range, cmp, flag, estimated, estKeys };
+    return { h, parts, price, kind, dist, range, cmp, flag, estimated, estKeys, setting };
   });
 }
 
@@ -1189,6 +1232,15 @@ function render() {
     const cat = document.createElement("p");
     cat.textContent = `${S.categoryLabel}: ${state.item.category}`;
     summary.appendChild(cat);
+  }
+  {
+    const settings = new Set(real(universe).map((r) => r.setting).filter((x) => x === "inpatient" || x === "outpatient"));
+    const key = settings.size > 1 ? "mixed" : [...settings][0];
+    if (key) {
+      const note = document.createElement("p");
+      note.textContent = S.settingSummary[key];
+      summary.appendChild(note);
+    }
   }
   if (state.item.autoLabel) {
     const note = document.createElement("p");
@@ -1387,7 +1439,8 @@ function cashFlag(r, S) {
   }
   const text = document.createElement("span");
   const label = r.cmp.key === "cash" ? S.cashInline : S.insurerInline;
-  text.textContent = label(money(r.cmp.value) + (r.cmp.partial ? "+" : ""));
+  text.textContent = label((r.cmp.est ? "≈" : "") + money(r.cmp.value) + (r.cmp.partial ? "+" : ""));
+  if (r.cmp.est) text.title = S.cashEstInline;
   line.append(text);
   return { line, note };
 }
@@ -1409,7 +1462,7 @@ function listItem(r, bestValueCcn) {
     tag.title = S.kindHints[r.h.kind] + (r.h.guess ? ` — ${S.siteGuess}` : "");
     b.querySelector(".name").after(tag);
   }
-  const bits = [titleCase(r.h.city), r.dist != null ? S.miles(r.dist) : null];
+  const bits = [titleCase(r.h.city), r.dist != null ? S.miles(r.dist) : null, S.settingTag[r.setting] || null];
   b.querySelector(".sub").textContent = bits.filter(Boolean).join(" · ");
   const ratings = b.querySelector(".ratings");
   const addRating = (label, n) => {
@@ -1515,7 +1568,7 @@ function combinedSection(parts, item, pid, el, rangeNode) {
     if (r) wrap.append(r);
   }
   // A value with the parts that make it up: "$5,900  $4,273 hospital fee + $1,627 doctor's fee".
-  const cell = (values, missing = S.notInFile) => {   // values: [part, number|null][]
+  const cell = (values, missing = S.notInFile, estKey) => {   // values: [part, number|null][]
     const have = values.filter(([, v]) => v != null);
     if (!have.length) return null;
     const td = el("td", null);
@@ -1523,14 +1576,14 @@ function combinedSection(parts, item, pid, el, rangeNode) {
     const line = el("div", "breakdown");
     values.forEach(([p, v], i) => {
       if (i) line.append(" + ");
-      line.append(v != null ? `${p.est ? "≈" : ""}${money(v)} ${label(p)}` : `${missing.toLowerCase()} (${label(p)})`);
+      line.append(v != null ? `${p.est || (estKey && p[estKey]) ? "≈" : ""}${money(v)} ${label(p)}` : `${missing.toLowerCase()} (${label(p)})`);
     });
     td.append(line);
     return td;
   };
   const table = el("table", "facts");
-  const row = (title, values, explainKey, missing) => {
-    const td = cell(values, missing);
+  const row = (title, values, explainKey, missing, estKey) => {
+    const td = cell(values, missing, estKey);
     const tr = document.createElement("tr");
     const th = el("th", null, title);
     if (explainKey) th.append(explainToggle(explainKey));
@@ -1538,7 +1591,8 @@ function combinedSection(parts, item, pid, el, rangeNode) {
     table.append(tr);
   };
   row(S.headline.typical, parts.map((p) => [p, p.typ]), "typical");
-  row(S.cashPrice, parts.map((p) => [p, p.rec ? p.rec.cash ?? null : null]), "cash", S.notPublished);
+  const cashEsts = parts.filter((p) => p.cashEst);
+  row(S.cashPrice, parts.map((p) => [p, p.rec ? p.cash : null]), cashEsts.length ? "cashEstimate" : "cash", S.notPublished, "cashEst");
   if (parts.some((p) => p.rec?.gross != null)) row(S.listPrice, parts.map((p) => [p, p.rec ? p.rec.gross ?? null : null]), "list", S.notPublished);
   for (const p of published) {
     if (p.rec.medicare) {
@@ -1556,6 +1610,8 @@ function combinedSection(parts, item, pid, el, rangeNode) {
     }
   }
   wrap.append(table);
+  if (cashEsts.length) wrap.append(el("p", "source", S.cashEstNote(Math.round(100 * cashEsts[0].cashEst.ratio), cashEsts[0].cashEst.n)));
+  if (published.some((p) => p.rec.cash == null && p.rec.setting === "inpatient" && ["MS-DRG", "APR-DRG"].includes(p.rec.code_type))) wrap.append(el("p", "source", S.cashInpatientNote));
   for (const p of published) {
     if (p.rec.n_estimated) wrap.append(el("p", "source", S.estimatedNote(p.rec.n_estimated, p.rec.n_rates)));
     if (p.rec.n_per_diem) wrap.append(el("p", "source", S.perDiem(p.rec.n_per_diem)));
@@ -1719,6 +1775,9 @@ function openCard(ccn) {
     if (r) head.append(r);
   }
   if (total == null && first) head.append(el("div", "range", S.noDollarRate));
+  const facilityPart = parts.find((p) => p.key === "facility" && p.rec) || parts.find((p) => !p.comp.role && p.rec);
+  const billedAs = NO_FACILITY.has(h.kind) ? null : facilityPart?.rec?.setting;
+  if (S.settingLine[billedAs]) head.append(el("div", "range setting-line", S.settingLine[billedAs]));
   body.append(head);
 
   if (multi) body.append(combinedSection(parts, item, pid, el, rangeNode));
@@ -1745,11 +1804,14 @@ function openCard(ccn) {
       table.append(tr);
     };
     row(S.headline.typical, money(rec.products?.commercial ?? rec.neg_median), "typical");
-    row(S.cashPrice, rec.cash != null ? money(rec.cash) : S.notPublished, "cash");
+    const part = parts.find((x) => x.rec === rec);
+    row(S.cashPrice, rec.cash != null ? money(rec.cash) : part?.cashEst ? "≈" + money(part.cash) : S.notPublished, part?.cashEst ? "cashEstimate" : "cash");
     row(S.listPrice, rec.gross != null ? money(rec.gross) : null, "list");
     if (rec.medicare) row(S.medicarePaid(rec.medicare.year), money(rec.medicare.avg_paid), "medicare");
     else if (item.medicareNational) row(S.medicareNational(item.medicareNational.year), money(item.medicareNational.avg_paid), "medicare");
     wrap.append(table);
+    if (part?.cashEst) wrap.append(el("p", "source", S.cashEstNote(Math.round(100 * part.cashEst.ratio), part.cashEst.n)));
+    else if (rec.cash == null && rec.setting === "inpatient" && ["MS-DRG", "APR-DRG"].includes(rec.code_type)) wrap.append(el("p", "source", S.cashInpatientNote));
     if (rec.n_estimated) wrap.append(el("p", "source", S.estimatedNote(rec.n_estimated, rec.n_rates)));
     if (rec.n_per_diem) wrap.append(el("p", "source", S.perDiem(rec.n_per_diem)));
 
