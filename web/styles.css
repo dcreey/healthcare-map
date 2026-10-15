@@ -226,3 +226,11 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .faq-sites { margin: 10px 0 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .faq-sites summary { cursor: pointer; font-weight: 600; }
 .faq-sites .addr { margin: 8px 0; }
+
+/* Search button beside the box, and the nudge to pick a procedure. */
+.combo-row { display: flex; gap: 8px; }
+.combo-row input { flex: 1; min-width: 0; }
+.search-btn { font: inherit; font-weight: 600; padding: 0 16px; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--surface); cursor: pointer; }
+.search-btn:hover { filter: brightness(1.08); }
+.pick-note { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 var(--radius) var(--radius) 0; font-weight: 600; }
+.pick-note .link-btn { font-weight: 600; }

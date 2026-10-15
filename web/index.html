@@ -29,10 +29,14 @@
           <button type="button" class="link-btn" id="faq-link" data-i18n="whatsCovered">See what's covered</button>
         </div>
         <div class="combo">
-          <input id="q" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Try “having a baby” or “mammogram”"
-                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions">
+          <div class="combo-row">
+            <input id="q" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Try “having a baby” or “mammogram”"
+                   role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions">
+            <button type="submit" id="search-btn" class="search-btn" data-i18n="searchButton">Search</button>
+          </div>
           <ul id="suggestions" role="listbox" hidden></ul>
         </div>
+        <p class="pick-note" id="pick-note"><span data-i18n="pickNote"></span> <button type="button" class="link-btn" id="pick-covered" data-i18n="whatsCovered">See what's covered</button></p>
 
         <div class="filters">
           <label>

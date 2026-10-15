@@ -12,6 +12,9 @@ const STRINGS = {
     title: "Medical Cost Map",
     searchLabel: "What do you need?",
     searchPlaceholder: "Try “having a baby” or “mammogram”",
+    searchButton: "Search",
+    pickNote: "Prices show up once you pick a procedure: start typing above and choose one from the list, or open",
+    pickPrompt: "Choose a procedure from the list as you type, or open",
     insuranceLabel: "Insurance",
     zipLabel: "Near ZIP",
     distanceLabel: "Within",
@@ -194,6 +197,9 @@ const STRINGS = {
     title: "Mapa de Costos Médicos",
     searchLabel: "¿Qué necesita?",
     searchPlaceholder: "Pruebe “tener un bebé” o “mamografía”",
+    searchButton: "Buscar",
+    pickNote: "Los precios aparecen cuando elige un procedimiento: empiece a escribir arriba y elija uno de la lista, o abra",
+    pickPrompt: "Elija un procedimiento de la lista mientras escribe, o abra",
     insuranceLabel: "Seguro",
     zipLabel: "Código postal",
     distanceLabel: "A menos de",
@@ -1020,6 +1026,34 @@ function moveActive(delta) {
   [...ul.children].forEach((li, i) => li.setAttribute("aria-selected", String(i === ul._active)));
   $("q").setAttribute("aria-activedescendant", `sugg-${ul._active}`);
 }
+/** The Search button and the Enter key: take the highlighted suggestion (else the first), or, with nothing to
+ *  take, say plainly that a procedure has to be picked from the list or from "See what's covered". */
+async function submitSearch() {
+  const q = $("q"), ul = $("suggestions");
+  const typed = q.value.trim();
+  const items = typed ? (ul._items?.length ? ul._items : await suggest(q.value)) : [];
+  const pick = items[Math.max(0, ul._active ?? 0)];
+  if (pick) { choose(pick); return; }
+  if (fold(typed).length >= 2) { showSuggestions([], q.value); return; }   // "No results for ...", with the link
+  showPickPrompt();
+}
+function showPickPrompt() {
+  const S = STRINGS[state.lang], ul = $("suggestions");
+  ul.innerHTML = "";
+  const li = document.createElement("li");
+  li.className = "empty";
+  const link = document.createElement("button");
+  link.type = "button";
+  link.className = "link-btn";
+  link.textContent = S.whatsCovered;
+  link.addEventListener("mousedown", (e) => { e.preventDefault(); openFaq(); });
+  li.append(S.pickPrompt + " ", link);
+  ul.appendChild(li);
+  ul.hidden = false;
+  $("q").setAttribute("aria-expanded", "true");
+  ul._items = [];
+  ul._active = -1;
+}
 function choose(it) {
   showSuggestions([]);
   if (it.kind === "service") selectService(it.id);
@@ -1183,6 +1217,7 @@ function render() {
   const S = STRINGS[state.lang];
   const list = $("results"), summary = $("summary");
   $("intro").hidden = !!state.item;
+  $("pick-note").hidden = !!state.item;
   $("legend").hidden = !state.item;
   $("case-switch").hidden = !state.item;
   const hasBoth = !!state.item?.components.some((c) => c.role === "professional") && !!state.item?.components.some((c) => c.role === "facility");
@@ -2122,16 +2157,11 @@ function bindUI() {
     if (e.key === "ArrowDown") { e.preventDefault(); moveActive(1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); moveActive(-1); }
     else if (e.key === "Escape") showSuggestions([]);
-    else if (e.key === "Enter") {
-      e.preventDefault();
-      const items = ul._items?.length ? ul._items : await suggest(q.value);
-      const pick = items[Math.max(0, ul._active ?? 0)];
-      if (pick) choose(pick);
-      else showSuggestions([], q.value);
-    }
+    else if (e.key === "Enter") { e.preventDefault(); submitSearch(); }
   });
   q.addEventListener("blur", () => setTimeout(() => showSuggestions([]), 150));
-  $("search-form").addEventListener("submit", (e) => e.preventDefault());
+  $("search-form").addEventListener("submit", (e) => { e.preventDefault(); submitSearch(); });
+  $("pick-covered").addEventListener("click", () => openFaq());
   $("insurance").addEventListener("change", (e) => { state.insurance = e.target.value; render(); writeHash(); });
   $("zip").addEventListener("input", async (e) => {
     const v = e.target.value.replace(/\D/g, "").slice(0, 5);
