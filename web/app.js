@@ -15,6 +15,7 @@ const STRINGS = {
     searchButton: "Search",
     pickNote: "Prices show up once you pick a procedure: start typing above and choose one from the list, or open",
     pickPrompt: "Choose a procedure from the list as you type, or open",
+    readyNote: (label) => `Selected: ${label}. Set your ZIP code, distance and other options below if you like, then press Search.`,
     insuranceLabel: "Insurance",
     zipLabel: "Near ZIP",
     distanceLabel: "Within",
@@ -200,6 +201,7 @@ const STRINGS = {
     searchButton: "Buscar",
     pickNote: "Los precios aparecen cuando elige un procedimiento: empiece a escribir arriba y elija uno de la lista, o abra",
     pickPrompt: "Elija un procedimiento de la lista mientras escribe, o abra",
+    readyNote: (label) => `Seleccionado: ${label}. Indique su código postal, la distancia y otras opciones abajo si lo desea, y luego presione Buscar.`,
     insuranceLabel: "Seguro",
     zipLabel: "Código postal",
     distanceLabel: "A menos de",
@@ -389,6 +391,7 @@ const state = {
   insurance: "typical",
   zip: "", distance: 25, sort: "price", hospQuery: "",
   kinds: new Set(["hospital"]),  // which kinds of place to show; each service or code sets its own defaults (siteKinds)
+  pending: null,        // a procedure picked in the search box, waiting for the Search button
   keepKinds: false,     // a shared link named the kinds: keep them for the first thing it selects
   openCcn: null,        // the hospital whose card is open: part of the shared link
   included: new Set(),  // add-on ids ticked for the current service (epidural, newborn care, ...)
@@ -1026,16 +1029,61 @@ function moveActive(delta) {
   [...ul.children].forEach((li, i) => li.setAttribute("aria-selected", String(i === ul._active)));
   $("q").setAttribute("aria-activedescendant", `sugg-${ul._active}`);
 }
-/** The Search button and the Enter key: take the highlighted suggestion (else the first), or, with nothing to
- *  take, say plainly that a procedure has to be picked from the list or from "See what's covered". */
+/** The Search button: run the procedure picked in the box, or else the best match for what was typed; with
+ *  nothing to run, say plainly that a procedure has to be picked from the list or from "See what's covered". */
 async function submitSearch() {
   const q = $("q"), ul = $("suggestions");
   const typed = q.value.trim();
-  const items = typed ? (ul._items?.length ? ul._items : await suggest(q.value)) : [];
-  const pick = items[Math.max(0, ul._active ?? 0)];
-  if (pick) { choose(pick); return; }
+  let target = state.pending;
+  if (!target && typed) {
+    const items = ul._items?.length ? ul._items : await suggest(q.value);
+    target = items[Math.max(0, ul._active ?? 0)];
+  }
+  if (target) { await runSearch(target); return; }
   if (fold(typed).length >= 2) { showSuggestions([], q.value); return; }   // "No results for ...", with the link
   showPickPrompt();
+}
+/** Picking a procedure only chooses it: the ZIP, distance and other options can be set before Search is pressed. */
+function choose(it) {
+  showSuggestions([]);
+  state.pending = it;
+  $("q").value = it.label;
+  updatePickNote();
+}
+async function runSearch(it) {
+  showSuggestions([]);
+  state.pending = null;
+  $("q").value = it.label;
+  if (it.kind === "service") await selectService(it.id);
+  else await selectCode(it.type, it.code);
+  updatePickNote();
+  scrollToResults();
+}
+/** The note under the search box: what to do next. */
+function updatePickNote() {
+  const S = STRINGS[state.lang], note = $("pick-note");
+  note.textContent = "";
+  if (state.pending) {
+    note.hidden = false;
+    note.append(S.readyNote(state.pending.label));
+    return;
+  }
+  note.hidden = !!state.item;
+  const span = document.createElement("span");
+  span.textContent = S.pickNote + " ";
+  const link = document.createElement("button");
+  link.type = "button";
+  link.className = "link-btn";
+  link.textContent = S.whatsCovered;
+  link.addEventListener("click", () => openFaq());
+  note.append(span, link);
+}
+/** On a phone the results sit below the search box and filters, off screen after a search: bring them into view.
+ *  (On a wide screen the list is already beside the map.) */
+function scrollToResults() {
+  if (!matchMedia("(max-width: 800px)").matches || !state.item) return;
+  document.activeElement?.blur?.();   // put the on-screen keyboard away
+  $("summary").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function showPickPrompt() {
   const S = STRINGS[state.lang], ul = $("suggestions");
@@ -1053,19 +1101,6 @@ function showPickPrompt() {
   $("q").setAttribute("aria-expanded", "true");
   ul._items = [];
   ul._active = -1;
-}
-async function choose(it) {
-  showSuggestions([]);
-  if (it.kind === "service") await selectService(it.id);
-  else await selectCode(it.type, it.code);
-  scrollToResults();
-}
-/** On a phone the results sit below the search box and filters, off screen after a search: bring them into view.
- *  (On a wide screen the list is already beside the map.) */
-function scrollToResults() {
-  if (!matchMedia("(max-width: 800px)").matches || !state.item) return;
-  document.activeElement?.blur?.();   // put the on-screen keyboard away
-  $("summary").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function buildFaqList() {
@@ -1100,7 +1135,7 @@ function buildFaqList() {
     const icon = flagIcon(planStat(s));
     btn.textContent = (icon ? icon + " " : "") + name(s.name);
     // Only changes what's searched (the "s" param); zip, map view and insurance stay as they are.
-    btn.addEventListener("click", async () => { $("faq").close(); await selectService(s.id); scrollToResults(); });
+    btn.addEventListener("click", () => { $("faq").close(); choose({ kind: "service", id: s.id, label: name(s.name) }); });
     li.appendChild(btn);
     ul.appendChild(li);
   }
@@ -1225,7 +1260,7 @@ function render() {
   const S = STRINGS[state.lang];
   const list = $("results"), summary = $("summary");
   $("intro").hidden = !!state.item;
-  $("pick-note").hidden = !!state.item;
+  updatePickNote();
   $("legend").hidden = !state.item;
   $("case-switch").hidden = !state.item;
   const hasBoth = !!state.item?.components.some((c) => c.role === "professional") && !!state.item?.components.some((c) => c.role === "facility");
@@ -2133,6 +2168,7 @@ function applyLang() {
   document.querySelectorAll("[data-i18n-placeholder]").forEach((e) => { e.placeholder = S[e.dataset.i18nPlaceholder]; });
   document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
   updateKindChips();
+  updatePickNote();
   $("area-name").textContent = S.coverageBadge;
   const ex = $("examples");
   ex.innerHTML = "";
@@ -2157,6 +2193,7 @@ function bindUI() {
   const q = $("q");
   let timer;
   q.addEventListener("input", () => {
+    if (state.pending && q.value !== state.pending.label) { state.pending = null; updatePickNote(); }
     clearTimeout(timer);
     timer = setTimeout(async () => showSuggestions(await suggest(q.value), q.value), 120);
   });
@@ -2165,11 +2202,15 @@ function bindUI() {
     if (e.key === "ArrowDown") { e.preventDefault(); moveActive(1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); moveActive(-1); }
     else if (e.key === "Escape") showSuggestions([]);
-    else if (e.key === "Enter") { e.preventDefault(); submitSearch(); }
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      // Enter on a highlighted suggestion picks it (like clicking it); otherwise it is the Search button.
+      if (!ul.hidden && ul._active >= 0 && ul._items?.[ul._active]) choose(ul._items[ul._active]);
+      else submitSearch();
+    }
   });
   q.addEventListener("blur", () => setTimeout(() => showSuggestions([]), 150));
   $("search-form").addEventListener("submit", (e) => { e.preventDefault(); submitSearch(); });
-  $("pick-covered").addEventListener("click", () => openFaq());
   $("insurance").addEventListener("change", (e) => { state.insurance = e.target.value; render(); writeHash(); });
   $("zip").addEventListener("input", async (e) => {
     const v = e.target.value.replace(/\D/g, "").slice(0, 5);
