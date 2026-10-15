@@ -46,6 +46,8 @@ const STRINGS = {
     onlyFee: { facility: "hospital fee only", professional: "doctor's fee only" },
     missingFee: { facility: "Hospital fee: not published in this hospital's file", professional: "Doctor's fee: not in this hospital's file (doctors often bill separately)" },
     hospitalLabel: "Hospital",
+    outsideRadius: (n, q, mi) => `${n} more hospital${n === 1 ? "" : "s"} matching “${q}” ${n === 1 ? "is" : "are"} farther than ${mi} miles from this ZIP.`,
+    showFarther: "Show with no distance limit",
     hospitalPlaceholder: "Filter by hospital name or city",
     noHospitalMatch: (q) => `No hospital matching “${q}” in this view.`,
     groupNone: "Doesn't publish a price for this service",
@@ -136,6 +138,8 @@ const STRINGS = {
     onlyFee: { facility: "solo tarifa del hospital", professional: "solo honorarios del médico" },
     missingFee: { facility: "Tarifa del hospital: no aparece en el archivo de este hospital", professional: "Honorarios del médico: no aparecen en el archivo de este hospital (los médicos suelen cobrar aparte)" },
     hospitalLabel: "Hospital",
+    outsideRadius: (n, q, mi) => `${n} hospital${n === 1 ? "" : "es"} más que coincide${n === 1 ? "" : "n"} con “${q}” ${n === 1 ? "está" : "están"} a más de ${mi} millas de este código postal.`,
+    showFarther: "Mostrar sin límite de distancia",
     hospitalPlaceholder: "Filtrar por nombre de hospital o ciudad",
     noHospitalMatch: (q) => `Ningún hospital coincide con “${q}” en esta vista.`,
     groupNone: "No publica un precio para este servicio",
@@ -257,6 +261,12 @@ function matchesHospital(h) {
   if (!state.hospQuery) return true;
   const hay = fold(`${h.name} ${h.city}`);
   return fold(state.hospQuery).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+/** Hospitals matching the Hospital box that the ZIP + distance filter is hiding. */
+function outsideRadiusMatches() {
+  const origin = state.zip && state.zips?.[state.zip];
+  if (!state.hospQuery || !origin || !state.distance) return [];
+  return state.hospitals.filter((h) => matchesHospital(h) && haversineMiles(origin, [h.lat, h.lon]) > state.distance);
 }
 /** Best cash/list price to show for a hospital with no price under the current filter. */
 function fallbackFor(r) {
@@ -707,7 +717,24 @@ function render() {
     // Only while looking for a specific hospital: say plainly that it publishes nothing here.
     { rows: state.hospQuery ? byDistOrName(all.filter((r) => r.kind === "none")) : [], heading: S.groupNone },
   ];
-  if (!sections.some((sec) => sec.rows.length)) {
+  const far = outsideRadiusMatches();
+  if (far.length) {
+    const li = document.createElement("li");
+    li.className = "radius-note";
+    li.append(document.createTextNode(S.outsideRadius(far.length, state.hospQuery, state.distance) + " "));
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "link-btn";
+    btn.textContent = S.showFarther;
+    btn.addEventListener("click", async () => {
+      state.distance = 0; $("distance").value = "";
+      await loadNearbyShards();
+      render(); writeHash();
+    });
+    li.append(btn);
+    list.appendChild(li);
+  }
+  if (!far.length && !sections.some((sec) => sec.rows.length)) {
     const origin = state.zip && state.zips?.[state.zip];
     const outOfCoverage = origin && !state.hospitals.some((h) => haversineMiles(origin, [h.lat, h.lon]) <= 60);
     const li = document.createElement("li");

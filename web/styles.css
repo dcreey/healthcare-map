@@ -104,6 +104,7 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .results .empty { color: var(--muted); font-size: 14px; padding: 8px 2px; }
 .results .group-title { color: var(--muted); font-size: 13px; font-weight: 600; padding: 10px 2px 2px; }
 .results li.dim button { opacity: .85; }
+.results .radius-note { color: var(--muted); font-size: 13px; padding: 4px 2px; }
 .headline .breakdown { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; color: var(--muted); }
 .headline .breakdown li + li { margin-top: 1px; }
 .best-value { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--low); color: #fff; font-size: 11px; font-weight: 700; vertical-align: middle; }
