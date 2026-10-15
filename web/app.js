@@ -53,6 +53,7 @@ const STRINGS = {
     groupNone: "Doesn't publish a price for this service",
     partialTotal: "partial total",
     howTotal: "How this total is built",
+    estimatedNote: (n, t) => `${n === t ? "All" : `${n} of ${t}`} of this hospital's insurer rates here are the median amount the insurer actually paid over the past year. The hospital's file lists these as a percentage of charges rather than a fixed dollar price.`,
     noDollarRate: "This hospital doesn't publish a dollar rate for this selection. Its cash and list prices are below.",
     groupPartial: "Only part of the total is published",
     groupUnpriced: "No price published for this selection (cash or list price shown when available)",
@@ -147,6 +148,7 @@ const STRINGS = {
     groupNone: "No publica un precio para este servicio",
     partialTotal: "total parcial",
     howTotal: "Cómo se calcula este total",
+    estimatedNote: (n, t) => `${n === t ? "Todas" : `${n} de ${t}`} las tarifas de seguros de este hospital aquí son la mediana de lo que la aseguradora realmente pagó en el último año. El archivo del hospital las indica como un porcentaje de los cargos, no como un precio fijo en dólares.`,
     noDollarRate: "Este hospital no publica una tarifa en dólares para esta selección. Abajo se muestran sus precios en efectivo y de lista.",
     groupPartial: "Solo se publica una parte del total",
     groupUnpriced: "Sin precio publicado para esta selección (se muestra el precio en efectivo o de lista si existe)",
@@ -945,6 +947,7 @@ function openCard(ccn) {
     if (rec.medicare) row(S.medicarePaid(rec.medicare.year), money(rec.medicare.avg_paid), "medicare");
     else if (item.medicareNational) row(S.medicareNational(item.medicareNational.year), money(item.medicareNational.avg_paid), "medicare");
     wrap.append(table);
+    if (rec.n_estimated) wrap.append(el("p", "source", S.estimatedNote(rec.n_estimated, rec.n_rates)));
     if (rec.n_per_diem) wrap.append(el("p", "source", S.perDiem(rec.n_per_diem)));
 
     const ins = Object.entries(rec.insurers || {}).filter(([k]) => !k.startsWith("Other|")).sort((a, b) => a[1] - b[1]);

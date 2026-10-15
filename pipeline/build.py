@@ -136,7 +136,7 @@ def run() -> None:
     if not regions:
         raise SystemExit("no staged/{region} data found; run hospitals/discover/ingest first")
     out = paths.ensure(paths.OUT / "data")
-    con = duckdb.connect(config={"memory_limit": "10GB", "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
+    con = duckdb.connect(config={"memory_limit": "12GB", "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
     con.execute("set enable_progress_bar = false")
     con.execute("set preserve_insertion_order = false")  # lets large COPYs stream
     # A single thread means one hash-aggregate state instead of one per thread: on this machine's
@@ -195,7 +195,10 @@ def run() -> None:
             con.execute(RATES_SQL.format(src=cf, dest=dest))
             rebuilt += 1
 
-    con.execute("set threads = 1")  # the aggregations below need the single-thread memory profile
+    # Hospitals are aggregated a few at a time (see code_hosp batches), so each step is small enough
+    # to run in parallel; temp spill is capped explicitly instead of defaulting to all free disk.
+    con.execute("set threads = 6")
+    con.execute("set max_temp_directory_size = '40GB'")
     # One rates file per file_id nationwide: a file ingested under two regions is byte-identical
     # in both, so take the first copy rather than double-count its rows.
     rate_files: dict[str, Path] = {}
@@ -230,16 +233,27 @@ def run() -> None:
 
     # A negotiated dollar amount counts toward the headline only when it is a price for the whole
     # service: per-diem rates are per day, so they are counted but kept out of the statistics.
-    con.execute(f"""
-        create table code_hosp as
+    code_hosp_query = f"""
         with r as (
           select *, coalesce(setting, 'both') as setting_,
-                 negotiated_dollar > 0 and coalesce(methodology, '') <> 'per diem'
+                 coalesce(rate, 0) > 0 and coalesce(methodology, '') <> 'per diem'
                    and not regexp_matches(coalesce(payer_name, '') || ' ' || coalesce(plan_name, ''), '{NON_CONTRACTED_RE}') as priced,
-                 negotiated_dollar > 0 and coalesce(methodology, '') <> 'per diem'
+                 coalesce(rate, 0) > 0 and coalesce(methodology, '') <> 'per diem'
                    and regexp_matches(coalesce(payer_name, '') || ' ' || coalesce(plan_name, ''), '{NON_CONTRACTED_RE}') as non_contracted
-          from read_parquet({rates_sql})
+          from (
+            -- Rates quoted as a percent of charges or an algorithm have no fixed dollar amount, but
+            -- hospitals must also publish the median of what the insurer actually paid (median_amount).
+            -- Where both exist they agree (ratio 1.0), so use it when there is no dollar amount.
+            -- Only the columns the statistics need: carrying notes, URLs and the other text fields
+            -- through this (materialized) CTE made the temp spill exceed 40 GB.
+            select ccn, code_type, code, setting, modifiers, gross, cash, min, max, payer_name, plan_name,
+                   insurer, product, negotiated_dollar, methodology, source_date, description,
+                   case when negotiated_dollar > 0 then negotiated_dollar
+                        when negotiated_dollar is null and median_amount > 0 then median_amount end as rate
+            from read_parquet(__FILES__)
+          )
           where code_type in {PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '')
+            and ccn in (__CCNS__)
             -- Only well-formed codes: hospital files contain junk like "G0/16" in code columns.
             and case code_type when 'CPT' then regexp_full_match(code, '[0-9]{{4}}[0-9A-Z]')
                                when 'HCPCS' then regexp_full_match(code, '[A-Z][0-9]{{4}}')
@@ -253,12 +267,13 @@ def run() -> None:
                  min(min) filter (min > 0) as min_rate,
                  max(max) filter (max > 0) as max_rate,
                  count(*) filter (priced) as n_rates,
+                 count(*) filter (priced and negotiated_dollar is null) as n_estimated,
                  count(*) filter (negotiated_dollar > 0 and methodology = 'per diem') as n_per_diem,
-                 min(negotiated_dollar) filter (priced) as neg_min,
-                 quantile_cont(negotiated_dollar, 0.25) filter (priced) as neg_p25,
-                 median(negotiated_dollar) filter (priced) as neg_median,
-                 quantile_cont(negotiated_dollar, 0.75) filter (priced) as neg_p75,
-                 max(negotiated_dollar) filter (priced) as neg_max,
+                 min(rate) filter (priced) as neg_min,
+                 quantile_cont(rate, 0.25) filter (priced) as neg_p25,
+                 median(rate) filter (priced) as neg_median,
+                 quantile_cont(rate, 0.75) filter (priced) as neg_p75,
+                 max(rate) filter (priced) as neg_max,
                  any_value(source_date) as source_date,
                  mode(description) as hospital_label  -- the hospital's own wording for this code
           from r group by all
@@ -266,21 +281,21 @@ def run() -> None:
         by_insurer as (
           select code_type, code, ccn, setting,
                  map_from_entries(list({{'key': insurer || '|' || product, 'value': round(med, 2)}})) as insurers
-          from (select code_type, code, ccn, setting_ as setting, insurer, product, median(negotiated_dollar) as med
+          from (select code_type, code, ccn, setting_ as setting, insurer, product, median(rate) as med
                 from r where priced and insurer is not null group by all)
           group by all
         ),
         by_product as (
           select code_type, code, ccn, setting,
                  map_from_entries(list({{'key': product, 'value': round(med, 2)}})) as products
-          from (select code_type, code, ccn, setting_ as setting, product, median(negotiated_dollar) as med
+          from (select code_type, code, ccn, setting_ as setting, product, median(rate) as med
                 from r where priced and product is not null group by all)
           group by all
         ),
         by_non_contracted as (
           select code_type, code, ccn, setting,
                  map_from_entries(list({{'key': insurer, 'value': round(med, 2)}})) as non_contracted
-          from (select code_type, code, ccn, setting_ as setting, insurer, median(negotiated_dollar) as med
+          from (select code_type, code, ccn, setting_ as setting, insurer, median(rate) as med
                 from r where non_contracted and insurer is not null group by all)
           group by all
         )
@@ -291,7 +306,34 @@ def run() -> None:
         left join by_insurer i using (code_type, code, ccn, setting)
         left join by_non_contracted nc using (code_type, code, ccn, setting)
         left join medicare m on b.code_type = 'MS-DRG' and m.drg = b.code and m.ccn = b.ccn
-        where b.gross is not null or b.cash is not null or b.n_rates > 0""")
+        where b.gross is not null or b.cash is not null or b.n_rates > 0"""
+
+    # The aggregation sorts and groups hundreds of millions of rows, spilling tens of GB of temp
+    # files when run in one go. Every result row is keyed by hospital, so building a few hospitals
+    # at a time gives identical output while spilling only a fraction as much.
+    file_ccns: dict[str, set[str]] = {}
+    for fid, ccn in con.execute("select file_id, ccn from files").fetchall():
+        file_ccns.setdefault(fid, set()).add(ccn)
+    ccn_bytes: dict[str, float] = {}
+    for fid, path in rate_files.items():
+        linked = file_ccns.get(fid, set())
+        for ccn in linked:
+            ccn_bytes[ccn] = ccn_bytes.get(ccn, 0) + path.stat().st_size / len(linked)
+    batches: list[list[str]] = []
+    batch_bytes: list[float] = []
+    for ccn, nbytes in sorted(ccn_bytes.items(), key=lambda kv: -kv[1]):
+        for i, used in enumerate(batch_bytes):
+            if used + nbytes <= 1.0e9:
+                batches[i].append(ccn); batch_bytes[i] += nbytes
+                break
+        else:
+            batches.append([ccn]); batch_bytes.append(nbytes)
+    for n, ccns in enumerate(batches, 1):
+        wanted = set(ccns)
+        files_sql = "[" + ",".join(f"'{path}'" for fid, path in rate_files.items() if file_ccns.get(fid, set()) & wanted) + "]"
+        query = code_hosp_query.replace("__FILES__", files_sql).replace("__CCNS__", ",".join(f"'{c}'" for c in ccns))
+        con.execute(("create table code_hosp as " if n == 1 else "insert into code_hosp ") + query)
+        print(f"code_hosp: batch {n}/{len(batches)} ({len(ccns)} hospitals)", flush=True)
     # Code labels. CPT descriptions (and APR-DRG titles) are copyrighted by the AMA (and 3M), so for
     # those we show only our own catalog label; MS-DRG titles and HCPCS Level II descriptions are
     # CMS's and public domain. See docs/data-licensing.md.
@@ -350,7 +392,7 @@ def _price(r: dict) -> dict:
     for k in ("gross", "cash", "min_rate", "max_rate", "neg_min", "neg_p25", "neg_median", "neg_p75", "neg_max"):
         if r.get(k) is not None:
             p[k] = _round(r[k])
-    for k in ("n_rates", "n_per_diem"):
+    for k in ("n_rates", "n_per_diem", "n_estimated"):
         if r.get(k):
             p[k] = r[k]
     if r.get("products"):
