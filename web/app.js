@@ -41,7 +41,16 @@ const STRINGS = {
     nonContracted: "If your plan has no contract here",
     hospitalCalls: "The hospital calls it",
     roles: { facility: "Hospital (facility) charge", professional: "Doctor's fee" },
-    rolesShort: { facility: "Hospital charge", professional: "Doctor's fee" },
+    rolesShort: { facility: "Hospital fee", professional: "Doctor's fee" },
+    totalSmall: "hospital + doctor",
+    onlyFee: { facility: "hospital fee only", professional: "doctor's fee only" },
+    missingFee: { facility: "Hospital fee: not published in this hospital's file", professional: "Doctor's fee: not in this hospital's file (doctors often bill separately)" },
+    partialTotal: "partial total",
+    noDollarRate: "This hospital doesn't publish a dollar rate for this selection. Its cash and list prices are below.",
+    groupPartial: "Only part of the total is published",
+    groupUnpriced: "No price published for this selection (cash or list price shown when available)",
+    cashShort: "cash price", listShort: "list price",
+    fullTotals: (n) => `${n} publish both the hospital and doctor fees`,
     settings: { inpatient: "hospital stay", outpatient: "outpatient", both: "" },
     notIncluded: "May be billed separately",
     notYourBill: "This is not what you'll pay. With insurance, your share depends on your plan's deductible, copay and coinsurance. Without insurance, ask the hospital about its financial assistance program, you may qualify for a discount or free care.",
@@ -118,7 +127,16 @@ const STRINGS = {
     nonContracted: "Si su plan no tiene contrato aquí",
     hospitalCalls: "El hospital lo llama",
     roles: { facility: "Cargo del hospital", professional: "Honorarios del médico" },
-    rolesShort: { facility: "Cargo del hospital", professional: "Honorarios del médico" },
+    rolesShort: { facility: "Tarifa del hospital", professional: "Honorarios del médico" },
+    totalSmall: "hospital + médico",
+    onlyFee: { facility: "solo tarifa del hospital", professional: "solo honorarios del médico" },
+    missingFee: { facility: "Tarifa del hospital: no aparece en el archivo de este hospital", professional: "Honorarios del médico: no aparecen en el archivo de este hospital (los médicos suelen cobrar aparte)" },
+    partialTotal: "total parcial",
+    noDollarRate: "Este hospital no publica una tarifa en dólares para esta selección. Abajo se muestran sus precios en efectivo y de lista.",
+    groupPartial: "Solo se publica una parte del total",
+    groupUnpriced: "Sin precio publicado para esta selección (se muestra el precio en efectivo o de lista si existe)",
+    cashShort: "precio en efectivo", listShort: "precio de lista",
+    fullTotals: (n) => `${n} publican la tarifa del hospital y los honorarios del médico`,
     settings: { inpatient: "hospitalización", outpatient: "ambulatorio", both: "" },
     notIncluded: "Se puede cobrar aparte",
     notYourBill: "Esto no es lo que usted pagará. Con seguro, su parte depende del deducible, copago y coseguro de su plan. Sin seguro, pregunte al hospital por su programa de asistencia financiera; podría calificar para un descuento o atención gratuita.",
@@ -168,7 +186,6 @@ const state = {
   services: [], codes: null, hospitals: [], byCcn: new Map(), zips: null, meta: null,
   item: null,          // the selected service or code, in service shape
   insurance: "typical",
-  comp: 0,             // which bill (component) the list and map compare
   zip: "", distance: 25, sort: "price",
   map: null, mapReady: null, lastRows: [], activeCcn: null,
 };
@@ -218,12 +235,22 @@ function priceFor(rec) {
   if (ins.startsWith("product:")) return rec.products?.[ins.slice(8)] ?? null;
   return rec.insurers?.[ins] ?? null;
 }
-/** The hospital's record for the bill being compared. Only one kind of bill is ranked at a
- *  time: a doctor's fee is never compared with another hospital's facility charge. */
-function recordFor(item, ccn) {
-  const comp = item.components[state.comp] || item.components[0];
-  const rec = comp.byCcn.get(ccn);
-  return rec ? { comp, rec } : null;
+/** Every bill a hospital publishes for the selected item (hospital fee, doctor's fee, ...), each
+ *  with its price under the current insurance filter. People pay the sum, so rows() adds the
+ *  bills up, and flags a hospital whose file is missing one of them. */
+function partsFor(item, ccn) {
+  return item.components.map((comp) => {
+    const rec = comp.byCcn.get(ccn) || null;
+    return { comp, rec, price: rec ? priceFor(rec) : null };
+  });
+}
+/** Best cash/list price to show for a hospital with no price under the current filter. */
+function fallbackFor(r) {
+  for (const key of ["cash", "gross"]) {
+    const p = r.parts.find((x) => x.rec?.[key] != null);
+    if (p) return { key, value: p.rec[key] };
+  }
+  return null;
 }
 function quantile(sorted, q) {
   if (!sorted.length) return null;
@@ -378,7 +405,6 @@ async function selectCode(type, code) {
   afterSelect();
 }
 function afterSelect() {
-  state.comp = 0;
   buildInsuranceOptions();
   render();
   writeHash();
@@ -547,11 +573,18 @@ function rows() {
   const origin = state.zip && state.zips?.[state.zip];
   const out = [];
   for (const h of state.hospitals) {
-    const found = state.item ? recordFor(state.item, h.ccn) : null;
-    const price = found ? priceFor(found.rec) : null;
     const dist = origin ? haversineMiles(origin, [h.lat, h.lon]) : null;
     if (dist != null && state.distance && dist > state.distance) continue;
-    out.push({ h, found, price, dist });
+    const parts = state.item ? partsFor(state.item, h.ccn) : [];
+    const priced = parts.filter((p) => p.price != null);
+    const price = priced.length ? priced.reduce((sum, p) => sum + p.price, 0) : null;
+    // total: every bill priced. partial: some. unpriced: it publishes the service but no price
+    // under this filter (e.g. insurer rates only as a percent of charges). none: publishes nothing.
+    const kind = !parts.length ? "none"
+      : priced.length === parts.length ? "total"
+      : priced.length ? "partial"
+      : parts.some((p) => p.rec) ? "unpriced" : "none";
+    out.push({ h, parts, price, kind, dist });
   }
   return out;
 }
@@ -566,16 +599,22 @@ function render() {
   if (!state.item) { drawMarkers([]); return; }
 
   const all = rows();
-  const priced = all.filter((r) => r.price != null).sort((a, b) => a.price - b.price);
+  const totals = all.filter((r) => r.kind === "total").sort((a, b) => a.price - b.price);
+  const partials = all.filter((r) => r.kind === "partial").sort((a, b) => a.price - b.price);
+  const unpriced = all.filter((r) => r.kind === "unpriced");
+  // Rank and colour on complete totals (hospital + doctor) whenever any hospital has them, so a
+  // hospital whose file omits the doctor's fee never looks cheap next to one that includes it.
+  const basisKind = totals.length ? "total" : "partial";
+  const priced = basisKind === "total" ? totals : partials;
   const sorted = priced.map((r) => r.price);
   const lo = quantile(sorted, 0.25), hi = quantile(sorted, 0.75), med = quantile(sorted, 0.5);
   const cut1 = quantile(sorted, 1 / 3), cut2 = quantile(sorted, 2 / 3);
-  for (const r of all) r.band = r.price == null ? "none" : r.price <= cut1 ? "low" : r.price <= cut2 ? "mid" : "high";
+  for (const r of all) r.band = r.kind !== basisKind ? "none" : r.price <= cut1 ? "low" : r.price <= cut2 ? "mid" : "high";
 
   const title = document.createElement("h2");
   title.textContent = name(state.item.name);
   summary.appendChild(title);
-  if (state.item.category) {
+  if (state.item.kind === "code" && state.item.category) {
     const cat = document.createElement("p");
     cat.textContent = `${S.categoryLabel}: ${state.item.category}`;
     summary.appendChild(cat);
@@ -585,14 +624,14 @@ function render() {
     note.textContent = S.autoLabelNote;
     summary.appendChild(note);
   }
-  if (state.item.components.length > 1) summary.appendChild(componentSwitch());
   if (priced.length) {
     const big = document.createElement("div");
     big.className = "big";
     big.textContent = priced.length > 1 ? S.mostRates(money(lo), money(hi)) : money(med);
     summary.appendChild(big);
     const p = document.createElement("p");
-    p.textContent = `${S.typicalIs(money(med))} · ${S.withPrice(priced.length, all.length)}`;
+    p.textContent = `${S.typicalIs(money(med))} · ${S.withPrice(totals.length + partials.length, all.length)}`;
+    if (state.item.components.length > 1) p.textContent += ` · ${S.fullTotals(totals.length)}`;
     summary.appendChild(p);
   }
   if (state.zip && !state.zips?.[state.zip]) {
@@ -622,7 +661,7 @@ function render() {
       return { r, quality };
     })
     .filter((x) => x.quality != null && x.quality >= 3);
-  const bestValueCcn = priced.length > 1 && scored.length
+  const bestValueCcn = basisKind === "total" && priced.length > 1 && scored.length
     ? scored.reduce((a, b) => (b.quality > a.quality || (b.quality === a.quality && b.r.price < a.r.price)) ? b : a).r.h.ccn
     : null;
 
@@ -632,7 +671,15 @@ function render() {
     ? [byDistance[bestValueIdx], ...byDistance.slice(0, bestValueIdx), ...byDistance.slice(bestValueIdx + 1)]
     : byDistance;
 
-  if (!ordered.length) {
+  const byDistOrName = (rs) => (state.zip && state.zips?.[state.zip]
+    ? [...rs].sort((a, b) => a.dist - b.dist)
+    : [...rs].sort((a, b) => a.h.name.localeCompare(b.h.name)));
+  const sections = [
+    { rows: ordered, heading: null },
+    { rows: basisKind === "total" ? partials : [], heading: S.groupPartial },
+    { rows: byDistOrName(unpriced), heading: S.groupUnpriced },
+  ];
+  if (!sections.some((sec) => sec.rows.length)) {
     const origin = state.zip && state.zips?.[state.zip];
     const outOfCoverage = origin && !state.hospitals.some((h) => haversineMiles(origin, [h.lat, h.lon]) <= 60);
     const li = document.createElement("li");
@@ -640,56 +687,70 @@ function render() {
     li.textContent = outOfCoverage ? S.outOfCoverage : S.noResults;
     list.appendChild(li);
   }
-  for (const r of ordered) {
-    const li = document.createElement("li");
-    const b = document.createElement("button");
-    b.type = "button";
-    b.innerHTML = `<i class="dot ${r.band}" aria-hidden="true"></i><span><span class="name"></span><br><span class="sub"></span><span class="ratings"></span></span><span class="price"></span>`;
-    b.querySelector(".name").textContent = titleCase(r.h.name);
-    const bits = [titleCase(r.h.city), r.dist != null ? S.miles(r.dist) : null];
-    b.querySelector(".sub").textContent = bits.filter(Boolean).join(" · ");
-    const ratings = b.querySelector(".ratings");
-    const addRating = (label, n) => {
-      if (n == null) return;
-      if (ratings.childNodes.length) ratings.append(" · ");
-      const span = document.createElement("span");
-      span.textContent = `${label} ${starGlyphs(n)}`;
-      span.title = S.stars(n);
-      ratings.append(span);
-    };
-    addRating(S.listCms, r.h.cms_star_rating);
-    addRating(S.listExperience, r.h.hcahps_star);
-    b.querySelector(".price").textContent = money(r.price);
-    if (r.h.ccn === bestValueCcn) {
-      const badge = document.createElement("span");
-      badge.className = "best-value";
-      badge.textContent = S.bestValue;
-      badge.title = S.bestValueHint;
-      b.querySelector(".name").after(badge);
+  for (const sec of sections) {
+    if (!sec.rows.length) continue;
+    if (sec.heading) {
+      const h3 = document.createElement("li");
+      h3.className = "group-title";
+      h3.textContent = sec.heading;
+      list.appendChild(h3);
     }
-    b.addEventListener("click", () => openCard(r.h.ccn));
-    li.appendChild(b);
-    list.appendChild(li);
+    for (const r of sec.rows) list.appendChild(listItem(r, bestValueCcn));
   }
-  drawMarkers(ordered);
+  drawMarkers(sections.flatMap((sec) => sec.rows));
 }
 
-/** Buttons to choose which bill to compare, e.g. "Hospital charge" vs "Doctor's fee". */
-function componentSwitch() {
+/** What to show in a row's price column: the total, a partial price with what's missing, or the
+ *  cash/list price for a hospital that publishes no price under the current filter. */
+function priceCell(r) {
   const S = STRINGS[state.lang];
-  const wrap = document.createElement("div");
-  wrap.className = "switch";
-  wrap.setAttribute("role", "group");
-  state.item.components.forEach((comp, i) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    const setting = S.settings[comp.setting] ? ` · ${S.settings[comp.setting]}` : "";
-    b.textContent = (S.rolesShort[comp.role] || comp.role) + setting;
-    b.setAttribute("aria-pressed", String(i === state.comp));
-    b.addEventListener("click", () => { state.comp = i; render(); });
-    wrap.appendChild(b);
-  });
-  return wrap;
+  if (r.kind === "total") return { text: money(r.price), small: r.parts.length > 1 ? S.totalSmall : null };
+  if (r.kind === "partial") {
+    const only = r.parts.find((p) => p.price != null);
+    return { text: money(r.price), small: S.onlyFee[only.comp.role] || S.partialTotal };
+  }
+  const fb = fallbackFor(r);
+  return fb ? { text: money(fb.value), small: fb.key === "cash" ? S.cashShort : S.listShort } : { text: S.notPublished, small: null };
+}
+
+function listItem(r, bestValueCcn) {
+  const S = STRINGS[state.lang];
+  const li = document.createElement("li");
+  if (r.kind === "unpriced") li.className = "dim";
+  const b = document.createElement("button");
+  b.type = "button";
+  b.innerHTML = `<i class="dot ${r.band}" aria-hidden="true"></i><span><span class="name"></span><br><span class="sub"></span><span class="ratings"></span></span><span class="price"></span>`;
+  b.querySelector(".name").textContent = titleCase(r.h.name);
+  const bits = [titleCase(r.h.city), r.dist != null ? S.miles(r.dist) : null];
+  b.querySelector(".sub").textContent = bits.filter(Boolean).join(" · ");
+  const ratings = b.querySelector(".ratings");
+  const addRating = (label, n) => {
+    if (n == null) return;
+    if (ratings.childNodes.length) ratings.append(" · ");
+    const span = document.createElement("span");
+    span.textContent = `${label} ${starGlyphs(n)}`;
+    span.title = S.stars(n);
+    ratings.append(span);
+  };
+  addRating(S.listCms, r.h.cms_star_rating);
+  addRating(S.listExperience, r.h.hcahps_star);
+  const cell = priceCell(r), priceEl = b.querySelector(".price");
+  priceEl.textContent = cell.text;
+  if (cell.small) {
+    const small = document.createElement("small");
+    small.textContent = cell.small;
+    priceEl.append(small);
+  }
+  if (r.h.ccn === bestValueCcn) {
+    const badge = document.createElement("span");
+    badge.className = "best-value";
+    badge.textContent = S.bestValue;
+    badge.title = S.bestValueHint;
+    b.querySelector(".name").after(badge);
+  }
+  b.addEventListener("click", () => openCard(r.h.ccn));
+  li.appendChild(b);
+  return li;
 }
 
 /** A "(explain this)" toggle that reveals a short note. Safe inside a <summary>: it stops
@@ -726,7 +787,11 @@ function titleCase(s) {
 
 function openCard(ccn) {
   const S = STRINGS[state.lang], h = state.byCcn.get(ccn), item = state.item;
-  const found = recordFor(item, ccn);
+  const parts = partsFor(item, ccn);
+  const first = parts.find((p) => p.rec) || null;   // source date and range come from a published bill
+  const multi = item.components.length > 1;
+  const priced = parts.filter((p) => p.price != null);
+  const total = priced.length ? priced.reduce((sum, p) => sum + p.price, 0) : null;
   const body = $("card-body");
   body.innerHTML = "";
   const el = (tag, cls, text) => {
@@ -754,25 +819,42 @@ function openCard(ccn) {
   if (h.hipknee_compare) qrow(S.qualityHipKnee, S.compare[h.hipknee_compare]);
   if (quality.children.length) body.append(quality, el("p", "source", S.qualitySource));
 
-  const head = el("div", "headline");
-  const billLabel = found?.comp.role ? ` · ${S.rolesShort[found.comp.role]}` : "";
-  head.append(el("div", "what", `${name(item.name)}${billLabel} · ${
-    state.insurance === "typical" ? S.headline.typical : state.insurance === "cash" ? S.headline.cash : S.headline.plan + ": " + $("insurance").selectedOptions[0].textContent}`));
-  head.append(el("div", "amount", found ? (priceFor(found.rec) == null ? S.notPublished : money(priceFor(found.rec))) : S.notPublished));
-  if (found?.rec.neg_min != null && found.rec.n_rates > 1) {
-    const rangeDiv = el("div", "range");
-    rangeDiv.append(
-      document.createTextNode(S.rangeAcross(money(found.rec.neg_p25 ?? found.rec.neg_min), money(found.rec.neg_p75 ?? found.rec.neg_max), found.rec.n_rates)),
+  // The same "typical / cash / plan" range line is used under a single bill's headline and, for
+  // services with several bills, inside each bill's own section.
+  const rangeNode = (rec) => {
+    if (rec?.neg_min == null || !(rec.n_rates > 1)) return null;
+    const div = el("div", "range");
+    div.append(
+      document.createTextNode(S.rangeAcross(money(rec.neg_p25 ?? rec.neg_min), money(rec.neg_p75 ?? rec.neg_max), rec.n_rates)),
       explainToggle("range"),
     );
-    head.append(rangeDiv);
+    return div;
+  };
+
+  const head = el("div", "headline");
+  const billLabel = multi ? (priced.length === 0 ? "" : ` · ${priced.length === parts.length ? S.totalSmall : S.partialTotal}`)
+    : first?.comp.role ? ` · ${S.rolesShort[first.comp.role]}` : "";
+  head.append(el("div", "what", `${name(item.name)}${billLabel} · ${
+    state.insurance === "typical" ? S.headline.typical : state.insurance === "cash" ? S.headline.cash : S.headline.plan + ": " + $("insurance").selectedOptions[0].textContent}`));
+  head.append(el("div", "amount", total == null ? S.notPublished : money(total)));
+  if (multi) {
+    // What the total is made of, including any bill this hospital's file doesn't contain.
+    const breakdown = el("ul", "breakdown");
+    for (const p of parts) {
+      breakdown.append(el("li", null, p.price != null ? `${S.rolesShort[p.comp.role] || p.comp.role}: ${money(p.price)}` : S.missingFee[p.comp.role] || S.notPublished));
+    }
+    head.append(breakdown);
+  } else if (first) {
+    const r = rangeNode(first.rec);
+    if (r) head.append(r);
   }
+  if (total == null && first) head.append(el("div", "range", S.noDollarRate));
   body.append(head);
 
   for (const comp of item.components) {
     const rec = comp.byCcn.get(ccn);
     if (!rec) continue;
-    const wrap = el("div", item.components.length > 1 ? "component" : null);
+    const wrap = el("div", multi ? "component" : null);
     if (comp.role) {
       const setting = S.settings[comp.setting] ? ` (${S.settings[comp.setting]})` : "";
       wrap.append(el("h3", null, S.roles[comp.role] + setting));
@@ -780,6 +862,7 @@ function openCard(ccn) {
     const code = comp.codes.find((c) => c.type === rec.code_type && (c.code === rec.code || `${c.code}-1` === rec.code)) || comp.codes[0];
     wrap.append(el("div", "code", `${code.label ? code.label + " · " : ""}${rec.code_type || code.type} ${rec.code || code.code}`));
     if (rec.hospital_label) wrap.append(el("div", "code", `${S.hospitalCalls}: “${rec.hospital_label}”`));
+    if (multi) { const r = rangeNode(rec); if (r) wrap.append(r); }
 
     const table = el("table", "facts");
     const row = (label, value, explainKey) => {
@@ -842,7 +925,7 @@ function openCard(ccn) {
   }
   if (item.notes) body.append(el("div", "note", item.notes));
   body.append(el("div", "note", S.notYourBill));
-  const src = el("p", "source", S.source(date(found?.rec.source_date || h.source_date)) + " ");
+  const src = el("p", "source", S.source(date(first?.rec.source_date || h.source_date)) + " ");
   if (h.price_files?.[0]) {
     const a = el("a", null, S.sourceLink);
     a.href = h.price_files[0]; a.rel = "noopener"; a.target = "_blank";
@@ -970,7 +1053,7 @@ function drawMarkers(rowsIn) {
       properties: {
         ccn: r.h.ccn, color: BAND_COLORS[r.band], priced: r.price != null, sort: r.price != null ? 1 : 0,
         active: r.h.ccn === state.activeCcn,
-        label: `${titleCase(r.h.name)}${r.price != null ? " · " + money(r.price) : ""}`,
+        label: `${titleCase(r.h.name)}${r.price != null ? " · " + money(r.price) + (r.kind === "partial" ? "+" : "") : ""}`,
       },
     })),
   });
