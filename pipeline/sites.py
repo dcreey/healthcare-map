@@ -144,28 +144,30 @@ def run() -> None:
             kind, explicit = got if got else (None, True)
             # One name on many addresses ("Blessing Hospital" at a dozen offices) labels a health system's
             # locations rather than naming a hospital campus: a clinic, told apart by its street.
-            if kind and sum(1 for n, _ in sites if n == name) > 1:
+            repeated = bool(kind) and sum(1 for n, _ in sites if n == name) > 1
+            if repeated:
                 if kind == "campus":
                     kind = "clinic"
                 name = f"{name} - {street}"
             if kind:
-                by_address.setdefault((address_key(addr), addr), {}).setdefault(kind, []).append((name, explicit))
+                by_address.setdefault((address_key(addr), addr), {}).setdefault(kind, []).append((name, explicit, repeated))
         for (key, addr), kinds in by_address.items():
             at = hospital_at(addr)
             street, city, state, zip5 = split_address(addr)
             for kind, entries in kinds.items():
-                names, explicit = [n for n, _ in entries], any(e for _, e in entries)
+                names, explicit = [n for n, _, _ in entries], any(e for _, e, _ in entries)
+                repeated = any(r for _, _, r in entries)
                 name = sorted(set(names), key=lambda n: (len(n), n))[0] if kind != "campus" else names[0]
                 if at and not explicit:
                     # The hospital itself. If its file calls it something recognisable but different from
                     # CMS's name, that is its current name.
-                    if at in ccns and names.count(name) == 1 and sum(1 for n, _ in sites if n == name) == 1:
+                    if at in ccns and not repeated and names.count(name) == 1:
                         if same_hospital(name, cms_name[at]):
                             primary[at] = name
                     continue
                 if at and at not in ccns and kind not in KINDS:
                     continue
-                candidates.append({"mrf_url": url, "ccns": ccns, "at": at if at in ccns else None, "name": name, "kind": kind, "explicit": explicit,
+                candidates.append({"mrf_url": url, "ccns": ccns, "at": at if at in ccns else None, "name": name, "kind": kind, "explicit": explicit, "repeated": repeated,
                                    "address": addr, "street": street, "city": city, "state": state, "zip": zip5})
 
     geocoded = _geocode(candidates)
@@ -181,7 +183,8 @@ def run() -> None:
             # (but its file's name for it is still its current name).
             same = [k for k in c["ccns"] if same_hospital(c["name"], cms_name[k])]
             if same:
-                primary.setdefault(same[0], c["name"])
+                if not c["repeated"]:  # a name used at many addresses says nothing about what this hospital is called
+                    primary.setdefault(same[0], c["name"])
                 continue
             if any((_miles(h_by[k][5], h_by[k][6], lat, lon) < 0.4 and not approx) or (approx and h_by[k][4][:5] == c["zip"])
                    for k in c["ccns"]):
@@ -255,7 +258,8 @@ def attach(hospitals: list[dict]) -> None:
             site["approx"] = True
         by_parent.setdefault(parent, []).append(site)
     for h in hospitals:
-        if h["ccn"] in names and "cms_name" not in h:
+        h["name"] = h.pop("cms_name", h["name"])  # start again from CMS's name, so this can be re-run
+        if h["ccn"] in names:
             squash = lambda x: re.sub(r"[^a-z0-9]", "", x.lower())
             if squash(h["name"]) != squash(names[h["ccn"]]):
                 h["cms_name"] = h["name"]  # only a real rename: not just CMS's capitals

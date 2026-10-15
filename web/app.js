@@ -84,6 +84,9 @@ const STRINGS = {
     alsoCovers: "The same price file also covers:",
     cmsListedAs: (n) => `CMS lists this hospital as ${n}.`,
     approxPin: "The pin is placed by ZIP code, so the exact spot may be off.",
+    combinedTitle: "Hospital fee + doctor's fee",
+    noFacilityNote: (kind) => `No hospital fee here: a ${kind.toLowerCase()} doesn't charge one, so only the doctor's fee is shown.`,
+    doctorOnlySmall: "doctor's fee only",
     partialNote: (missing) => `Only part of the total: ${missing} isn't in this hospital's file, so your total will be higher.`,
     missingShort: { facility: "the hospital fee", professional: "the doctor's fee" },
     caseLabel: "Show",
@@ -221,6 +224,9 @@ const STRINGS = {
     alsoCovers: "El mismo archivo de precios también cubre:",
     cmsListedAs: (n) => `CMS registra este hospital como ${n}.`,
     approxPin: "El marcador se ubica por código postal, por lo que el lugar exacto puede variar.",
+    combinedTitle: "Tarifa del hospital + tarifa del médico",
+    noFacilityNote: (kind) => `Aquí no hay tarifa de hospital: ${kind.toLowerCase()} no la cobra, por lo que solo se muestra la tarifa del médico.`,
+    doctorOnlySmall: "solo tarifa del médico",
     partialNote: (missing) => `Solo una parte del total: ${missing} no está en el archivo de este hospital, así que su total será mayor.`,
     missingShort: { facility: "la tarifa del hospital", professional: "los honorarios del médico" },
     caseLabel: "Mostrar",
@@ -462,6 +468,11 @@ function partsFor(item, ccn) {
 }
 /** The id prices are keyed by: a site (campus, emergency department, unit) shares its hospital's price file. */
 const priceId = (h) => h.priceCcn || h.ccn;
+/** A clinic or urgent care site has no hospital (facility) fee: only the doctor's fee applies. */
+const NO_FACILITY = new Set(["clinic", "urgent"]);
+const billsFor = (h, parts) => (NO_FACILITY.has(h.kind) ? parts.filter((p) => p.key !== "facility") : parts);
+/** Hospitals' own wording sometimes carries HTML entities ("D&amp;C"). */
+const plainText = (t) => (/[&<]/.test(t || "") ? new DOMParser().parseFromString(t, "text/html").documentElement.textContent : t);
 /** Kinds of place that make sense for what's selected: nobody has a baby at a clinic. */
 const defaultKinds = (item) => new Set(item ? item.siteKinds || ["hospital"] : ["hospital"]);
 /** Start a new selection from its default kinds, unless a shared link named some. */
@@ -980,7 +991,8 @@ function rows() {
   }
   state.estInfo = null;
   if (state.item && state.estimate) estimateMissingFees(list);
-  return list.map(({ h, dist, parts }) => {
+  return list.map(({ h, dist, parts: allParts }) => {
+    const parts = billsFor(h, allParts);
     const priced = parts.filter((p) => p.price != null);
     const price = priced.length ? priced.reduce((sum, p) => sum + p.price, 0) : null;
     // total: every bill priced. partial: some. unpriced: it publishes the service but no price
@@ -1209,7 +1221,7 @@ function priceCell(r) {
   const S = STRINGS[state.lang];
   if (r.kind === "total") {
     if (r.estimated) return { text: "≈" + money(r.price), small: S.estimatedSmall(r.estKeys) };
-    return { text: money(r.price), small: r.parts.length > 2 ? S.totalAddons : r.parts.length > 1 ? S.totalSmall : null };
+    return { text: money(r.price), small: r.parts.length > 2 ? S.totalAddons : r.parts.length > 1 ? S.totalSmall : NO_FACILITY.has(r.h.kind) ? S.doctorOnlySmall : null };
   }
   if (r.kind === "partial") {
     const gone = r.parts.filter((p) => p.price == null).map((p) => missingName(p.comp));
@@ -1371,10 +1383,107 @@ function closeCard() {
   highlight(null);
 }
 
+/** One section for a procedure billed in several parts (hospital fee + doctor's fee, plus any add-ons ticked):
+ *  a row per kind of price giving the total with each part inline, and one list of insurer rates that
+ *  adds the parts up. Estimated parts have no published rates, so they only appear in the typical row. */
+function combinedSection(parts, item, pid, el, rangeNode) {
+  const S = STRINGS[state.lang];
+  const wrap = el("div", "component combined");
+  wrap.append(el("h3", null, S.combinedTitle));
+  const label = (p) => shortName(p.comp).toLowerCase();
+  const published = parts.filter((p) => p.rec);
+  for (const p of published) {
+    const rec = p.rec;
+    const code = p.comp.codes.find((c) => c.type === rec.code_type && (c.code === rec.code || `${c.code}-1` === rec.code)) || p.comp.codes[0];
+    const setting = S.settings[p.comp.setting] ? ` (${S.settings[p.comp.setting]})` : "";
+    wrap.append(el("div", "code", `${shortName(p.comp)}${setting}: ${code.label ? code.label + " · " : ""}${rec.code_type || code.type} ${rec.code || code.code}`));
+    if (rec.hospital_label) wrap.append(el("div", "code", `${S.hospitalCalls}: “${plainText(rec.hospital_label)}”`));
+    const r = rangeNode(rec);
+    if (r) wrap.append(r);
+  }
+  // A value with the parts that make it up: "$5,900  $4,273 hospital fee + $1,627 doctor's fee".
+  const cell = (values, missing = S.notInFile) => {   // values: [part, number|null][]
+    const have = values.filter(([, v]) => v != null);
+    if (!have.length) return null;
+    const td = el("td", null);
+    td.append(el("strong", null, money(have.reduce((t, [, v]) => t + v, 0))));
+    const line = el("div", "breakdown");
+    values.forEach(([p, v], i) => {
+      if (i) line.append(" + ");
+      line.append(v != null ? `${p.est ? "≈" : ""}${money(v)} ${label(p)}` : `${missing.toLowerCase()} (${label(p)})`);
+    });
+    td.append(line);
+    return td;
+  };
+  const table = el("table", "facts");
+  const row = (title, values, explainKey, missing) => {
+    const td = cell(values, missing);
+    const tr = document.createElement("tr");
+    const th = el("th", null, title);
+    if (explainKey) th.append(explainToggle(explainKey));
+    tr.append(th, td || el("td", null, S.notPublished));
+    table.append(tr);
+  };
+  row(S.headline.typical, parts.map((p) => [p, p.typ]), "typical");
+  row(S.cashPrice, parts.map((p) => [p, p.rec ? p.rec.cash ?? null : null]), "cash", S.notPublished);
+  if (parts.some((p) => p.rec?.gross != null)) row(S.listPrice, parts.map((p) => [p, p.rec ? p.rec.gross ?? null : null]), "list", S.notPublished);
+  for (const p of published) {
+    if (p.rec.medicare) {
+      const tr = document.createElement("tr");
+      const th = el("th", null, `${S.medicarePaid(p.rec.medicare.year)} (${label(p)})`);
+      th.append(explainToggle("medicare"));
+      tr.append(th, el("td", null, money(p.rec.medicare.avg_paid)));
+      table.append(tr);
+    } else if (item.medicareNational && p.key === "facility") {
+      const tr = document.createElement("tr");
+      const th = el("th", null, `${S.medicareNational(item.medicareNational.year)} (${label(p)})`);
+      th.append(explainToggle("medicare"));
+      tr.append(th, el("td", null, money(item.medicareNational.avg_paid)));
+      table.append(tr);
+    }
+  }
+  wrap.append(table);
+  for (const p of published) {
+    if (p.rec.n_estimated) wrap.append(el("p", "source", S.estimatedNote(p.rec.n_estimated, p.rec.n_rates)));
+    if (p.rec.n_per_diem) wrap.append(el("p", "source", S.perDiem(p.rec.n_per_diem)));
+  }
+
+  // Insurer by insurer: each plan's hospital fee and doctor's fee added together.
+  const keys = new Set();
+  for (const p of published) for (const k of Object.keys(p.rec.insurers || {})) if (!k.startsWith("Other|")) keys.add(k);
+  const ncParts = published.map((p) => ({ nc: outOfNetworkFor(p.rec), floor: highestListed(p.rec) }));
+  const ncKnown = ncParts.filter((x) => x.nc != null || x.floor != null);
+  if (keys.size || ncKnown.length) {
+    const det = el("details", "insurers");
+    const summary = el("summary", null, S.allInsurers);
+    summary.append(explainToggle("insurers"));
+    det.append(summary);
+    const tbl = el("table", "facts");
+    const entries = [...keys].map((k) => [k, parts.map((p) => [p, p.rec?.insurers?.[k] ?? null])])
+      .sort((a, b) => a[1].reduce((t, [, v]) => t + (v ?? 0), 0) - b[1].reduce((t, [, v]) => t + (v ?? 0), 0));
+    for (const [k, values] of entries) {
+      const [insurer, product] = k.split("|");
+      const tr = document.createElement("tr");
+      tr.append(el("th", null, `${insurer} · ${S.products[product] || product}`), cell(values));
+      tbl.append(tr);
+    }
+    const last = document.createElement("tr");
+    const th = el("th", null, S.outOfState);
+    th.append(explainToggle("nonContracted"));
+    const complete = published.length === parts.length && ncParts.every((x) => x.nc != null);
+    const total = ncKnown.reduce((t, x) => t + (x.nc ?? x.floor), 0);
+    last.append(th, el("td", null, !ncKnown.length ? S.notListed : (complete ? "" : S.floorOnly) + money(total)));
+    tbl.append(last);
+    det.append(tbl);
+    wrap.append(det);
+  }
+  return wrap;
+}
+
 function openCard(ccn) {
   const S = STRINGS[state.lang], h = state.byCcn.get(ccn), item = state.item;
   const pid = priceId(h);
-  const parts = state.lastRows?.find((r) => r.h.ccn === ccn)?.parts || partsFor(item, pid);
+  const parts = state.lastRows?.find((r) => r.h.ccn === ccn)?.parts || billsFor(h, partsFor(item, pid));
   const first = parts.find((p) => p.rec) || null;   // source date and range come from a published bill
   const multi = parts.length > 1;
   const priced = parts.filter((p) => p.price != null);
@@ -1399,6 +1508,9 @@ function openCard(ccn) {
     note.append(go);
     body.append(note);
     if (h.approx) body.append(el("p", "source", S.approxPin));
+    if (NO_FACILITY.has(h.kind) && item.components.some((c) => c.role === "facility")) {
+      body.append(el("p", "site-note", S.noFacilityNote(S.kindTags[h.kind])));
+    }
   } else {
     if (h.cms_name) body.append(el("p", "source", S.cmsListedAs(titleCase(h.cms_name))));
     const others = state.hospitals.filter((x) => x.parentCcn === h.ccn);
@@ -1493,17 +1605,18 @@ function openCard(ccn) {
   if (total == null && first) head.append(el("div", "range", S.noDollarRate));
   body.append(head);
 
-  for (const comp of item.components) {
+  if (multi) body.append(combinedSection(parts, item, pid, el, rangeNode));
+  for (const comp of multi ? [] : item.components) {
     const rec = comp.byCcn.get(pid);
-    if (!rec) continue;
+    if (!rec || (NO_FACILITY.has(h.kind) && comp.role === "facility")) continue;
     const wrap = el("div", multi ? "component" : null);
     if (comp.role) {
-      const setting = S.settings[comp.setting] ? ` (${S.settings[comp.setting]})` : "";
+      const setting = S.settings[comp.setting] && !NO_FACILITY.has(h.kind) ? ` (${S.settings[comp.setting]})` : "";
       wrap.append(el("h3", null, (S.roles[comp.role] || name(comp.name)) + setting));
     }
     const code = comp.codes.find((c) => c.type === rec.code_type && (c.code === rec.code || `${c.code}-1` === rec.code)) || comp.codes[0];
     wrap.append(el("div", "code", `${code.label ? code.label + " · " : ""}${rec.code_type || code.type} ${rec.code || code.code}`));
-    if (rec.hospital_label) wrap.append(el("div", "code", `${S.hospitalCalls}: “${rec.hospital_label}”`));
+    if (rec.hospital_label) wrap.append(el("div", "code", `${S.hospitalCalls}: “${plainText(rec.hospital_label)}”`));
     if (multi) { const r = rangeNode(rec); if (r) wrap.append(r); }
 
     const table = el("table", "facts");
