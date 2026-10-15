@@ -79,6 +79,7 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .filters label span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 2px; }
 .filters select, .filters input { padding: 8px 10px; }
 
+.hospital-filter { grid-column: 1 / -1; }
 .summary:empty { display: none; }
 .summary { background: var(--accent-soft); border-radius: var(--radius); padding: 12px 14px; }
 .summary h2 { margin: 0 0 4px; font-size: 18px; }

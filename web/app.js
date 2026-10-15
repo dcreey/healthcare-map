@@ -45,6 +45,10 @@ const STRINGS = {
     totalSmall: "hospital + doctor",
     onlyFee: { facility: "hospital fee only", professional: "doctor's fee only" },
     missingFee: { facility: "Hospital fee: not published in this hospital's file", professional: "Doctor's fee: not in this hospital's file (doctors often bill separately)" },
+    hospitalLabel: "Hospital",
+    hospitalPlaceholder: "Filter by hospital name or city",
+    noHospitalMatch: (q) => `No hospital matching “${q}” in this view.`,
+    groupNone: "Doesn't publish a price for this service",
     partialTotal: "partial total",
     noDollarRate: "This hospital doesn't publish a dollar rate for this selection. Its cash and list prices are below.",
     groupPartial: "Only part of the total is published",
@@ -131,6 +135,10 @@ const STRINGS = {
     totalSmall: "hospital + médico",
     onlyFee: { facility: "solo tarifa del hospital", professional: "solo honorarios del médico" },
     missingFee: { facility: "Tarifa del hospital: no aparece en el archivo de este hospital", professional: "Honorarios del médico: no aparecen en el archivo de este hospital (los médicos suelen cobrar aparte)" },
+    hospitalLabel: "Hospital",
+    hospitalPlaceholder: "Filtrar por nombre de hospital o ciudad",
+    noHospitalMatch: (q) => `Ningún hospital coincide con “${q}” en esta vista.`,
+    groupNone: "No publica un precio para este servicio",
     partialTotal: "total parcial",
     noDollarRate: "Este hospital no publica una tarifa en dólares para esta selección. Abajo se muestran sus precios en efectivo y de lista.",
     groupPartial: "Solo se publica una parte del total",
@@ -186,7 +194,7 @@ const state = {
   services: [], codes: null, hospitals: [], byCcn: new Map(), zips: null, meta: null,
   item: null,          // the selected service or code, in service shape
   insurance: "typical",
-  zip: "", distance: 25, sort: "price",
+  zip: "", distance: 25, sort: "price", hospQuery: "",
   map: null, mapReady: null, lastRows: [], activeCcn: null,
 };
 
@@ -244,6 +252,12 @@ function partsFor(item, ccn) {
     return { comp, rec, price: rec ? priceFor(rec) : null };
   });
 }
+/** Every word typed in the Hospital box must appear in the hospital's name or city. */
+function matchesHospital(h) {
+  if (!state.hospQuery) return true;
+  const hay = fold(`${h.name} ${h.city}`);
+  return fold(state.hospQuery).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
 /** Best cash/list price to show for a hospital with no price under the current filter. */
 function fallbackFor(r) {
   for (const key of ["cash", "gross"]) {
@@ -282,6 +296,7 @@ async function init() {
   applyLang();
   buildInsuranceOptions();
   if (params.get("ins")) state.insurance = params.get("ins");
+  if (params.get("h")) { state.hospQuery = params.get("h"); $("hospital").value = state.hospQuery; }
   if (params.get("dist") !== null) { state.distance = Number(params.get("dist")) || 0; $("distance").value = state.distance || ""; }
   if (params.get("zip")) {
     state.zip = params.get("zip"); $("zip").value = state.zip;
@@ -368,11 +383,17 @@ async function loadZip3(item, zip3s) {
   prepare(item);
   return true;
 }
+/** ZIP3s of the hospitals matching the Hospital box, so one far from the map's current view still
+ *  has its prices loaded (otherwise it would wrongly look like it publishes nothing). */
+function hospitalZip3s() {
+  if (!state.hospQuery) return [];
+  return [...new Set(state.hospitals.filter(matchesHospital).map((h) => h.zip.slice(0, 3)))].slice(0, 40);
+}
 async function loadNearbyShards() {
   const item = state.item;
   const center = searchCenter();
   if (!item || !center) return false;
-  return loadZip3(item, zip3sToLoad(center));
+  return loadZip3(item, [...new Set([...zip3sToLoad(center), ...hospitalZip3s()])]);
 }
 
 async function selectService(id) {
@@ -598,10 +619,14 @@ function render() {
   summary.innerHTML = "";
   if (!state.item) { drawMarkers([]); return; }
 
-  const all = rows();
-  const totals = all.filter((r) => r.kind === "total").sort((a, b) => a.price - b.price);
-  const partials = all.filter((r) => r.kind === "partial").sort((a, b) => a.price - b.price);
-  const unpriced = all.filter((r) => r.kind === "unpriced");
+  // Prices, colours and the summary are judged against every hospital in range; the Hospital box
+  // only narrows which of them the list and map show.
+  const universe = rows();
+  const all = universe.filter((r) => matchesHospital(r.h));
+  const totals = universe.filter((r) => r.kind === "total").sort((a, b) => a.price - b.price);
+  const partials = universe.filter((r) => r.kind === "partial").sort((a, b) => a.price - b.price);
+  const unpriced = universe.filter((r) => r.kind === "unpriced");
+  const inView = (rs) => rs.filter((r) => matchesHospital(r.h));
   // Rank and colour on complete totals (hospital + doctor) whenever any hospital has them, so a
   // hospital whose file omits the doctor's fee never looks cheap next to one that includes it.
   const basisKind = totals.length ? "total" : "partial";
@@ -609,7 +634,7 @@ function render() {
   const sorted = priced.map((r) => r.price);
   const lo = quantile(sorted, 0.25), hi = quantile(sorted, 0.75), med = quantile(sorted, 0.5);
   const cut1 = quantile(sorted, 1 / 3), cut2 = quantile(sorted, 2 / 3);
-  for (const r of all) r.band = r.kind !== basisKind ? "none" : r.price <= cut1 ? "low" : r.price <= cut2 ? "mid" : "high";
+  for (const r of universe) r.band = r.kind !== basisKind ? "none" : r.price <= cut1 ? "low" : r.price <= cut2 ? "mid" : "high";
 
   const title = document.createElement("h2");
   title.textContent = name(state.item.name);
@@ -630,7 +655,7 @@ function render() {
     big.textContent = priced.length > 1 ? S.mostRates(money(lo), money(hi)) : money(med);
     summary.appendChild(big);
     const p = document.createElement("p");
-    p.textContent = `${S.typicalIs(money(med))} · ${S.withPrice(totals.length + partials.length, all.length)}`;
+    p.textContent = `${S.typicalIs(money(med))} · ${S.withPrice(totals.length + partials.length, universe.length)}`;
     if (state.item.components.length > 1) p.textContent += ` · ${S.fullTotals(totals.length)}`;
     summary.appendChild(p);
   }
@@ -641,9 +666,10 @@ function render() {
   }
 
   const sortField = state.sort === "rating" ? "cms_star_rating" : state.sort === "experience" ? "hcahps_star" : null;
+  const shown = inView(priced);
   const byQuality = sortField
-    ? [...priced].sort((a, b) => (b.h[sortField] ?? -1) - (a.h[sortField] ?? -1) || a.price - b.price)
-    : priced;
+    ? [...shown].sort((a, b) => (b.h[sortField] ?? -1) - (a.h[sortField] ?? -1) || a.price - b.price)
+    : shown;
   const byDistance = state.zip && state.zips?.[state.zip] && !sortField
     ? [...byQuality].sort((a, b) => a.dist - b.dist)
     : byQuality;
@@ -676,15 +702,17 @@ function render() {
     : [...rs].sort((a, b) => a.h.name.localeCompare(b.h.name)));
   const sections = [
     { rows: ordered, heading: null },
-    { rows: basisKind === "total" ? partials : [], heading: S.groupPartial },
-    { rows: byDistOrName(unpriced), heading: S.groupUnpriced },
+    { rows: basisKind === "total" ? inView(partials) : [], heading: S.groupPartial },
+    { rows: byDistOrName(inView(unpriced)), heading: S.groupUnpriced },
+    // Only while looking for a specific hospital: say plainly that it publishes nothing here.
+    { rows: state.hospQuery ? byDistOrName(all.filter((r) => r.kind === "none")) : [], heading: S.groupNone },
   ];
   if (!sections.some((sec) => sec.rows.length)) {
     const origin = state.zip && state.zips?.[state.zip];
     const outOfCoverage = origin && !state.hospitals.some((h) => haversineMiles(origin, [h.lat, h.lon]) <= 60);
     const li = document.createElement("li");
     li.className = "empty";
-    li.textContent = outOfCoverage ? S.outOfCoverage : S.noResults;
+    li.textContent = state.hospQuery ? S.noHospitalMatch(state.hospQuery) : outOfCoverage ? S.outOfCoverage : S.noResults;
     list.appendChild(li);
   }
   for (const sec of sections) {
@@ -709,6 +737,7 @@ function priceCell(r) {
     const only = r.parts.find((p) => p.price != null);
     return { text: money(r.price), small: S.onlyFee[only.comp.role] || S.partialTotal };
   }
+  if (r.kind === "none") return { text: S.notPublished, small: null };
   const fb = fallbackFor(r);
   return fb ? { text: money(fb.value), small: fb.key === "cash" ? S.cashShort : S.listShort } : { text: S.notPublished, small: null };
 }
@@ -716,7 +745,7 @@ function priceCell(r) {
 function listItem(r, bestValueCcn) {
   const S = STRINGS[state.lang];
   const li = document.createElement("li");
-  if (r.kind === "unpriced") li.className = "dim";
+  if (r.kind === "unpriced" || r.kind === "none") li.className = "dim";
   const b = document.createElement("button");
   b.type = "button";
   b.innerHTML = `<i class="dot ${r.band}" aria-hidden="true"></i><span><span class="name"></span><br><span class="sub"></span><span class="ratings"></span></span><span class="price"></span>`;
@@ -1044,7 +1073,7 @@ function drawMarkers(rowsIn) {
   if (!src) return;
   // No service picked yet: show every hospital as context. Once one is picked, the map shows
   // exactly the hospitals in the results list below it — nothing else, even if that's zero.
-  const items = state.item ? rowsIn : state.hospitals.map((h) => ({ h, price: null, band: "none" }));
+  const items = state.item ? rowsIn : state.hospitals.filter(matchesHospital).map((h) => ({ h, price: null, band: "none" }));
   src.setData({
     type: "FeatureCollection",
     features: items.map((r) => ({
@@ -1101,12 +1130,23 @@ function highlight(ccn) {
 
 // --- wiring ----------------------------------------------------------------------------
 
+/** Zoom the map to the hospitals matching the Hospital box. */
+function fitToHospitalMatches() {
+  if (!state.map || !state.hospQuery) return;
+  const hs = state.hospitals.filter(matchesHospital);
+  if (!hs.length) return;
+  const lons = hs.map((h) => h.lon), lats = hs.map((h) => h.lat);
+  state.map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+    { padding: 60, maxZoom: 13, duration: 400 });
+}
+
 function writeHash() {
   const p = new URLSearchParams();
   if (state.item) p.set(state.item.kind === "service" ? "s" : "c", state.item.id);
   if (state.insurance !== "typical") p.set("ins", state.insurance);
   if (state.zip) p.set("zip", state.zip);
   if (state.zip && state.distance !== 25) p.set("dist", state.distance);
+  if (state.hospQuery) p.set("h", state.hospQuery);
   if (state.map) {
     const c = state.map.getCenter();
     p.set("map", `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${state.map.getZoom().toFixed(1)}`);
@@ -1178,6 +1218,16 @@ function bindUI() {
     render(); writeHash();
   });
   $("sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
+  let hospTimer;
+  $("hospital").addEventListener("input", (e) => {
+    clearTimeout(hospTimer);
+    hospTimer = setTimeout(async () => {
+      state.hospQuery = e.target.value.trim();
+      await loadNearbyShards();
+      render(); writeHash();
+      fitToHospitalMatches();
+    }, 200);
+  });
   document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => {
     state.lang = b.dataset.lang; localSet("lang", state.lang); applyLang();
   }));
