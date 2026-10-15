@@ -1324,7 +1324,7 @@ function render() {
 function priceCell(r) {
   const S = STRINGS[state.lang];
   if (r.kind === "total") {
-    if (r.estimated) return { text: "≈" + money(r.price), small: S.estimatedSmall(r.estKeys) };
+    if (r.estimated) return { text: "≈" + money(r.price), small: null };  // the ≈ says it; the card explains the estimate
     return { text: money(r.price), small: r.parts.length > 2 ? S.totalAddons : NO_FACILITY.has(r.h.kind) ? S.doctorOnlySmall : null };
   }
   if (r.kind === "partial") {
