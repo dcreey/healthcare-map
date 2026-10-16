@@ -32,6 +32,7 @@ build yet. **open** = known, not yet dealt with. **source** = an error we can on
 | [DQ-18](#dq-18) | Encoding and format variants | Ohio State (not UTF-8), `code \| 1` headers, zipped CSV | handled |
 | [DQ-19](#dq-19) | HTML entities in the hospital's own wording | `D&amp;C` | handled |
 | [DQ-20](#dq-20) | `setting` ("inpatient", "outpatient", "both") used loosely | 19% of rows say "both" | handled |
+| [DQ-21](#dq-21) | One code on several chargemaster lines with different prices, blended into one | 214 hospitals; 18% of groups on popular codes | open |
 
 ## DQ-01
 **Cash price column repeats the list price.** `standard_charge | discounted_cash` equals `standard_charge | gross` on
@@ -149,6 +150,33 @@ column group per payer. Handling: the parsers normalise headers and decode lenie
 **`setting` is loose.** 19.1% of rows say `both` (a charge that applies in either setting); only 12 rows are blank. 26% of
 hospital-code pairs have rows in more than one setting. Handling: setting is part of the key; an exact-setting row
 beats a `both` row; services are split into hospital-stay and outpatient versions.
+
+## DQ-21
+**One code, several chargemaster lines, different prices.** A hospital can list the same CPT on more than one line
+(a CDM line and a "LOCAL CASE-nnnn" bundle, or one per department), each with its own list price, cash price and
+payer rates. Northwestern Memorial, CPT 45378 (colonoscopy): line `CASE-45378` has list $6,195.14, cash $4,336.60,
+insurer median $2,828; line `PX-75000101` has list $3,607, cash $2,524.90, median $1,739. We publish list $6,195.14 and
+cash $4,336.60 (one line) with a typical insurer rate of $2,338 (a blend of both). CPT 99283 (ER level 3) is the same
+at Northwestern ($1,924 and $2,501.50 list). Scale, on 20 popular codes: 1,074 of 5,963 (file, code, setting) groups,
+at 214 hospitals, have list prices more than 25% apart (median spread 2.8x); the line identity is lost after parsing
+(only the description survives).
+Status: open. Proposal: keep the line as part of the key (description plus list price), publish the line with the most
+payer rates, and say on the card that the hospital lists the code on N other lines ($a to $b).
+
+## Verification log
+Dated checks of our numbers against the hospitals' own files. Add a line whenever a file is checked by hand.
+
+| Date | Hospital and file | Result |
+|---|---|---|
+| 2026-10-16 | Pana (CSV, 2.3 MB), CPT 27130 | Wrong: a professional row published as the hospital fee (DQ-02); cash equals list (DQ-01). Fixed. |
+| 2026-10-16 | Vista East (CSV, 4.2 MB), CPT 70486 | Matches. Cash equals list (DQ-01). Insurer $115 to $649 (Medicare-based). |
+| 2026-10-16 | Wyandot (CSV, 11 MB), CPT 27130 | Matches; source unreliable (DQ-10, DQ-05). |
+| 2026-10-16 | Evanston (CSV, 161 MB), CPT 70486, C1713 | Matches for 70486; C1713 shows the 999999999 placeholder (DQ-05). |
+| 2026-10-16 | Ohio State (CSV, 497 MB), CPT 70486 | Multipliers read as dollars (DQ-06). |
+| 2026-10-16 | Mercy (CSV, 1.87M lines), CPT 0076T | Source error copied (DQ-07). |
+| 2026-10-16 | Northwestern Memorial (JSON, 5.0 GB, 118,403 items), CPT 27447, 70486, 45378, 99283, MS-DRG 807 | List and cash match to the cent on all items. Insurer medians match within 1% where one line exists (27447: $19,972 raw vs $19,971.68; 70486: $1,862 vs $1,861.50; 807: $9,328 vs $9,391). Two-line codes are blended (DQ-21). Out-of-network lines are 100% of list price, which is what a non-contracted plan sees; they are excluded from the typical rate. CPT 59400 not in the file. |
+
+The Northwestern file is kept at `data/raw/northwestern/` (git-ignored) with the extracted rows in `spotcheck_raw_rows.json`.
 
 ---
 
