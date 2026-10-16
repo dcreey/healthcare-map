@@ -160,8 +160,28 @@ cash $4,336.60 (one line) with a typical insurer rate of $2,338 (a blend of both
 at Northwestern ($1,924 and $2,501.50 list). Scale, on 20 popular codes: 1,074 of 5,963 (file, code, setting) groups,
 at 214 hospitals, have list prices more than 25% apart (median spread 2.8x); the line identity is lost after parsing
 (only the description survives).
-Status: open. Proposal: keep the line as part of the key (description plus list price), publish the line with the most
-payer rates, and say on the card that the hospital lists the code on N other lines ($a to $b).
+Why there are several lines (a chargemaster lists *charge codes*, many of which map to one CPT). From the hand checks and
+a sweep of 1,074 multi-line groups on 20 popular codes:
+- *Same payers, different price level.* 86% of groups have mostly the same payers on every line (1% share none); for one
+  payer the rate differs by a median 2.1x between lines, and in 63% of groups the rate ratio tracks the list-price
+  ratio (percent-of-charges contracts: the payer pays X% of that line's list price).
+- *Doctor's component vs the procedure.* 29% of groups contain a line that looks professional (`- PC`, `PBB`, billing
+  class professional; Graham's CT lines are $94 `- PC`, $481 and $2,517). Setting those aside resolves 279 of the 1,074.
+- *Whole-visit bundle vs single procedure.* Northwestern's `CASE-45378` (notes "Re-evaluated ... Cases: 4651", derived
+  from claim history) vs `PX-75000101` ("APC grouping ... No contract line matched"): same description, same revenue
+  code 0750, list $6,195 vs $3,607.
+- *Variants and departments* sharing one CPT (bilateral, supplies, a specific device, emergency vs clinic, campus).
+- *Lines with no payment history* ("No services performed during 12-month lookback").
+Descriptions are identical across lines in only 27% of groups; billing class differs in 16%, notes in 28%.
+What we keep after parsing: description, notes, billing class, list price. What we drop and could keep (it is in the
+raw rows): the internal charge code and its type (`CASE-`, `PX-`, `LOCAL`, `CDM`), the revenue code (department;
+0960-0989 are professional fees, a machine-readable doctor-vs-hospital signal that does not depend on billing_class),
+and drug units. Keeping them needs a re-ingest.
+Status: open. Plan: (1) now, without re-ingest: set apart lines that are professional (description cues, billing class);
+(2) merge the remaining lines per line first, then take the median of line medians (so a line with more rows does not
+dominate), do the same for list and cash prices, and publish the low and high across lines ("N price levels, $a to $b");
+(3) at the next re-ingest, keep `line_code`, `line_code_type` and `revenue_code` and classify each line (professional,
+case-rate bundle, department) from them.
 
 ## Verification log
 Dated checks of our numbers against the hospitals' own files. Add a line whenever a file is checked by hand.
