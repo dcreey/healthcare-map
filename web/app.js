@@ -15,7 +15,11 @@ const STRINGS = {
     searchButton: "Search",
     pickNote: "Prices show up once you pick a procedure: start typing above and choose one from the list, or open",
     pickPrompt: "Choose a procedure from the list as you type, or open",
-    readyNote: (label) => `Selected: ${label}. Set your ZIP code, distance and other options below if you like, then press Search.`,
+    readyNote: (label) => `Selected: ${label}. Enter a ZIP code or choose a state below, set any other options, then press Search.`,
+    stateLabel: "State", stateChoose: "Choose…",
+    regionNeeded: "Enter a ZIP code or choose a state so we know where to look.",
+    filteringOut: (n, why) => `Filtering out ${n} ${n === 1 ? "hospital" : "hospitals"} from the list: ${why}.`,
+    whyFar: (d) => `are more than ${d} miles away`, whyNone: "publish no price for this", whyHidden: "are hidden by your other filters",
     insuranceLabel: "Insurance",
     zipLabel: "Near ZIP",
     distanceLabel: "Within",
@@ -201,7 +205,11 @@ const STRINGS = {
     searchButton: "Buscar",
     pickNote: "Los precios aparecen cuando elige un procedimiento: empiece a escribir arriba y elija uno de la lista, o abra",
     pickPrompt: "Elija un procedimiento de la lista mientras escribe, o abra",
-    readyNote: (label) => `Seleccionado: ${label}. Indique su código postal, la distancia y otras opciones abajo si lo desea, y luego presione Buscar.`,
+    readyNote: (label) => `Seleccionado: ${label}. Ingrese un código postal o elija un estado abajo, ajuste otras opciones y luego presione Buscar.`,
+    stateLabel: "Estado", stateChoose: "Elegir…",
+    regionNeeded: "Ingrese un código postal o elija un estado para saber dónde buscar.",
+    filteringOut: (n, why) => `Se excluyen ${n} ${n === 1 ? "hospital" : "hospitales"} de la lista: ${why}.`,
+    whyFar: (d) => `están a más de ${d} millas`, whyNone: "no publican un precio para esto", whyHidden: "están ocultos por sus otros filtros",
     insuranceLabel: "Seguro",
     zipLabel: "Código postal",
     distanceLabel: "A menos de",
@@ -392,6 +400,7 @@ const state = {
   zip: "", distance: 25, sort: "price", hospQuery: "",
   kinds: new Set(["hospital"]),  // which kinds of place to show; each service or code sets its own defaults (siteKinds)
   pending: null,        // a procedure picked in the search box, waiting for the Search button
+  stateSel: "",         // the state being searched: chosen, or worked out from the ZIP
   keepKinds: false,     // a shared link named the kinds: keep them for the first thing it selects
   openCcn: null,        // the hospital whose card is open: part of the shared link
   included: new Set(),  // add-on ids ticked for the current service (epidural, newborn care, ...)
@@ -576,6 +585,48 @@ function partsFor(item, ccn) {
   }
   return parts;
 }
+const zipStates = new Map();
+/** The state a ZIP is in, taken from the nearest hospital we know of (within 75 miles); "" if it is nowhere near. */
+function stateForZip(zip) {
+  if (zipStates.has(zip)) return zipStates.get(zip);
+  const origin = state.zips?.[zip];
+  let best = null;
+  if (origin) for (const h of state.hospitals) {
+    if (h.isSite) continue;
+    const d = haversineMiles(origin, [h.lat, h.lon]);
+    if (!best || d < best.d) best = { d, state: h.state };
+  }
+  const st = best && best.d <= 75 ? best.state : "";
+  if (origin) zipStates.set(zip, st);
+  return st;
+}
+/** The states we can search: any with a real number of hospitals (the few border hospitals in Indiana and Wisconsin don't count). */
+function searchableStates() {
+  const n = new Map();
+  for (const h of state.hospitals) if (!h.isSite) n.set(h.state, (n.get(h.state) || 0) + 1);
+  return [...n].filter(([, c]) => c >= 30).map(([st]) => st).sort();
+}
+function buildStateOptions() {
+  const S = STRINGS[state.lang], sel = $("region");
+  sel.innerHTML = "";
+  const blank = document.createElement("option");
+  blank.value = ""; blank.textContent = S.stateChoose;
+  sel.appendChild(blank);
+  for (const st of searchableStates()) {
+    const o = document.createElement("option");
+    o.value = st; o.textContent = STATE_NAMES[st] || st;
+    sel.appendChild(o);
+  }
+  sel.value = state.stateSel;
+}
+/** Fit the map to a state's hospitals. */
+function flyToState() {
+  if (!state.map || !state.stateSel) return;
+  const hs = state.hospitals.filter((h) => !h.isSite && h.state === state.stateSel);
+  if (!hs.length) return;
+  const lons = hs.map((h) => h.lon), lats = hs.map((h) => h.lat);
+  state.map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 40, maxZoom: 9, duration: 600 });
+}
 /** The id prices are keyed by: a site (campus, emergency department, unit) shares its hospital's price file. */
 const priceId = (h) => h.priceCcn || h.ccn;
 /** A clinic or urgent care site has no hospital (facility) fee: only the doctor's fee applies. */
@@ -680,6 +731,8 @@ async function init() {
   state.zip3 = Object.entries(zip3).map(([id, [lat, lon]]) => ({ id, lat, lon }));
   bindUI();
   const params = new URLSearchParams(location.hash.slice(1));
+  if (params.get("state")) state.stateSel = params.get("state");
+  buildStateOptions();
   const hasMapParam = !!parseMapParam(params.get("map"));
   initMap(parseMapParam(params.get("map")) || defaultView());
   applyLang();
@@ -698,6 +751,8 @@ async function init() {
   if (params.get("zip")) {
     state.zip = params.get("zip"); $("zip").value = state.zip;
     await ensureZips();
+    if (!state.stateSel) state.stateSel = stateForZip(state.zip);
+    $("region").value = state.stateSel;
     if (!hasMapParam) flyToZip();  // an explicit #map= shared link always wins
   }
   if ((params.get("s") || params.get("c")) && state.byCcn.has(params.get("card"))) state.openCcn = params.get("card");
@@ -784,6 +839,10 @@ const MAX_AUTO_LOAD_SHARDS = 80;
  *  isn't missed just because its centroid sits a little outside the raw bounds) when browsing
  *  freely — capped to the nearest MAX_AUTO_LOAD_SHARDS to the center either way. */
 function zip3sToLoad(center) {
+  // A state search (no ZIP) needs prices for every ZIP3 the state's hospitals are in, wherever the map is.
+  if (state.stateSel && !(state.zip && state.zips?.[state.zip])) {
+    return [...new Set(state.hospitals.filter((h) => h.state === state.stateSel).map((h) => h.zip.slice(0, 3)))];
+  }
   let candidates;
   if (state.zip && state.zips?.[state.zip]) {
     const r = (state.distance || 100) + 60;
@@ -1038,7 +1097,12 @@ async function submitSearch() {
     const items = ul._items?.length ? ul._items : await suggest(q.value);
     target = items[Math.max(0, ul._active ?? 0)];
   }
-  if (target) { await runSearch(target); return; }
+  if (target) {
+    // Where to look is required: a ZIP code or a state.
+    if (!state.stateSel && !(state.zip && state.zips?.[state.zip])) { updateRegionNote(true); return; }
+    await runSearch(target);
+    return;
+  }
   if (fold(typed).length >= 2) { showSuggestions([], q.value); return; }   // "No results for ...", with the link
   showPickPrompt();
 }
@@ -1057,6 +1121,14 @@ async function runSearch(it) {
   else await selectCode(it.type, it.code);
   updatePickNote();
   scrollToResults();
+}
+/** Ask for a ZIP or state (when `show`), or clear that request once there is one. */
+function updateRegionNote(show = false) {
+  const note = $("region-note"), has = !!state.stateSel || !!(state.zip && state.zips?.[state.zip]);
+  note.hidden = has || !show;
+  note.textContent = note.hidden ? "" : STRINGS[state.lang].regionNeeded;
+  for (const id of ["region", "zip"]) $(id).classList.toggle("needed", !has && show);
+  if (!has && show) { $("region").scrollIntoView({ block: "center", behavior: "smooth" }); $("zip").focus(); }
 }
 /** The note under the search box: what to do next. */
 function updatePickNote() {
@@ -1187,6 +1259,7 @@ function rows() {
   const origin = state.zip && state.zips?.[state.zip];
   const list = [];
   for (const h of state.hospitals) {
+    if (!origin && state.stateSel && h.state !== state.stateSel) continue;   // a state search: that state's hospitals
     const dist = origin ? haversineMiles(origin, [h.lat, h.lon]) : null;
     if (dist != null && state.distance && dist > state.distance) continue;
     list.push({ h, dist, parts: state.item ? partsFor(state.item, priceId(h)) : [] });
@@ -1336,7 +1409,7 @@ function render() {
     big.textContent = priced.length > 1 ? S.mostRates(money(lo), money(hi)) : money(med);
     summary.appendChild(big);
     const p = document.createElement("p");
-    p.textContent = `${S.typicalIs(money(med))} · ${S.withPrice(real(totals).length + real(partials).length, real(universe).length)}`;
+    p.textContent = S.typicalIs(money(med));
     if (state.item.components.length > 1) {
       p.textContent += ` · ${S.fullTotals(real(totals).filter((r) => !r.estimated).length)}`;
       p.append(" ", explainToggle("combined"));
@@ -1347,10 +1420,9 @@ function render() {
   if (state.insurance !== "cash" && !state.insurance.startsWith("product:")) {
     const better = real(universe).filter((r) => r.flag?.kind === "better").length, flagged = real(universe).filter((r) => r.flag).length;
     if (flagged >= 3) {
-      const svc = state.services.find((x) => x.id === state.item.id), stat = planStat(svc);
       const plan = state.insurance === "typical" ? S.typicalPlan : $("insurance").selectedOptions[0].textContent;
       const p = document.createElement("p");
-      p.textContent = `${FLAG_ICONS[flagKindForPct(100 * better / flagged)]} ${S.vsCashSummary(plan, better, flagged)}${stat ? S.vsCashRegion(stat[1], stat[0]) : ""} `;
+      p.textContent = `${FLAG_ICONS[flagKindForPct(100 * better / flagged)]} ${S.vsCashSummary(plan, better, flagged)} `;
       p.append(explainToggle("cashVsPlan"));
       summary.appendChild(p);
     }
@@ -1372,6 +1444,22 @@ function render() {
     const p = document.createElement("p");
     p.textContent = S.zipUnknown;
     summary.appendChild(p);
+  }
+  // What the list leaves out and why, on a line of its own.
+  {
+    const own = real(universe), ids = new Set(own.map((r) => r.h.ccn));
+    const inRegion = state.hospitals.filter((h) => !h.isSite && (!state.stateSel || h.state === state.stateSel));
+    const far = inRegion.filter((h) => !ids.has(h.ccn)).length;
+    const none = own.filter((r) => r.kind === "none" && !(state.hospQuery && matchesHospital(r.h))).length;
+    const hidden = own.filter((r) => r.kind !== "none" && !matchesHospital(r.h)).length;
+    const n = far + none + hidden;
+    if (n) {
+      const reasons = [far && `${far} ${S.whyFar(state.distance)}`, none && `${none} ${S.whyNone}`, hidden && `${hidden} ${S.whyHidden}`].filter(Boolean);
+      const line = document.createElement("p");
+      line.className = "filter-line";
+      line.textContent = S.filteringOut(n, reasons.join(", "));
+      summary.appendChild(line);
+    }
   }
 
   const sortField = state.sort === "rating" ? "cms_star_rating" : state.sort === "experience" ? "hcahps_star" : null;
@@ -2143,6 +2231,7 @@ function writeHash() {
   const p = new URLSearchParams();
   if (state.item) p.set(state.item.kind === "service" ? "s" : "c", state.item.id);
   if (state.insurance !== "typical") p.set("ins", state.insurance);
+  if (state.stateSel && !state.zip) p.set("state", state.stateSel);
   if (state.zip) p.set("zip", state.zip);
   if (state.zip && state.distance !== 25) p.set("dist", state.distance);
   if (state.hospQuery) p.set("h", state.hospQuery);
@@ -2167,6 +2256,7 @@ function applyLang() {
   document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
   updateKindChips();
   updatePickNote();
+  buildStateOptions();
   $("area-name").textContent = S.coverageBadge;
   const ex = $("examples");
   ex.innerHTML = "";
@@ -2216,6 +2306,9 @@ function bindUI() {
     if (v.length === 5 || v.length === 0) {
       state.zip = v;
       if (v) await ensureZips();
+      if (v && stateForZip(v)) state.stateSel = stateForZip(v);
+      $("region").value = state.stateSel;
+      updateRegionNote();
       flyToZip();
       await loadNearbyShards();
       render(); writeHash();
@@ -2223,6 +2316,15 @@ function bindUI() {
   });
   $("distance").addEventListener("change", async (e) => {
     state.distance = Number(e.target.value) || 0;
+    await loadNearbyShards();
+    render(); writeHash();
+  });
+  $("region").addEventListener("change", async (e) => {
+    state.stateSel = e.target.value;
+    // A ZIP in another state no longer applies.
+    if (state.zip && stateForZip(state.zip) !== state.stateSel) { state.zip = ""; $("zip").value = ""; }
+    updateRegionNote();
+    flyToState();
     await loadNearbyShards();
     render(); writeHash();
   });

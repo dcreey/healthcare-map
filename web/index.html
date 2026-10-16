@@ -38,15 +38,15 @@
         <p class="pick-note" id="pick-note"><span data-i18n="pickNote"></span> <button type="button" class="link-btn" id="pick-covered" data-i18n="whatsCovered">See what's covered</button></p>
 
         <div class="filters">
-          <label>
-            <span data-i18n="insuranceLabel">Insurance</span>
-            <select id="insurance"></select>
+          <label class="f-state">
+            <span data-i18n="stateLabel">State</span>
+            <select id="region"></select>
           </label>
-          <label class="zip">
+          <label class="zip f-zip">
             <span data-i18n="zipLabel">Near ZIP</span>
             <input id="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="60611">
           </label>
-          <label>
+          <label class="f-within">
             <span data-i18n="distanceLabel">Within</span>
             <select id="distance">
               <option value="">—</option>
@@ -56,7 +56,11 @@
               <option value="50">50 mi</option>
             </select>
           </label>
-          <label>
+          <label class="f-insurance">
+            <span data-i18n="insuranceLabel">Insurance</span>
+            <select id="insurance"></select>
+          </label>
+          <label class="f-sort">
             <span data-i18n="sortLabel">Sort by</span>
             <select id="sort">
               <option value="price" selected data-i18n="sortPrice">Price</option>
@@ -72,6 +76,7 @@
         </div>
       </form>
 
+      <p class="region-note" id="region-note" role="alert" hidden></p>
       <div class="search-actions">
         <button type="submit" form="search-form" id="search-btn" class="search-btn" data-i18n="searchButton">Search</button>
       </div>
