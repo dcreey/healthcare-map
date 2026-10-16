@@ -1,0 +1,183 @@
+# Data quality: errors in hospitals' own price files
+
+Hospital price files are written by the hospitals, with little validation. This document is the register of what
+is wrong in them, how we found it, how much it affects us, and what the pipeline does about it. **Keep it
+updated**: every new kind of error goes in as a new entry (next free `DQ-nn`), and the review process at the
+bottom says how to find them cheaply.
+
+Last updated: 2026-10-16. Scale figures are from the 2026-10-15 build (345 hospitals, about 407M parsed rate rows).
+
+Status key: **handled** = the build deals with it. **written** = the rule is in the code but has not run on a full
+build yet. **open** = known, not yet dealt with. **source** = an error we can only report, not correct.
+
+| ID | What is wrong | Where | Status |
+|---|---|---|---|
+| [DQ-01](#dq-01) | Cash price column just repeats the list price | 38 hospitals (Pana, Vista East, ...) | handled |
+| [DQ-02](#dq-02) | Doctor's (professional) row is the only "hospital" rate | Pana, and 9% of popular-code groups | handled |
+| [DQ-03](#dq-03) | Facility and professional rows blended in one price | whole data set, all codes | handled |
+| [DQ-04](#dq-04) | Rows with no billing class; doctor/hospital split only in the description | about a third of rows; Wyandot | open |
+| [DQ-05](#dq-05) | `999999999` "no data" placeholder in amount columns | Evanston (163,934 cells), Wyandot | written |
+| [DQ-06](#dq-06) | Medicare multipliers or fractions in the dollar column | 239 hospitals, 2.56M rows (Ohio State, UI Health, ...) | written |
+| [DQ-07](#dq-07) | Absurd dollar rates (hundreds of times the list price) | Mercy (13k rows), Lurie, others | written |
+| [DQ-08](#dq-08) | Cash price only as a "Self Pay" payer row, no cash column | MacNeal (11 hospitals have Self Pay rows) | handled |
+| [DQ-09](#dq-09) | Plan with no payer name | Northwest Health Porter (18,699 rows, plan "NODE ChampVA") | open |
+| [DQ-10](#dq-10) | The same code listed twice with wildly different prices | Wyandot (`PR` vs `PBB` rows) | source |
+| [DQ-11](#dq-11) | Duplicate rows | Vista East (x3), Evanston (x2), most files | handled |
+| [DQ-12](#dq-12) | Cash price above list price | 16 hospitals, 66,949 rows | open |
+| [DQ-13](#dq-13) | Dollar rate more than 5x the list price | 162 hospitals, 1.09M rows | open |
+| [DQ-14](#dq-14) | Percent-of-charges rates with no dollar amount | about 1.8M rows | open |
+| [DQ-15](#dq-15) | Header lists places that are not hospitals, other states, repeated names | Blessing, St. John's, UH, ... | handled |
+| [DQ-16](#dq-16) | Wrong address or ZIP in the file header | Valley West, Alton, Aurora Kenosha, Proctor, Springfield | handled |
+| [DQ-17](#dq-17) | Files that fail to download or parse | Silver Cross (403), Saint Anthony (layout), Marianjoy (hung) | open |
+| [DQ-18](#dq-18) | Encoding and format variants | Ohio State (not UTF-8), `code \| 1` headers, zipped CSV | handled |
+| [DQ-19](#dq-19) | HTML entities in the hospital's own wording | `D&amp;C` | handled |
+| [DQ-20](#dq-20) | `setting` ("inpatient", "outpatient", "both") used loosely | 19% of rows say "both" | handled |
+
+## DQ-01
+**Cash price column repeats the list price.** `standard_charge | discounted_cash` equals `standard_charge | gross` on
+every row. Pana: all 10,063 rows. In total 38 of 266 hospitals (14%) with at least 30 comparable rows do this on 95% or
+more of rows; the other 222 give a real discount (cash is below list on 87% of all rows, never above).
+Evidence: Pana's raw row for CPT 27130 reads `gross 10283, discounted_cash 10283` (file: `370602326_Pana-Community-Hospital-Association_standardcharges.csv`, line 158).
+Checked for a hidden real cash price: none of the 38 has a self-pay-style payer or plan row, and their payer-less rows
+carry no dollar amounts.
+Handling: `CASH_SAME_AS_LIST` in `pipeline/build.py` publishes these hospitals with a list price only (no cash price),
+leaves them out of the cash comparison and the cash estimate, and the card explains why (`cash_is_list`).
+
+## DQ-02
+**A professional row is the only rate, and we showed it as the hospital fee.** Pana's one insurer rate for CPT 27130
+($1,424.45, Humana Medicare Advantage, "Fee Schedule") has `billing_class = professional`, so it is a doctor's fee. We
+had published it as the hospital's outpatient hip-replacement fee.
+Scale: on 18 popular codes, 9% of (file, code, setting) groups hold both facility and professional rates and 7% hold
+only professional ones.
+Handling: see DQ-03. Pana's hospital fee is now absent (then estimated, and labelled as an estimate).
+
+## DQ-03
+**Facility and professional bills were averaged together.** `billing_class` was read from every file and never used.
+Hip replacement, outpatient: facility rows median about $13,386 (2,855 rows), professional rows about $1,016 (10,470
+rows). A hospital listing both got a blended median.
+Handling: `billing` is part of the aggregation key. A hospital bill takes facility and unlabeled rows; a doctor's fee
+takes professional rows first, and any other row only if its code is not some service's hospital bill (knee, hip and
+prostate use the same CPT for both bills, so there only a professional row counts). See `billing_rule` in `build.py`.
+Code pages have a Hospital fee / Doctor's fee switch.
+
+## DQ-04
+**No billing class.** About a third of rows (105.96M of 442M) have no `billing_class`. Some hospitals also label
+doctor-type codes "facility" (births lose 38% of hospitals' doctor fees if those are excluded). Wyandot has no
+billing_class column at all and tells the bills apart only in the description (`WMHC PR ...` is probably professional,
+`WMHC PBB ...` the hospital's provider-based billing).
+Status: open. Unlabeled rows are treated as hospital bills, and as a doctor's fee only where nothing can be blended.
+Idea: classify from description cues (`PR`, `PRO`, `PHYS`, `PBB`, `FACILITY`) per hospital, once reviewed.
+
+## DQ-05
+**Placeholder amounts.** Evanston's wide-format CSV fills `estimated_amount|<payer>|<plan>` with `999999999` when the
+item has no list price to apply a percentage to (163,934 cells; raw row: "Bone Anchor", Blue Cross 53.5%,
+estimated_amount 999999999). We read the placeholder as a rate: published as the highest rate, and each counted as a
+rate (HCPCS C1713 shows 208,272 "rates"). 18,268 rows across 326 codes. Wyandot has the same in 50,638 rows.
+Status: written (`SENTINEL_AMOUNT`: a run of nines of 99,999,999 or more is "no data").
+
+## DQ-06
+**Multipliers and fractions in the dollar column.** Ohio State's "fee schedule" rows put a multiplier of the Medicare
+rate in `negotiated_dollar` (1.05, 1.08, 2.07; the note beside one says "214.80% of Medicare") next to real dollar
+amounts ($216.93, $2,005.59). Other hospitals put a fraction of billed charges (0.62) there. 2.56M rows at 239
+hospitals are between $0 and $1. On 20 popular codes, removing the sub-$10 rows moves the published median by more than
+10% in about 1 in 60 hospital-code groups (Ohio State CT: $795 published, $922 without).
+Status: written (`IMPLAUSIBLE_DOLLAR`: a dollar under $10 on an item listed at more than 20x that is not a price).
+
+## DQ-07
+**Absurd dollar rates.** Mercy Medical Center lists $1,791,901.44 (payer MMO, "Fee Schedule", "Per Service Unit Rate")
+for CPT 0076T, listed at $2,228. About 13,000 rows at Mercy are $1M or more, across thousands of codes; 50,256 rows at
+148 hospitals overall (some, such as transplants, may be real).
+Status: written (`IMPLAUSIBLE_DOLLAR`: over 100x the item's own list price and at least $10,000).
+
+## DQ-08
+**Cash price only as a payer row.** MacNeal has no `discounted_cash` values; its "Self Pay" payer rows (246,666 rows,
+median $125 against a $647 list price) are the only cash price. 11 hospitals have standalone Self Pay / Self-Pay rows;
+at the other 10 they agree with the cash column. They had been feeding the "out-of-state or unlisted plan" line.
+Handling: a payer named exactly "Self Pay" or "Uninsured" is the cash price where the cash column is empty
+(`SELF_PAY_RE`, `cash_src = self_pay`), and no longer the out-of-network line.
+
+## DQ-09
+**Plan with no payer name.** Northwest Health Porter has 18,699 dollar-priced rows with a blank payer and plan "NODE
+ChampVA". Not a cash price. Status: open (rows are kept; the insurer is classified from the plan text only).
+
+## DQ-10
+**The same code twice with different prices.** Wyandot lists CPT 27130 as `WMHC PR TOTAL HIP ARTHROPLASTY` (setting
+Both, $6,757 gross, $5,878 insurer) and `WMHC PBB TOTAL HIP ARTHROPLASTY` (Outpatient, $405 gross, $353 insurer). A
+$353 hospital price for a hip replacement is not believable. Status: source (we publish the PBB / Outpatient row).
+
+## DQ-11
+**Duplicate rows.** Vista East repeats each payer row three times, Evanston twice (one per setting block). Handling:
+`select distinct` when the rates are built.
+
+## DQ-12
+**Cash above list price.** 66,949 rows at 16 hospitals. Not investigated. Status: open.
+
+## DQ-13
+**Dollar rate more than 5x the list price.** 1.09M rows at 162 hospitals. Probably mostly real (case rates and bundled
+codes priced per procedure while the list price is per line), so only the 100x rule in DQ-07 applies. Status: open.
+
+## DQ-14
+**Percent-of-charges with no dollar amount.** Rates quoted only as a percentage of billed charges (and no
+`median_amount`) price nothing today. The CMS definition is exact (percent x the item's list price), so these could be
+computed. Status: open.
+
+## DQ-15
+**File headers list more than hospitals.** One file's `location_name` list can hold clinics, hospice, home care,
+other-state offices (Blessing lists about 45, some in Missouri and Texas), the same name at a dozen addresses ("Blessing
+Hospital", "St. John's Hospital"), and bed types ("(ACU)", "(SWG)", "Swing Bed Unit"). Handling: `pipeline/sites.py`
+classifies each place, drops bed types, labels repeated names by street, and keeps only our states.
+
+## DQ-16
+**Wrong address or ZIP in the header.** Valley West (1302 vs CMS 1301 N Main), Alton Memorial (ZIP 62202, hospital is
+in 62002), Aurora Medical Center Kenosha (ZIP 53027 vs 53142), Carle Proctor (61354 vs 61614), Springfield Memorial (PO
+box ZIP 62781). Handling: `mrf_overrides` in `config/metros/*.yaml`, each commented. CMS's hospital names are also
+stale after rebrands; the file's own name is used where it clearly refers to the same hospital (`sites.py`).
+
+## DQ-17
+**Files we cannot read.** Silver Cross (HTTP 403), Saint Anthony (non-standard column layout), Marianjoy (a 229 MB
+download that hung once). Status: open; see `pipeline ingest` output for the current list.
+
+## DQ-18
+**Encoding and format variants.** Ohio State's CSV is not valid UTF-8 (byte 0xA0); headers are written `code | 1` as
+well as `code|1`; some CSVs are zipped; some columns are `Standard_Charge|Gross` in mixed case; wide CSVs put one
+column group per payer. Handling: the parsers normalise headers and decode leniently.
+
+## DQ-19
+**HTML entities in descriptions.** `VAGINAL DELIVERY ... D&amp;C`. Handling: decoded when shown (`plainText`).
+
+## DQ-20
+**`setting` is loose.** 19.1% of rows say `both` (a charge that applies in either setting); only 12 rows are blank. 26% of
+hospital-code pairs have rows in more than one setting. Handling: setting is part of the key; an exact-setting row
+beats a `both` row; services are split into hospital-stay and outpatient versions.
+
+---
+
+## Reviewing new hospital files (the process)
+
+Goal: catch errors like the ones above without reading files. Almost all checking is deterministic and costs no
+model tokens; a person (or model) only looks at what is **new** and **flagged**, at about a screen per flag.
+
+1. **Gate at ingest (deterministic).** For each file, store a small profile in `staged/{region}/qa/{file_id}.json`:
+   rows parsed vs rows in the file, which of gross / cash / negotiated dollar / percentage / estimated / billing class /
+   setting are populated (share of rows), duplicate share, encoding, and the number of codes.
+2. **Value checks (deterministic, per file).** Counts and shares for: sentinels (runs of nines), dollar under $10 on an
+   item listed at 20x that, dollar over 100x list price, negative amounts, cash equal to list price on 95% or more of
+   rows (DQ-01), cash above list price, blank payer with a dollar amount, unlabeled billing class, `both` setting.
+3. **Anchor comparison (deterministic).** For about 25 anchor codes (CPT 99213, 70486, 45378, 27447, 27130, 99283,
+   59400; MS-DRG 470, 807, ...), compare each hospital's median with the distribution across hospitals; flag a hospital
+   more than 5x from the median of medians, or outside the 1st to 99th percentile.
+4. **New versus known.** Each flag has a fingerprint (check name, and for DQ entries the hospital). A flag matching an
+   entry in `config/qa_known.yaml` (which cites its `DQ-nn`) is silent. Anything else prints as **NEW**.
+5. **Review only NEW flags.** Each comes with the three most affected raw rows next to what we parsed, extracted by
+   code and row number (no whole-file reads), about 300 tokens per flag. The reviewer decides: add a rule (and a DQ
+   entry), record a known exception, or dismiss. A clean file costs one line.
+6. **Golden fixtures.** About 20 (hospital, code, setting) cases live in `tests/golden/` as raw row to expected parsed
+   fields, re-checked on every build (the Pana, Vista, Wyandot, Evanston, Ohio State and Mercy rows are the first
+   six). Five new random cases are added each month (seeded), so coverage grows.
+7. **Rebuild diff.** After every build, compare each service's hospital count and median with the previous manifest;
+   investigate any service that loses more than 20% of its hospitals or whose median moves by more than 40%.
+8. **Gate.** The build fails on a NEW error-class flag (sentinels, over-100x rates, zero rows parsed, negative amounts)
+   until it is fixed or recorded.
+
+Status of the process: steps 7 and the one-off checks used to find DQ-01 to DQ-08 exist as scripts in the session that
+wrote this; steps 1 to 6 and 8 are **proposed**, not yet built.

@@ -53,6 +53,17 @@ NON_CONTRACTED_RE = "(?i)non.?contract|out.?of.?network|uninsured|self.?pay"
 # A payer line that is just "Self Pay" / "Uninsured" is the hospital's cash price, not what a plan with no
 # contract is charged. Where the cash column is empty it stands in for it (MacNeal publishes cash only this way).
 SELF_PAY_RE = "(?i)^\\s*(self.?pay|uninsured)\\s*$"
+# Dollar amounts that are not dollar prices, found by reading real files by hand (see docs/data-quality.md):
+# - a "dollar" under $10 on an item listed at more than 20x that is a multiplier of the Medicare rate ("1.05" with
+#   the note "105% of Medicare") or a fraction of billed charges (0.62), not a price (Ohio State, UI Health, ...);
+# - a "dollar" over 100x the item's own list price (and at least $10,000) is a unit or entry error in the file
+#   (Mercy lists $1,791,901.44 for a stent listed at $2,228).
+# Such a row falls back to the file's median_amount where there is one, else it prices nothing.
+IMPLAUSIBLE_DOLLAR = ("coalesce((negotiated_dollar < 10 and gross > 20 * negotiated_dollar) or "
+                      "(gross > 0 and negotiated_dollar >= 10000 and negotiated_dollar > 100 * gross), false)")
+# A median_amount of 999999999 (or any run of nines) is "no data", not an amount (Evanston: 163,934 cells).
+SENTINEL_AMOUNT = ("(median_amount >= 99999999 and median_amount = round(median_amount) and "
+                   "regexp_full_match(cast(cast(median_amount as bigint) as varchar), '9+'))")
 # Hospitals whose cash column just repeats the list price (cash == list on 95%+ of at least 30 rows). Set in run():
 # that is a field filled in, not a cash price, so it is published as no cash price (list price only).
 CASH_SAME_AS_LIST: set[str] = set()
@@ -262,8 +273,8 @@ def run() -> None:
             -- through this (materialized) CTE made the temp spill exceed 40 GB.
             select ccn, code_type, code, setting, billing_class, modifiers, gross, cash, min, max, payer_name, plan_name,
                    insurer, product, negotiated_dollar, methodology, source_date, description,
-                   case when negotiated_dollar > 0 then negotiated_dollar
-                        when negotiated_dollar is null and median_amount > 0 then median_amount end as rate,
+                   case when negotiated_dollar > 0 and not {IMPLAUSIBLE_DOLLAR} then negotiated_dollar
+                        when (negotiated_dollar is null or {IMPLAUSIBLE_DOLLAR}) and median_amount > 0 and not {SENTINEL_AMOUNT} then median_amount end as rate,
                    p10_amount, p90_amount
             from read_parquet(__FILES__)
             )
@@ -284,7 +295,7 @@ def run() -> None:
                  min(min) filter (min > 0) as min_rate,
                  max(max) filter (max > 0) as max_rate,
                  count(*) filter (priced) as n_rates,
-                 count(*) filter (priced and negotiated_dollar is null) as n_estimated,
+                 count(*) filter (priced and (negotiated_dollar is null or {IMPLAUSIBLE_DOLLAR})) as n_estimated,
                  count(*) filter (negotiated_dollar > 0 and methodology = 'per diem') as n_per_diem,
                  min(rate) filter (priced) as neg_min,
                  quantile_cont(rate, 0.25) filter (priced) as neg_p25,
