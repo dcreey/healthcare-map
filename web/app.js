@@ -1128,6 +1128,15 @@ function updateRegionNote(show = false) {
   for (const id of ["region", "zip"]) $(id).classList.toggle("needed", !has && show);
   if (!has && show) { $("region").scrollIntoView({ block: "center", behavior: "smooth" }); $("zip").focus(); }
 }
+/** A link that sits in the flow of a sentence and wraps with it (a <button> can't: it stays in one piece on its own line). */
+function inlineLink(text, onClick, event = "click") {
+  const a = document.createElement("a");
+  a.href = "#";
+  a.className = "inline-link";
+  a.textContent = text;
+  a.addEventListener(event, (e) => { e.preventDefault(); onClick(); });
+  return a;
+}
 /** The note under the search box: what to do next. */
 function updatePickNote() {
   const S = STRINGS[state.lang], note = $("pick-note");
@@ -1140,12 +1149,7 @@ function updatePickNote() {
   note.hidden = !!state.item;
   const span = document.createElement("span");
   span.textContent = S.pickNote + " ";
-  const link = document.createElement("button");
-  link.type = "button";
-  link.className = "link-btn";
-  link.textContent = S.browseList;
-  link.addEventListener("click", () => openFaq());
-  note.append(span, link);
+  note.append(span, inlineLink(S.browseList, () => openFaq()));
 }
 /** On a phone the results sit below the search box and filters, off screen after a search: bring them into view.
  *  (On a wide screen the list is already beside the map.) */
@@ -1159,12 +1163,7 @@ function showPickPrompt() {
   ul.innerHTML = "";
   const li = document.createElement("li");
   li.className = "empty";
-  const link = document.createElement("button");
-  link.type = "button";
-  link.className = "link-btn";
-  link.textContent = S.browseList;
-  link.addEventListener("mousedown", (e) => { e.preventDefault(); openFaq(); });
-  li.append(S.pickPrompt + " ", link);
+  li.append(S.pickPrompt + " ", inlineLink(S.browseList, () => openFaq(), "mousedown"));
   ul.appendChild(li);
   ul.hidden = false;
   $("q").setAttribute("aria-expanded", "true");
