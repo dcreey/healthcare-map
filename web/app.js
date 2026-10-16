@@ -686,7 +686,6 @@ async function init() {
   updateKindChips();
   buildInsuranceOptions();
   if (params.get("ins")) state.insurance = params.get("ins");
-  if (["best", "worst"].includes(params.get("case"))) state.scenario = params.get("case");
   if (params.get("inc")) state.pendingInc = params.get("inc").split(",");
   if (params.get("est") === "0") state.estimate = false;
   if (params.get("show") !== null) {
@@ -1264,12 +1263,10 @@ function render() {
   $("intro").hidden = !!state.item;
   updatePickNote();
   $("legend").hidden = !state.item;
-  $("case-switch").hidden = !state.item;
   const hasBoth = !!state.item?.components.some((c) => c.role === "professional") && !!state.item?.components.some((c) => c.role === "facility");
   $("estimate-row").hidden = !hasBoth;
   $("estimate").checked = state.estimate;
   $("addons").hidden = !state.item?.addOns?.length;
-  document.querySelectorAll("#case-switch button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.case === state.scenario)));
   updateKindChips();
   // Distance can only be sorted by once there is a ZIP to measure from.
   const hasZip = !!(state.zip && state.zips?.[state.zip]);
@@ -2150,7 +2147,6 @@ function writeHash() {
   if (state.zip && state.distance !== 25) p.set("dist", state.distance);
   if (state.hospQuery) p.set("h", state.hospQuery);
   if (state.sort !== "price") p.set("sort", state.sort);
-  if (state.scenario !== "typical") p.set("case", state.scenario);
   if (state.openCcn) p.set("card", state.openCcn);
   if (!sameKinds(state.kinds, defaultKinds(state.item))) p.set("show", KINDS.filter((k) => state.kinds.has(k)).join(","));
   if (state.included.size) p.set("inc", [...state.included].join(","));
@@ -2237,9 +2233,6 @@ function bindUI() {
     const k = b.dataset.kind;
     if (state.kinds.has(k)) state.kinds.delete(k); else state.kinds.add(k);
     render(); writeHash();
-  }));
-  document.querySelectorAll("#case-switch button").forEach((b) => b.addEventListener("click", () => {
-    state.scenario = b.dataset.case; render(); writeHash();
   }));
   let hospTimer;
   $("hospital").addEventListener("input", (e) => {

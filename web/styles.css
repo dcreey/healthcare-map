@@ -230,7 +230,7 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 /* Search button beside the box, and the nudge to pick a procedure. */
 .combo-row { display: flex; gap: 8px; }
 .combo-row input { flex: 1; min-width: 0; }
-.search-actions { margin-top: 4px; }
+.search-actions { margin: 4px 0 6px; }
 .search-btn { font: inherit; font-weight: 600; font-size: 16px; width: 100%; padding: 12px 16px; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--surface); cursor: pointer; }
 .search-btn:hover { filter: brightness(1.08); }
 .pick-note { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 var(--radius) var(--radius) 0; font-weight: 600; }

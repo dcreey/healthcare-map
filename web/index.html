@@ -72,6 +72,9 @@
         </div>
       </form>
 
+      <div class="search-actions">
+        <button type="submit" form="search-form" id="search-btn" class="search-btn" data-i18n="searchButton">Search</button>
+      </div>
       <div class="case-switch kind-switch" id="kind-switch" role="group" aria-label="Kinds of place">
         <span data-i18n="kindLabel">Show</span>
         <button type="button" data-kind="hospital" aria-pressed="false">Hospitals</button>
@@ -86,15 +89,6 @@
         <button type="button" class="link-btn" id="kind-about">About these places</button>
       </div>
       <p class="kind-note" id="kind-note" aria-live="polite"></p>
-      <div class="search-actions">
-        <button type="submit" form="search-form" id="search-btn" class="search-btn" data-i18n="searchButton">Search</button>
-      </div>
-      <div class="case-switch" id="case-switch" role="group" hidden>
-        <span data-i18n="caseLabel">Show</span>
-        <button type="button" data-case="best" data-i18n="caseBest">Best case</button>
-        <button type="button" data-case="typical" aria-pressed="true" data-i18n="caseTypical">Typical</button>
-        <button type="button" data-case="worst" data-i18n="caseWorst">Worst case</button>
-      </div>
       <label class="estimate-row" id="estimate-row" hidden>
         <input type="checkbox" id="estimate" checked>
         <span data-i18n="estimateLabel">Estimate missing doctor's fees</span>
