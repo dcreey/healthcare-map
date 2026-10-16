@@ -57,10 +57,13 @@ SELF_PAY_RE = "(?i)^\\s*(self.?pay|uninsured)\\s*$"
 # - a "dollar" under $10 on an item listed at more than 20x that is a multiplier of the Medicare rate ("1.05" with
 #   the note "105% of Medicare") or a fraction of billed charges (0.62), not a price (Ohio State, UI Health, ...);
 # - a "dollar" over 100x the item's own list price (and at least $10,000) is a unit or entry error in the file
-#   (Mercy lists $1,791,901.44 for a stent listed at $2,228).
+#   (Mercy lists $1,791,901.44 for a stent listed at $2,228);
+# - a CPT code at $1,000,000 or more needs no list price to be wrong: Mercy's knee replacement and delivery carry
+#   $4,036,081 on rows with no list price at all (found by `pipeline qa`). HCPCS is exempt (a few gene therapies cost that).
 # Such a row falls back to the file's median_amount where there is one, else it prices nothing.
 IMPLAUSIBLE_DOLLAR = ("coalesce((negotiated_dollar < 10 and gross > 20 * negotiated_dollar) or "
-                      "(gross > 0 and negotiated_dollar >= 10000 and negotiated_dollar > 100 * gross), false)")
+                      "(gross > 0 and negotiated_dollar >= 10000 and negotiated_dollar > 100 * gross) or "
+                      "(code_type = 'CPT' and negotiated_dollar >= 1000000), false)")
 # A median_amount of 999999999 (or any run of nines) is "no data", not an amount (Evanston: 163,934 cells).
 SENTINEL_AMOUNT = ("(median_amount >= 99999999 and median_amount = round(median_amount) and "
                    "regexp_full_match(cast(cast(median_amount as bigint) as varchar), '9+'))")
@@ -84,6 +87,14 @@ VARIANT_DIMS = {
 }
 # Variants are for visit and imaging codes: not the 80000-89999 laboratory range, where one code covers many different
 # tests (an immunoassay, a probe) that no keyword separates, and not supplies or drugs (sizes, strengths).
+# Only well-formed codes: hospital files contain junk like "G0/16" in code columns. (Shared with `pipeline qa`.)
+WELL_FORMED_CODE = ("case code_type when 'CPT' then regexp_full_match(code, '[0-9]{4}[0-9A-Z]') "
+                    "when 'HCPCS' then regexp_full_match(code, '[A-Z][0-9]{4}') "
+                    "when 'MS-DRG' then regexp_full_match(code, '[0-9]{3}') "
+                    "when 'APR-DRG' then regexp_full_match(code, '[0-9]{3}(-[1-4])?') end")
+# The dollar a row prices at: its negotiated dollar amount, else the median the file reports (percent-of-charges rates).
+RATE_SQL = (f"case when negotiated_dollar > 0 and not {IMPLAUSIBLE_DOLLAR} then negotiated_dollar "
+            f"when (negotiated_dollar is null or {IMPLAUSIBLE_DOLLAR}) and median_amount > 0 and not {SENTINEL_AMOUNT} then median_amount end")
 VARIANT_CODE_OK = "regexp_matches(code, '^[0-9]') and not regexp_matches(code, '^8[0-9]{4}')"
 # Hospitals whose cash column just repeats the list price (cash == list on 95%+ of at least 30 rows). Set in run():
 # that is a field filled in, not a cash price, so it is published as no cash price (list price only).
@@ -294,8 +305,7 @@ def run() -> None:
             -- through this (materialized) CTE made the temp spill exceed 40 GB.
             select ccn, code_type, code, setting, billing_class, modifiers, gross, cash, min, max, payer_name, plan_name,
                    insurer, product, negotiated_dollar, methodology, source_date, description,
-                   case when negotiated_dollar > 0 and not {IMPLAUSIBLE_DOLLAR} then negotiated_dollar
-                        when (negotiated_dollar is null or {IMPLAUSIBLE_DOLLAR}) and median_amount > 0 and not {SENTINEL_AMOUNT} then median_amount end as rate,
+                   {RATE_SQL} as rate,
                    p10_amount, p90_amount, __DIMS__
             from read_parquet(__FILES__)
             )
@@ -303,10 +313,7 @@ def run() -> None:
           where code_type in {PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '')
             and ccn in (__CCNS__)
             -- Only well-formed codes: hospital files contain junk like "G0/16" in code columns.
-            and case code_type when 'CPT' then regexp_full_match(code, '[0-9]{{4}}[0-9A-Z]')
-                               when 'HCPCS' then regexp_full_match(code, '[A-Z][0-9]{{4}}')
-                               when 'MS-DRG' then regexp_full_match(code, '[0-9]{{3}}')
-                               when 'APR-DRG' then regexp_full_match(code, '[0-9]{{3}}(-[1-4])?') end
+            and {WELL_FORMED_CODE}
         ),
         -- A dimension splits a hospital's price levels only where its own lines disagree on it. `variant` is '' for the
         -- roll-up (every line pooled, always published); the second pass keeps just the lines with a label.

@@ -114,6 +114,10 @@ class Packer:
             if path.is_file() and path.suffix in (".bin", ".json", ".tmp") and path.name not in keep:
                 path.unlink()
         self.manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        if self.manifest_path.exists():  # kept for `pipeline qa`'s rebuild diff; outside out/, so never published
+            prev = self.manifest_path.parents[2] / "qa" / "packs.prev.json"
+            prev.parent.mkdir(parents=True, exist_ok=True)
+            prev.write_bytes(self.manifest_path.read_bytes())
         self.manifest_path.write_text(json.dumps(manifest, separators=(",", ":")))
         return manifest
 

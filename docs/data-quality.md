@@ -16,9 +16,9 @@ build yet. **open** = known, not yet dealt with. **source** = an error we can on
 | [DQ-02](#dq-02) | Doctor's (professional) row is the only "hospital" rate | Pana, and 9% of popular-code groups | handled |
 | [DQ-03](#dq-03) | Facility and professional rows blended in one price | whole data set, all codes | handled |
 | [DQ-04](#dq-04) | Rows with no billing class; doctor/hospital split only in the description | about a third of rows; Wyandot | open |
-| [DQ-05](#dq-05) | `999999999` "no data" placeholder in amount columns | Evanston (163,934 cells), Wyandot | written |
-| [DQ-06](#dq-06) | Medicare multipliers or fractions in the dollar column | 239 hospitals, 2.56M rows (Ohio State, UI Health, ...) | written |
-| [DQ-07](#dq-07) | Absurd dollar rates (hundreds of times the list price) | Mercy (13k rows), Lurie, others | written |
+| [DQ-05](#dq-05) | `999999999` "no data" placeholder in amount columns | Evanston (9,134 public-code rows), Wyandot (48,790) | built, checked by qa |
+| [DQ-06](#dq-06) | Medicare multipliers or fractions in the dollar column | 165 hospitals, 1.47M public-code rows (Ohio State, Methodist Northlake, Magruder, ...) | built, checked by qa |
+| [DQ-07](#dq-07) | Absurd dollar rates (hundreds of times the list price) | 61 hospitals, 22,790 rows (Mercy 6,194; Cleveland Clinic, Methodist Northlake, ...) | built, checked by qa |
 | [DQ-08](#dq-08) | Cash price only as a "Self Pay" payer row, no cash column | MacNeal (11 hospitals have Self Pay rows) | handled |
 | [DQ-09](#dq-09) | Plan with no payer name | Northwest Health Porter (18,699 rows, plan "NODE ChampVA") | open |
 | [DQ-10](#dq-10) | The same code listed twice with wildly different prices | Wyandot (`PR` vs `PBB` rows) | source |
@@ -33,6 +33,8 @@ build yet. **open** = known, not yet dealt with. **source** = an error we can on
 | [DQ-19](#dq-19) | HTML entities in the hospital's own wording | `D&amp;C` | handled |
 | [DQ-20](#dq-20) | `setting` ("inpatient", "outpatient", "both") used loosely | 19% of rows say "both" | handled |
 | [DQ-21](#dq-21) | One code on several chargemaster lines with different prices, blended into one | 214 hospitals; 18% of groups on popular codes | mitigated (pooled range shown) |
+| [DQ-22](#dq-22) | Encounter-level or case rates listed against a single item code | 51 hospitals off by 2+ anchor codes (OSF Saint Francis, Mount Carmel East/Saint Ann's, Anderson, ...) | open |
+| [DQ-23](#dq-23) | List price missing on most rows | 81 hospitals (OSF, SSM St. Mary's, UChicago Medicine Ingalls, ...) | open |
 
 ## DQ-01
 **Cash price column repeats the list price.** `standard_charge | discounted_cash` equals `standard_charge | gross` on
@@ -74,13 +76,18 @@ Idea: classify from description cues (`PR`, `PRO`, `PHYS`, `PBB`, `FACILITY`) pe
 item has no list price to apply a percentage to (163,934 cells; raw row: "Bone Anchor", Blue Cross 53.5%,
 estimated_amount 999999999). We read the placeholder as a rate: published as the highest rate, and each counted as a
 rate (HCPCS C1713 shows 208,272 "rates"). 18,268 rows across 326 codes. Wyandot has the same in 50,638 rows.
+`pipeline qa` count (2026-10-16, CPT/HCPCS/DRG rows with a well-formed code, one file per hospital): 57,924 rows at 2 hospitals,
+Evanston 9,134 (all priced nothing: no fallback median) and Wyandot 48,790 (85% of its rows). The 163,934 above counts
+cells of every kind, including non-public codes.
 Status: written (`SENTINEL_AMOUNT`: a run of nines of 99,999,999 or more is "no data").
 
 ## DQ-06
 **Multipliers and fractions in the dollar column.** Ohio State's "fee schedule" rows put a multiplier of the Medicare
 rate in `negotiated_dollar` (1.05, 1.08, 2.07; the note beside one says "214.80% of Medicare") next to real dollar
-amounts ($216.93, $2,005.59). Other hospitals put a fraction of billed charges (0.62) there. 2.56M rows at 239
-hospitals are between $0 and $1. On 20 popular codes, removing the sub-$10 rows moves the published median by more than
+amounts ($216.93, $2,005.59). Other hospitals put a fraction of billed charges (0.62) there. `pipeline qa` count on public
+codes (dollar under $10 on a list price over 20x): 1,468,217 rows at 165 hospitals, 148 of them with at least 100 rows; the
+share is highest at Methodist Northlake (17.5%), Magruder (10.2%), Wood County (7.7%) and Ohio State (7.6%). (The earlier
+2.56M rows at 239 hospitals counted every row between $0 and $1, any code.) On 20 popular codes, removing the sub-$10 rows moves the published median by more than
 10% in about 1 in 60 hospital-code groups (Ohio State CT: $795 published, $922 without).
 Status: written (`IMPLAUSIBLE_DOLLAR`: a dollar under $10 on an item listed at more than 20x that is not a price).
 
@@ -88,7 +95,9 @@ Status: written (`IMPLAUSIBLE_DOLLAR`: a dollar under $10 on an item listed at m
 **Absurd dollar rates.** Mercy Medical Center lists $1,791,901.44 (payer MMO, "Fee Schedule", "Per Service Unit Rate")
 for CPT 0076T, listed at $2,228. About 13,000 rows at Mercy are $1M or more, across thousands of codes; 50,256 rows at
 148 hospitals overall (some, such as transplants, may be real).
-Status: written (`IMPLAUSIBLE_DOLLAR`: over 100x the item's own list price and at least $10,000).
+`pipeline qa` count on public codes: 22,790 rows at 61 hospitals. It also found Mercy's rows with *no* list price at all
+($4,036,081 on a knee replacement and a delivery), which the 100x rule cannot see: a CPT code at $1M or more is now
+implausible by itself (HCPCS exempt, a few gene therapies cost that). Status: built (`IMPLAUSIBLE_DOLLAR`).
 
 ## DQ-08
 **Cash price only as a payer row.** MacNeal has no `discounted_cash` values; its "Self Pay" payer rows (246,666 rows,
@@ -208,6 +217,22 @@ dominate), do the same for list and cash prices, and publish the low and high ac
 (3) at the next re-ingest, keep `line_code`, `line_code_type` and `revenue_code` and classify each line (professional,
 case-rate bundle, department) from them.
 
+## DQ-22
+**Encounter-level or case rates listed against a single item code.** Found by `pipeline qa`'s anchor comparison. OSF Saint
+Francis and Saint Anthony list Humana "fee schedule" rows of $4,983 and $8,334 for CPT 99213 (an office visit; list price
+$261) and about $2,500 for an EKG (93000, peers $40). Mount Carmel Saint Ann's lists an outpatient "case rate" of
+$3,563 against a $95 metabolic panel (CPT 80053); Mount Carmel East shows $11,661 for a blood count (85025, peers $27).
+Anderson Hospital's visit codes reach $50,000. The file puts a whole-encounter rate on whichever item code was billed.
+51 hospitals are off by 5x or more on at least two of 29 anchor codes (or by 20x on one); 15 have a top rate over 50x
+the typical on an anchor (mostly venipuncture, CPT 36415). Some are real (Stroger and Provident are 5 to 10x below peers
+on many codes), so the check flags and a person decides. Status: open; `config/qa_known.yaml` lists them as reviewed-pending.
+
+## DQ-23
+**List price missing on most rows.** 81 hospitals with at least 1,000 public-code rows have no standard charge on more than
+half of them (OSF Saint Katharine 93%, SSM St. Mary's 90%, UChicago Medicine Ingalls 94%); mostly percent-of-charges
+or fee-schedule files that give a rate but no gross. The checks that compare a rate with the list price (DQ-06, DQ-07) cannot
+run on those rows. Status: open.
+
 ## Verification log
 Dated checks of our numbers against the hospitals' own files. Add a line whenever a file is checked by hand.
 
@@ -264,5 +289,11 @@ model tokens; a person (or model) only looks at what is **new** and **flagged**,
 9. **Gate.** The build fails on a NEW error-class flag (sentinels, over-100x rates, zero rows parsed, negative amounts)
    until it is fixed or recorded.
 
-Status of the process: step 8 and the one-off checks used to find DQ-01 to DQ-08 exist as scripts in the session that
-wrote this; the rest is **proposed**, not yet built.
+Status of the process (2026-10-16): `python -m pipeline qa` builds steps 2, 3, 5, 7, 8 and 9 and a parsed-row version of
+step 4 from what the pipeline already has (no download): per hospital, a rule report (`data/qa/hospitals.csv`), file
+checks (zero rows parsed, negative amounts, no list price), anchor and spread comparison on the built packs, the golden
+cases in `tests/golden/cases.yaml` (asserted on the built output, not raw cells), the diff against the previous build
+(`data/qa/packs.prev.json`, kept by `Packer.finish`), three sampled rows per hospital (`data/qa/samples.txt`), and a gate: any
+flag not in `config/qa_known.yaml` is NEW and exits 1. `--seed-known` records the current flags (first run); the first
+run recorded 366. Not built: raw-cell versus parsed-cell checks and the file-layout exemplars, which need the raw rows kept at
+ingest (step 4's raw samples), i.e. the full re-ingest decision. `qa` is not part of `all`; run it after `build`.

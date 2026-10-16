@@ -1,0 +1,60 @@
+# Hand-checked cases, asserted by `pipeline qa` on the built output (data/out). Each is a record (ccn, code,
+# setting, billing) or a hospital field, with `expect`: a value (eq), or one of lt, gt, absent, present,
+# approx [value, tolerance], max_over_gross. These guard rules found by reading real files (docs/data-quality.md);
+# they check the built output against values written down here, not raw cells against parsed ones.
+- id: pana-cash-is-list
+  ccn: "141341"
+  hospital_field: cash_is_list
+  expect: {cash_is_list: true}          # DQ-01: its cash column repeats the list price
+- id: pana-hip-doctor-only
+  ccn: "141341"
+  code_type: CPT
+  code: "27130"
+  setting: outpatient
+  billing: professional
+  expect: {cash: absent, neg_median: {approx: [1424.45, 1]}}   # DQ-02: the only "hospital" rate is a doctor's row
+- id: macneal-cash-from-self-pay
+  ccn: "140054"
+  code_type: CPT
+  code: "70486"
+  setting: outpatient
+  billing: facility
+  expect: {cash: {approx: [439.28, 0.5]}, cash_src: self_pay}   # DQ-08: cash only as a Self Pay payer row
+- id: vista-east-cash-is-list
+  ccn: "140084"
+  code_type: CPT
+  code: "70486"
+  setting: outpatient
+  expect: {cash: absent}                # DQ-01
+- id: wyandot-no-sentinel
+  ccn: "361329"
+  code_type: CPT
+  code: "27130"
+  setting: outpatient
+  expect: {neg_median: {approx: [352.71, 1]}, neg_max: {lt: 100000}}   # DQ-05, DQ-10
+- id: evanston-no-sentinel
+  ccn: "140010"
+  code_type: CPT
+  code: "99213"
+  setting: outpatient
+  expect: {neg_max: {lt: 10000}}        # DQ-05: 999999999 medians are not prices
+- id: ohio-state-no-multiplier
+  ccn: "360085"
+  code_type: CPT
+  code: "99213"
+  setting: outpatient
+  expect: {neg_min: {gt: 10}}           # DQ-06: "1.05" with "105% of Medicare" is not a dollar price
+- id: mercy-knee-no-million-dollar-rate
+  ccn: "360070"
+  code_type: CPT
+  code: "27447"
+  setting: outpatient
+  billing: facility
+  expect: {neg_max: {lt: 1000000}}      # DQ-07: $4,036,081 on rows with no list price
+- id: mercy-delivery-no-million-dollar-rate
+  ccn: "360070"
+  code_type: CPT
+  code: "59400"
+  setting: outpatient
+  billing: facility
+  expect: {neg_max: {lt: 1000000}}      # DQ-07

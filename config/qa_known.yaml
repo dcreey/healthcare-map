@@ -1,0 +1,1466 @@
+# Flags `pipeline qa` has seen and a person has reviewed (check + hospital). Each cites the DQ entry in
+# docs/data-quality.md it belongs to; remove an entry once the underlying problem is fixed.
+- check: ANCHOR_OUTLIER
+  ccn: '140001'
+  dq: DQ-22
+  note: Graham Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '140067'
+  dq: DQ-22
+  note: OSF Saint Francis Medical Center
+- check: ANCHOR_OUTLIER
+  ccn: '140068'
+  dq: DQ-22
+  note: ROSELAND COMMUNITY HOSPITAL ASSOCIATION
+- check: ANCHOR_OUTLIER
+  ccn: '140080'
+  dq: DQ-22
+  note: SAINT FRANCIS HOSPITAL-EVANSTON
+- check: ANCHOR_OUTLIER
+  ccn: '140100'
+  dq: DQ-22
+  note: MIDWESTERN REGION MED CENTER, INC
+- check: ANCHOR_OUTLIER
+  ccn: '140117'
+  dq: DQ-22
+  note: AMITA HEALTH RESURRECTION MEDICAL CENTER
+- check: ANCHOR_OUTLIER
+  ccn: '140124'
+  dq: DQ-22
+  note: John H. Stroger, Jr. Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '140135'
+  dq: DQ-22
+  note: Decatur Memorial Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '140148'
+  dq: DQ-22
+  note: MEMORIAL MEDICAL CENTER
+- check: ANCHOR_OUTLIER
+  ccn: '140150'
+  dq: DQ-22
+  note: University of Illinois Hospital & Clinics
+- check: ANCHOR_OUTLIER
+  ccn: '140174'
+  dq: DQ-22
+  note: PRESENCE MERCY MEDICAL CENTER
+- check: ANCHOR_OUTLIER
+  ccn: '140184'
+  dq: DQ-22
+  note: HEARTLAND REGIONAL MEDICAL CENTER
+- check: ANCHOR_OUTLIER
+  ccn: '140211'
+  dq: DQ-22
+  note: Northwestern Medicine Delnor Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '140217'
+  dq: DQ-22
+  note: SAINT JOSEPH HOSPITAL-ELGIN
+- check: ANCHOR_OUTLIER
+  ccn: '140224'
+  dq: DQ-22
+  note: PRESENCE SAINT JOSEPH HOSPITAL - CHICAGO
+- check: ANCHOR_OUTLIER
+  ccn: '140233'
+  dq: DQ-22
+  note: OSF Saint Anthony Medical Center
+- check: ANCHOR_OUTLIER
+  ccn: '140242'
+  dq: DQ-22
+  note: Northwestern Medicine Central DuPage Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '140258'
+  dq: DQ-22
+  note: Ascension Alexian Brothers
+- check: ANCHOR_OUTLIER
+  ccn: '140281'
+  dq: DQ-22
+  note: Northwestern Memorial Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '140286'
+  dq: DQ-22
+  note: Northwestern Medicine Kishwaukee Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '140289'
+  dq: DQ-22
+  note: Anderson Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '140290'
+  dq: DQ-22
+  note: Ascension St. Alexius
+- check: ANCHOR_OUTLIER
+  ccn: '140294'
+  dq: DQ-22
+  note: Deaconess Illinois Crossroads, Inc
+- check: ANCHOR_OUTLIER
+  ccn: '140300'
+  dq: DQ-22
+  note: PROVIDENT HOSPITAL OF CHICAGO
+- check: ANCHOR_OUTLIER
+  ccn: '141301'
+  dq: DQ-22
+  note: Kirby Medical Center
+- check: ANCHOR_OUTLIER
+  ccn: '141315'
+  dq: DQ-22
+  note: Illini Community Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '141316'
+  dq: DQ-22
+  note: Carle Hoopeston Regional Health Center
+- check: ANCHOR_OUTLIER
+  ccn: '141317'
+  dq: DQ-22
+  note: Gibson Area Hospital & Health Services
+- check: ANCHOR_OUTLIER
+  ccn: '141322'
+  dq: DQ-22
+  note: Lincoln Memorial Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '141339'
+  dq: DQ-22
+  note: Taylorville Memorial Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '141341'
+  dq: DQ-22
+  note: Pana Community Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '141342'
+  dq: DQ-22
+  note: Deaconess Illinois Union County Hospital, Inc
+- check: ANCHOR_OUTLIER
+  ccn: '141348'
+  dq: DQ-22
+  note: Deaconess Illinois Red Bud Regional Hospital, Inc
+- check: ANCHOR_OUTLIER
+  ccn: '141352'
+  dq: DQ-22
+  note: Jacksonville Memorial Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '141353'
+  dq: DQ-22
+  note: Iroquois Memorial Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '141355'
+  dq: DQ-22
+  note: Carle Richland Memorial Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '143300'
+  dq: DQ-22
+  note: Ann & Robert H. Lurie Children's Hospital of Chicago
+- check: ANCHOR_OUTLIER
+  ccn: '150002'
+  dq: DQ-22
+  note: Methodist Hospitals - Northlake Campus
+- check: ANCHOR_OUTLIER
+  ccn: '360012'
+  dq: DQ-22
+  note: Mount Carmel Saint Ann's
+- check: ANCHOR_OUTLIER
+  ccn: '360035'
+  dq: DQ-22
+  note: Mount Carmel East
+- check: ANCHOR_OUTLIER
+  ccn: '360096'
+  dq: DQ-22
+  note: East Liverpool City Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '360109'
+  dq: DQ-22
+  note: Coshocton Regional Medical Center
+- check: ANCHOR_OUTLIER
+  ccn: '360131'
+  dq: DQ-22
+  note: Alliance Community Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '360211'
+  dq: DQ-22
+  note: Trinity East
+- check: ANCHOR_OUTLIER
+  ccn: '361310'
+  dq: DQ-22
+  note: Willard Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '361318'
+  dq: DQ-22
+  note: ProMedica Fostoria Community Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '361319'
+  dq: DQ-22
+  note: Selby General Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '361320'
+  dq: DQ-22
+  note: Holzer Medical Center Jackson
+- check: ANCHOR_OUTLIER
+  ccn: '361329'
+  dq: DQ-22
+  note: Wyandot Memorial Hospital
+- check: ANCHOR_OUTLIER
+  ccn: '363303'
+  dq: DQ-22
+  note: Akron Children's Hospital Main Campus
+- check: ANCHOR_OUTLIER
+  ccn: '363304'
+  dq: DQ-22
+  note: CLEVELAND CLINIC CHILDREN'S HOSPITAL FOR REHAB
+- check: CASH_IS_LIST
+  ccn: '140013'
+  dq: DQ-01
+  note: Carle Health Proctor Hospital
+- check: CASH_IS_LIST
+  ccn: '140059'
+  dq: DQ-01
+  note: Jersey Community Hospital
+- check: CASH_IS_LIST
+  ccn: '140084'
+  dq: DQ-01
+  note: Vista Medical Center East
+- check: CASH_IS_LIST
+  ccn: '140088'
+  dq: DQ-01
+  note: The University of Chicago Medical Center
+- check: CASH_IS_LIST
+  ccn: '140091'
+  dq: DQ-01
+  note: Carle Foundation Hospital
+- check: CASH_IS_LIST
+  ccn: '140114'
+  dq: DQ-01
+  note: Endeavor Health Swedish Hospital
+- check: CASH_IS_LIST
+  ccn: '140120'
+  dq: DQ-01
+  note: Carle Health Pekin Hospital
+- check: CASH_IS_LIST
+  ccn: '140127'
+  dq: DQ-01
+  note: Carle BroMenn Medical Center
+- check: CASH_IS_LIST
+  ccn: '140135'
+  dq: DQ-01
+  note: Decatur Memorial Hospital
+- check: CASH_IS_LIST
+  ccn: '140148'
+  dq: DQ-01
+  note: MEMORIAL MEDICAL CENTER
+- check: CASH_IS_LIST
+  ccn: '140189'
+  dq: DQ-01
+  note: Sarah Bush Lincoln Health Center
+- check: CASH_IS_LIST
+  ccn: '140191'
+  dq: DQ-01
+  note: Ingalls Memorial Hospital
+- check: CASH_IS_LIST
+  ccn: '140200'
+  dq: DQ-01
+  note: ELMHURST MEMORIAL HOSPITAL
+- check: CASH_IS_LIST
+  ccn: '140209'
+  dq: DQ-01
+  note: Carle Health Methodist Hospital
+- check: CASH_IS_LIST
+  ccn: '140231'
+  dq: DQ-01
+  note: Endeavor Health Edward Hospital
+- check: CASH_IS_LIST
+  ccn: '140252'
+  dq: DQ-01
+  note: NORTHWEST COMMUNITY HOSPITAL 1
+- check: CASH_IS_LIST
+  ccn: '141309'
+  dq: DQ-01
+  note: Carle Eureka Hospital
+- check: CASH_IS_LIST
+  ccn: '141312'
+  dq: DQ-01
+  note: Rochelle Community Hospital Association
+- check: CASH_IS_LIST
+  ccn: '141316'
+  dq: DQ-01
+  note: Carle Hoopeston Regional Health Center
+- check: CASH_IS_LIST
+  ccn: '141317'
+  dq: DQ-01
+  note: Gibson Area Hospital & Health Services
+- check: CASH_IS_LIST
+  ccn: '141327'
+  dq: DQ-01
+  note: WABASH GENERAL HOSPITAL DISTRICT
+- check: CASH_IS_LIST
+  ccn: '141329'
+  dq: DQ-01
+  note: Morrison Community Hospital
+- check: CASH_IS_LIST
+  ccn: '141341'
+  dq: DQ-01
+  note: Pana Community Hospital
+- check: CASH_IS_LIST
+  ccn: '141351'
+  dq: DQ-01
+  note: Clay County Hospital
+- check: CASH_IS_LIST
+  ccn: '141352'
+  dq: DQ-01
+  note: Jacksonville Memorial Hospital
+- check: CASH_IS_LIST
+  ccn: '141355'
+  dq: DQ-01
+  note: Carle Richland Memorial Hospital
+- check: CASH_IS_LIST
+  ccn: '143302'
+  dq: DQ-01
+  note: Shriners Hospitals for Children
+- check: CASH_IS_LIST
+  ccn: '150195'
+  dq: DQ-01
+  note: Uchicago Medicine Northwest Indiana
+- check: CASH_IS_LIST
+  ccn: '360020'
+  dq: DQ-01
+  note: Summa Health System
+- check: CASH_IS_LIST
+  ccn: '360029'
+  dq: DQ-01
+  note: Wood County Hospital
+- check: CASH_IS_LIST
+  ccn: '360051'
+  dq: DQ-01
+  note: Miami Valley Hospital
+- check: CASH_IS_LIST
+  ccn: '360076'
+  dq: DQ-01
+  note: Atrium Medical Center
+- check: CASH_IS_LIST
+  ccn: '360095'
+  dq: DQ-01
+  note: Blanchard Valley Hospital
+- check: CASH_IS_LIST
+  ccn: '360174'
+  dq: DQ-01
+  note: Upper Valley Medical Center
+- check: CASH_IS_LIST
+  ccn: '360185'
+  dq: DQ-01
+  note: Salem Regional Medical Center
+- check: CASH_IS_LIST
+  ccn: '360218'
+  dq: DQ-01
+  note: Licking Memorial Hospital
+- check: CASH_IS_LIST
+  ccn: '361322'
+  dq: DQ-01
+  note: Bluffton Hospital
+- check: CASH_IS_LIST
+  ccn: '361330'
+  dq: DQ-01
+  note: HOCKING VALLEY COMMUNITY HOSPITAL
+- check: NO_LIST_PRICE
+  ccn: '140012'
+  dq: DQ-23
+  note: Osf Saint Katharine Medical Center
+- check: NO_LIST_PRICE
+  ccn: '140034'
+  dq: DQ-23
+  note: SSM Health St. Mary's Hospital - Centralia
+- check: NO_LIST_PRICE
+  ccn: '140046'
+  dq: DQ-23
+  note: GOOD SAMARITAN REGIONAL HLTH CENTER
+- check: NO_LIST_PRICE
+  ccn: '140052'
+  dq: DQ-23
+  note: OSF Saint Anthony's Health Center
+- check: NO_LIST_PRICE
+  ccn: '140064'
+  dq: DQ-23
+  note: OSF St Mary Medical Center
+- check: NO_LIST_PRICE
+  ccn: '140065'
+  dq: DQ-23
+  note: Uchicago Medicine Adventhealth La Grange
+- check: NO_LIST_PRICE
+  ccn: '140067'
+  dq: DQ-23
+  note: OSF Saint Francis Medical Center
+- check: NO_LIST_PRICE
+  ccn: '140088'
+  dq: DQ-23
+  note: The University of Chicago Medical Center
+- check: NO_LIST_PRICE
+  ccn: '140093'
+  dq: DQ-23
+  note: OSF Sacred Heart Medical Center
+- check: NO_LIST_PRICE
+  ccn: '140110'
+  dq: DQ-23
+  note: OSF Saint Elizabeth Medical Center
+- check: NO_LIST_PRICE
+  ccn: '140113'
+  dq: DQ-23
+  note: OSF HEART OF MARY MEDICAL CENTER
+- check: NO_LIST_PRICE
+  ccn: '140114'
+  dq: DQ-23
+  note: Endeavor Health Swedish Hospital
+- check: NO_LIST_PRICE
+  ccn: '140115'
+  dq: DQ-23
+  note: Thorek Memorial Hospital
+- check: NO_LIST_PRICE
+  ccn: '140122'
+  dq: DQ-23
+  note: Uchicago Medicine Adventhealth Hinsdale
+- check: NO_LIST_PRICE
+  ccn: '140161'
+  dq: DQ-23
+  note: OSF Saint James John W Albrecht Medical Center
+- check: NO_LIST_PRICE
+  ccn: '140162'
+  dq: DQ-23
+  note: OSF St Joseph Medical Center
+- check: NO_LIST_PRICE
+  ccn: '140179'
+  dq: DQ-23
+  note: OSF Little Company of Mary Medical Center
+- check: NO_LIST_PRICE
+  ccn: '140191'
+  dq: DQ-23
+  note: Ingalls Memorial Hospital
+- check: NO_LIST_PRICE
+  ccn: '140197'
+  dq: DQ-23
+  note: Methodist Hospital of Chicago dba Thorek Memorial Hospital Andersonville
+- check: NO_LIST_PRICE
+  ccn: '140200'
+  dq: DQ-23
+  note: ELMHURST MEMORIAL HOSPITAL
+- check: NO_LIST_PRICE
+  ccn: '140224'
+  dq: DQ-23
+  note: PRESENCE SAINT JOSEPH HOSPITAL - CHICAGO
+- check: NO_LIST_PRICE
+  ccn: '140231'
+  dq: DQ-23
+  note: Endeavor Health Edward Hospital
+- check: NO_LIST_PRICE
+  ccn: '140233'
+  dq: DQ-23
+  note: OSF Saint Anthony Medical Center
+- check: NO_LIST_PRICE
+  ccn: '140239'
+  dq: DQ-23
+  note: Javon Bea Hospital - Rockton Avenue
+- check: NO_LIST_PRICE
+  ccn: '140252'
+  dq: DQ-23
+  note: NORTHWEST COMMUNITY HOSPITAL 1
+- check: NO_LIST_PRICE
+  ccn: '140258'
+  dq: DQ-23
+  note: Ascension Alexian Brothers
+- check: NO_LIST_PRICE
+  ccn: '140289'
+  dq: DQ-23
+  note: Anderson Hospital
+- check: NO_LIST_PRICE
+  ccn: '140290'
+  dq: DQ-23
+  note: Ascension St. Alexius
+- check: NO_LIST_PRICE
+  ccn: '140292'
+  dq: DQ-23
+  note: Uchicago Medicine Adventhealth Glenoaks
+- check: NO_LIST_PRICE
+  ccn: '140304'
+  dq: DQ-23
+  note: Uchicago Medicine Adventhealth Bolingbrook
+- check: NO_LIST_PRICE
+  ccn: '140308'
+  dq: DQ-23
+  note: MERCYHEALTH HOSPITAL & PHYSICIAN CLINIC-CRYSTAL LA
+- check: NO_LIST_PRICE
+  ccn: '141301'
+  dq: DQ-23
+  note: Kirby Medical Center
+- check: NO_LIST_PRICE
+  ccn: '141308'
+  dq: DQ-23
+  note: Washington County Hospital
+- check: NO_LIST_PRICE
+  ccn: '141310'
+  dq: DQ-23
+  note: OSF Saint Paul Medical Center
+- check: NO_LIST_PRICE
+  ccn: '141318'
+  dq: DQ-23
+  note: OSF Holy Family Medical Center
+- check: NO_LIST_PRICE
+  ccn: '141322'
+  dq: DQ-23
+  note: Lincoln Memorial Hospital
+- check: NO_LIST_PRICE
+  ccn: '141325'
+  dq: DQ-23
+  note: OSF Saint Luke Medical Center
+- check: NO_LIST_PRICE
+  ccn: '141335'
+  dq: DQ-23
+  note: MERCY HARVARD HOSPITAL
+- check: NO_LIST_PRICE
+  ccn: '141337'
+  dq: DQ-23
+  note: OSF Saint Clare Medical Center
+- check: NO_LIST_PRICE
+  ccn: '141339'
+  dq: DQ-23
+  note: Taylorville Memorial Hospital
+- check: NO_LIST_PRICE
+  ccn: '150195'
+  dq: DQ-23
+  note: Uchicago Medicine Northwest Indiana
+- check: NO_LIST_PRICE
+  ccn: '360003'
+  dq: DQ-23
+  note: University of Cincinnati Medical Center, LLC
+- check: NO_LIST_PRICE
+  ccn: '360006'
+  dq: DQ-23
+  note: Riverside Methodist Hospital
+- check: NO_LIST_PRICE
+  ccn: '360009'
+  dq: DQ-23
+  note: Lima Memorial Health System
+- check: NO_LIST_PRICE
+  ccn: '360011'
+  dq: DQ-23
+  note: Marion General Hospital
+- check: NO_LIST_PRICE
+  ccn: '360014'
+  dq: DQ-23
+  note: Ohiohealth O'bleness Hospital
+- check: NO_LIST_PRICE
+  ccn: '360017'
+  dq: DQ-23
+  note: Grant Medical Center
+- check: NO_LIST_PRICE
+  ccn: '360020'
+  dq: DQ-23
+  note: Summa Health System
+- check: NO_LIST_PRICE
+  ccn: '360026'
+  dq: DQ-23
+  note: Kettering Health Greene Memorial
+- check: NO_LIST_PRICE
+  ccn: '360046'
+  dq: DQ-23
+  note: Mccullough-Hyde Memorial Hospital
+- check: NO_LIST_PRICE
+  ccn: '360051'
+  dq: DQ-23
+  note: Miami Valley Hospital
+- check: NO_LIST_PRICE
+  ccn: '360059'
+  dq: DQ-23
+  note: Metrohealth System
+- check: NO_LIST_PRICE
+  ccn: '360071'
+  dq: DQ-23
+  note: Van Wert County Hospital
+- check: NO_LIST_PRICE
+  ccn: '360076'
+  dq: DQ-23
+  note: Atrium Medical Center
+- check: NO_LIST_PRICE
+  ccn: '360079'
+  dq: DQ-23
+  note: Kettering Health Main Campus
+- check: NO_LIST_PRICE
+  ccn: '360084'
+  dq: DQ-23
+  note: Aultman Hospital
+- check: NO_LIST_PRICE
+  ccn: '360118'
+  dq: DQ-23
+  note: Ohiohealth Mansfield Hospital
+- check: NO_LIST_PRICE
+  ccn: '360131'
+  dq: DQ-23
+  note: Alliance Community Hospital
+- check: NO_LIST_PRICE
+  ccn: '360132'
+  dq: DQ-23
+  note: FORT HAMILTON HUGHES MEMORIAL HOSPITAL
+- check: NO_LIST_PRICE
+  ccn: '360133'
+  dq: DQ-23
+  note: KETTERING HEALTH DAYTON
+- check: NO_LIST_PRICE
+  ccn: '360134'
+  dq: DQ-23
+  note: Good Samaritan Hospital
+- check: NO_LIST_PRICE
+  ccn: '360147'
+  dq: DQ-23
+  note: Marietta Memorial Hospital
+- check: NO_LIST_PRICE
+  ccn: '360152'
+  dq: DQ-23
+  note: Doctors Hospital
+- check: NO_LIST_PRICE
+  ccn: '360170'
+  dq: DQ-23
+  note: Berger Hospital
+- check: NO_LIST_PRICE
+  ccn: '360174'
+  dq: DQ-23
+  note: Upper Valley Medical Center
+- check: NO_LIST_PRICE
+  ccn: '360175'
+  dq: DQ-23
+  note: TRIHEALTH CLINTON REGIONAL HOSPITAL
+- check: NO_LIST_PRICE
+  ccn: '360179'
+  dq: DQ-23
+  note: Bethesda North
+- check: NO_LIST_PRICE
+  ccn: '360185'
+  dq: DQ-23
+  note: Salem Regional Medical Center
+- check: NO_LIST_PRICE
+  ccn: '360197'
+  dq: DQ-23
+  note: Mary Rutan Hospital
+- check: NO_LIST_PRICE
+  ccn: '360203'
+  dq: DQ-23
+  note: Southeastern Ohio Regional Medical Center
+- check: NO_LIST_PRICE
+  ccn: '360210'
+  dq: DQ-23
+  note: Grady Memorial Hospital
+- check: NO_LIST_PRICE
+  ccn: '360211'
+  dq: DQ-23
+  note: Trinity East
+- check: NO_LIST_PRICE
+  ccn: '360239'
+  dq: DQ-23
+  note: Kettering Health Miamisburg
+- check: NO_LIST_PRICE
+  ccn: '360348'
+  dq: DQ-23
+  note: Dublin Methodist Hospital
+- check: NO_LIST_PRICE
+  ccn: '360354'
+  dq: DQ-23
+  note: West Chester Hospital, LLC
+- check: NO_LIST_PRICE
+  ccn: '360360'
+  dq: DQ-23
+  note: Soin Medical Center
+- check: NO_LIST_PRICE
+  ccn: '360368'
+  dq: DQ-23
+  note: Kettering Health Troy
+- check: NO_LIST_PRICE
+  ccn: '361315'
+  dq: DQ-23
+  note: Hardin Memorial Hospital
+- check: NO_LIST_PRICE
+  ccn: '361319'
+  dq: DQ-23
+  note: Selby General Hospital
+- check: NO_LIST_PRICE
+  ccn: '361323'
+  dq: DQ-23
+  note: Aultman Orrville Hospital
+- check: NO_LIST_PRICE
+  ccn: '361324'
+  dq: DQ-23
+  note: Ohiohealth Shelby Hospital
+- check: RULE_ABSURD
+  ccn: '140150'
+  dq: DQ-07
+  note: University of Illinois Hospital & Clinics
+- check: RULE_ABSURD
+  ccn: '140281'
+  dq: DQ-07
+  note: Northwestern Memorial Hospital
+- check: RULE_ABSURD
+  ccn: '150002'
+  dq: DQ-07
+  note: Methodist Hospitals - Northlake Campus
+- check: RULE_ABSURD
+  ccn: '360002'
+  dq: DQ-07
+  note: University Hospitals Samaritan Medical Center
+- check: RULE_ABSURD
+  ccn: '360010'
+  dq: DQ-07
+  note: Union Hospital
+- check: RULE_ABSURD
+  ccn: '360012'
+  dq: DQ-07
+  note: Mount Carmel Saint Ann's
+- check: RULE_ABSURD
+  ccn: '360027'
+  dq: DQ-07
+  note: Akron General
+- check: RULE_ABSURD
+  ccn: '360035'
+  dq: DQ-07
+  note: Mount Carmel East
+- check: RULE_ABSURD
+  ccn: '360041'
+  dq: DQ-07
+  note: PARMA COMMUNITY GENERAL HOSPITAL
+- check: RULE_ABSURD
+  ccn: '360070'
+  dq: DQ-07
+  note: Mercy Hospital
+- check: RULE_ABSURD
+  ccn: '360075'
+  dq: DQ-07
+  note: UH REGIONAL HOSPITALS
+- check: RULE_ABSURD
+  ccn: '360078'
+  dq: DQ-07
+  note: University Hospitals Portage Medical Center
+- check: RULE_ABSURD
+  ccn: '360098'
+  dq: DQ-07
+  note: University Hospitals Lake West Medical Center
+- check: RULE_ABSURD
+  ccn: '360123'
+  dq: DQ-07
+  note: UH ST JOHN MEDICAL CENTER
+- check: RULE_ABSURD
+  ccn: '360137'
+  dq: DQ-07
+  note: UH CLEVELAND MEDICAL CENTER
+- check: RULE_ABSURD
+  ccn: '360145'
+  dq: DQ-07
+  note: University Hospitals Elyria Medical Center
+- check: RULE_ABSURD
+  ccn: '360180'
+  dq: DQ-07
+  note: CLEVELAND CLINIC
+- check: RULE_ABSURD
+  ccn: '360359'
+  dq: DQ-07
+  note: University Hospitals Ahuja Medical Center
+- check: RULE_ABSURD
+  ccn: '360367'
+  dq: DQ-07
+  note: LAKE HEALTH BEACHWOOD MEDICAL CENTER
+- check: RULE_ABSURD
+  ccn: '360375'
+  dq: DQ-07
+  note: Mount Carmel Dublin
+- check: RULE_ABSURD
+  ccn: '363302'
+  dq: DQ-07
+  note: RAINBOW BABIES AND CHILDRENS HOSPITAL
+- check: RULE_ABSURD
+  ccn: '363303'
+  dq: DQ-07
+  note: Akron Children's Hospital Main Campus
+- check: RULE_ABSURD
+  ccn: '520021'
+  dq: DQ-07
+  note: FROEDTERT SOUTH INC.
+- check: RULE_ABSURD
+  ccn: '520189'
+  dq: DQ-07
+  note: Aurora Medical Center Kenosha
+- check: RULE_MULTIPLIER
+  ccn: '140001'
+  dq: DQ-06
+  note: Graham Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140002'
+  dq: DQ-06
+  note: Alton Memorial Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140008'
+  dq: DQ-06
+  note: Gottlieb Memorial Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140013'
+  dq: DQ-06
+  note: Carle Health Proctor Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140015'
+  dq: DQ-06
+  note: Blessing Health Hamilton-Warsaw
+- check: RULE_MULTIPLIER
+  ccn: '140018'
+  dq: DQ-06
+  note: MOUNT SINAI HOSPITAL MEDICAL CENTER
+- check: RULE_MULTIPLIER
+  ccn: '140029'
+  dq: DQ-06
+  note: COPLEY MEMORIAL HOSPITAL INC
+- check: RULE_MULTIPLIER
+  ccn: '140030'
+  dq: DQ-06
+  note: Advocate Sherman Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140032'
+  dq: DQ-06
+  note: ST ANTHONYS MEMORIAL HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '140048'
+  dq: DQ-06
+  note: Advocate Trinity Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140049'
+  dq: DQ-06
+  note: West Suburban Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '140053'
+  dq: DQ-06
+  note: ST JOHNS HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '140054'
+  dq: DQ-06
+  note: MacNeal Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140063'
+  dq: DQ-06
+  note: Rush Oak Park Hospital Inc
+- check: RULE_MULTIPLIER
+  ccn: '140068'
+  dq: DQ-06
+  note: ROSELAND COMMUNITY HOSPITAL ASSOCIATION
+- check: RULE_MULTIPLIER
+  ccn: '140080'
+  dq: DQ-06
+  note: SAINT FRANCIS HOSPITAL-EVANSTON
+- check: RULE_MULTIPLIER
+  ccn: '140082'
+  dq: DQ-06
+  note: Louis A. Weiss Memorial Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140084'
+  dq: DQ-06
+  note: Vista Medical Center East
+- check: RULE_MULTIPLIER
+  ccn: '140089'
+  dq: DQ-06
+  note: MC DONOUGH DISTRICT HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '140091'
+  dq: DQ-06
+  note: Carle Foundation Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140100'
+  dq: DQ-06
+  note: MIDWESTERN REGION MED CENTER, INC
+- check: RULE_MULTIPLIER
+  ccn: '140101'
+  dq: DQ-06
+  note: MORRIS HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '140117'
+  dq: DQ-06
+  note: AMITA HEALTH RESURRECTION MEDICAL CENTER
+- check: RULE_MULTIPLIER
+  ccn: '140119'
+  dq: DQ-06
+  note: RUSH University Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '140120'
+  dq: DQ-06
+  note: Carle Health Pekin Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140124'
+  dq: DQ-06
+  note: John H. Stroger, Jr. Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140127'
+  dq: DQ-06
+  note: Carle BroMenn Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '140133'
+  dq: DQ-06
+  note: Holy Cross Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140135'
+  dq: DQ-06
+  note: Decatur Memorial Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140137'
+  dq: DQ-06
+  note: HSHS HOLY FAMILY HOSPITAL INC
+- check: RULE_MULTIPLIER
+  ccn: '140145'
+  dq: DQ-06
+  note: ST JOSEPHS HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '140148'
+  dq: DQ-06
+  note: MEMORIAL MEDICAL CENTER
+- check: RULE_MULTIPLIER
+  ccn: '140150'
+  dq: DQ-06
+  note: University of Illinois Hospital & Clinics
+- check: RULE_MULTIPLIER
+  ccn: '140160'
+  dq: DQ-06
+  note: FHN Memorial Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140166'
+  dq: DQ-06
+  note: ST MARYS HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '140174'
+  dq: DQ-06
+  note: PRESENCE MERCY MEDICAL CENTER
+- check: RULE_MULTIPLIER
+  ccn: '140182'
+  dq: DQ-06
+  note: Advocate Illinois Masonic Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '140184'
+  dq: DQ-06
+  note: HEARTLAND REGIONAL MEDICAL CENTER
+- check: RULE_MULTIPLIER
+  ccn: '140185'
+  dq: DQ-06
+  note: MEMORIAL HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '140186'
+  dq: DQ-06
+  note: Riverside Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '140187'
+  dq: DQ-06
+  note: HSHS ST ELIZABETH'S HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '140189'
+  dq: DQ-06
+  note: Sarah Bush Lincoln Health Center
+- check: RULE_MULTIPLIER
+  ccn: '140202'
+  dq: DQ-06
+  note: Advocate Condell Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '140208'
+  dq: DQ-06
+  note: Advocate Christ Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '140209'
+  dq: DQ-06
+  note: Carle Health Methodist Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140217'
+  dq: DQ-06
+  note: SAINT JOSEPH HOSPITAL-ELGIN
+- check: RULE_MULTIPLIER
+  ccn: '140223'
+  dq: DQ-06
+  note: Advocate Lutheran General Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140224'
+  dq: DQ-06
+  note: PRESENCE SAINT JOSEPH HOSPITAL - CHICAGO
+- check: RULE_MULTIPLIER
+  ccn: '140228'
+  dq: DQ-06
+  note: UW HEALTH
+- check: RULE_MULTIPLIER
+  ccn: '140251'
+  dq: DQ-06
+  note: COMMUNITY FIRST HEALTHCARE OF ILLINOIS INC
+- check: RULE_MULTIPLIER
+  ccn: '140276'
+  dq: DQ-06
+  note: Loyola University Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '140280'
+  dq: DQ-06
+  note: UnityPoint Health - Trinity Rock Island
+- check: RULE_MULTIPLIER
+  ccn: '140281'
+  dq: DQ-06
+  note: Northwestern Memorial Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140288'
+  dq: DQ-06
+  note: Advocate Good Samaritan Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140289'
+  dq: DQ-06
+  note: Anderson Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140291'
+  dq: DQ-06
+  note: Advocate Good Shepherd Hospital
+- check: RULE_MULTIPLIER
+  ccn: '140294'
+  dq: DQ-06
+  note: Deaconess Illinois Crossroads, Inc
+- check: RULE_MULTIPLIER
+  ccn: '140300'
+  dq: DQ-06
+  note: PROVIDENT HOSPITAL OF CHICAGO
+- check: RULE_MULTIPLIER
+  ccn: '141308'
+  dq: DQ-06
+  note: Washington County Hospital
+- check: RULE_MULTIPLIER
+  ccn: '141309'
+  dq: DQ-06
+  note: Carle Eureka Hospital
+- check: RULE_MULTIPLIER
+  ccn: '141311'
+  dq: DQ-06
+  note: FAIRFIELD MEMORIAL HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '141312'
+  dq: DQ-06
+  note: Rochelle Community Hospital Association
+- check: RULE_MULTIPLIER
+  ccn: '141315'
+  dq: DQ-06
+  note: Illini Community Hospital
+- check: RULE_MULTIPLIER
+  ccn: '141316'
+  dq: DQ-06
+  note: Carle Hoopeston Regional Health Center
+- check: RULE_MULTIPLIER
+  ccn: '141317'
+  dq: DQ-06
+  note: Gibson Area Hospital & Health Services
+- check: RULE_MULTIPLIER
+  ccn: '141319'
+  dq: DQ-06
+  note: HAMMOND HENRY DIST HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '141333'
+  dq: DQ-06
+  note: SARAH D CULBERTSON MEMORIAL HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '141336'
+  dq: DQ-06
+  note: ST. JOSEPH'S HOSPITAL - HIGHLAND
+- check: RULE_MULTIPLIER
+  ccn: '141341'
+  dq: DQ-06
+  note: Pana Community Hospital
+- check: RULE_MULTIPLIER
+  ccn: '141342'
+  dq: DQ-06
+  note: Deaconess Illinois Union County Hospital, Inc
+- check: RULE_MULTIPLIER
+  ccn: '141344'
+  dq: DQ-06
+  note: Lawrence County Memorial Hospital
+- check: RULE_MULTIPLIER
+  ccn: '141350'
+  dq: DQ-06
+  note: ST. FRANCIS HOSPITAL (CAH)
+- check: RULE_MULTIPLIER
+  ccn: '141351'
+  dq: DQ-06
+  note: Clay County Hospital
+- check: RULE_MULTIPLIER
+  ccn: '141352'
+  dq: DQ-06
+  note: Jacksonville Memorial Hospital
+- check: RULE_MULTIPLIER
+  ccn: '143302'
+  dq: DQ-06
+  note: Shriners Hospitals for Children
+- check: RULE_MULTIPLIER
+  ccn: '150002'
+  dq: DQ-06
+  note: Methodist Hospitals - Northlake Campus
+- check: RULE_MULTIPLIER
+  ccn: '150008'
+  dq: DQ-06
+  note: ST CATHERINE HOSPITAL INC
+- check: RULE_MULTIPLIER
+  ccn: '150034'
+  dq: DQ-06
+  note: ST MARY MEDICAL CENTER INC
+- check: RULE_MULTIPLIER
+  ccn: '150035'
+  dq: DQ-06
+  note: Northwest Health Porter
+- check: RULE_MULTIPLIER
+  ccn: '150090'
+  dq: DQ-06
+  note: FRANCISCAN HEALTH DYER
+- check: RULE_MULTIPLIER
+  ccn: '150125'
+  dq: DQ-06
+  note: COMMUNITY HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '150126'
+  dq: DQ-06
+  note: FRANCISCAN HEALTH CROWN POINT
+- check: RULE_MULTIPLIER
+  ccn: '150165'
+  dq: DQ-06
+  note: FRANCISCAN HEALTH MUNSTER
+- check: RULE_MULTIPLIER
+  ccn: '151324'
+  dq: DQ-06
+  note: FRANCISCAN HEALTH RENSSELAER
+- check: RULE_MULTIPLIER
+  ccn: '360002'
+  dq: DQ-06
+  note: University Hospitals Samaritan Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '360010'
+  dq: DQ-06
+  note: Union Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360012'
+  dq: DQ-06
+  note: Mount Carmel Saint Ann's
+- check: RULE_MULTIPLIER
+  ccn: '360013'
+  dq: DQ-06
+  note: Wilson Health
+- check: RULE_MULTIPLIER
+  ccn: '360027'
+  dq: DQ-06
+  note: Akron General
+- check: RULE_MULTIPLIER
+  ccn: '360029'
+  dq: DQ-06
+  note: Wood County Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360035'
+  dq: DQ-06
+  note: Mount Carmel East
+- check: RULE_MULTIPLIER
+  ccn: '360039'
+  dq: DQ-06
+  note: GENESIS HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '360041'
+  dq: DQ-06
+  note: PARMA COMMUNITY GENERAL HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '360048'
+  dq: DQ-06
+  note: UNIVERSITY OF TOLEDO MEDICAL CENTER
+- check: RULE_MULTIPLIER
+  ccn: '360068'
+  dq: DQ-06
+  note: ProMedica Toledo Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360070'
+  dq: DQ-06
+  note: Mercy Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360075'
+  dq: DQ-06
+  note: UH REGIONAL HOSPITALS
+- check: RULE_MULTIPLIER
+  ccn: '360077'
+  dq: DQ-06
+  note: Fairview Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360078'
+  dq: DQ-06
+  note: University Hospitals Portage Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '360082'
+  dq: DQ-06
+  note: Euclid Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360085'
+  dq: DQ-06
+  note: Ohio State University Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360087'
+  dq: DQ-06
+  note: Lutheran Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360091'
+  dq: DQ-06
+  note: Medina Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360095'
+  dq: DQ-06
+  note: Blanchard Valley Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360096'
+  dq: DQ-06
+  note: East Liverpool City Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360098'
+  dq: DQ-06
+  note: University Hospitals Lake West Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '360109'
+  dq: DQ-06
+  note: Coshocton Regional Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '360112'
+  dq: DQ-06
+  note: St Vincent Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '360123'
+  dq: DQ-06
+  note: UH ST JOHN MEDICAL CENTER
+- check: RULE_MULTIPLIER
+  ccn: '360137'
+  dq: DQ-06
+  note: UH CLEVELAND MEDICAL CENTER
+- check: RULE_MULTIPLIER
+  ccn: '360143'
+  dq: DQ-06
+  note: Marymount Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360144'
+  dq: DQ-06
+  note: South Pointe Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360145'
+  dq: DQ-06
+  note: University Hospitals Elyria Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '360148'
+  dq: DQ-06
+  note: Pomerene Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360156'
+  dq: DQ-06
+  note: ProMedica Memorial Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360159'
+  dq: DQ-06
+  note: Adena Regional Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '360180'
+  dq: DQ-06
+  note: CLEVELAND CLINIC
+- check: RULE_MULTIPLIER
+  ccn: '360211'
+  dq: DQ-06
+  note: Trinity East
+- check: RULE_MULTIPLIER
+  ccn: '360218'
+  dq: DQ-06
+  note: Licking Memorial Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360230'
+  dq: DQ-06
+  note: Hillcrest Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360259'
+  dq: DQ-06
+  note: ProMedica Bay Park Community Hospital
+- check: RULE_MULTIPLIER
+  ccn: '360266'
+  dq: DQ-06
+  note: Mount Carmel New Albany
+- check: RULE_MULTIPLIER
+  ccn: '360358'
+  dq: DQ-06
+  note: Diley Ridge Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '360359'
+  dq: DQ-06
+  note: University Hospitals Ahuja Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '360364'
+  dq: DQ-06
+  note: CLEVELAND CLINIC AVON HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '360367'
+  dq: DQ-06
+  note: LAKE HEALTH BEACHWOOD MEDICAL CENTER
+- check: RULE_MULTIPLIER
+  ccn: '360375'
+  dq: DQ-06
+  note: Mount Carmel Dublin
+- check: RULE_MULTIPLIER
+  ccn: '361302'
+  dq: DQ-06
+  note: Trinity Hospital Twin City
+- check: RULE_MULTIPLIER
+  ccn: '361303'
+  dq: DQ-06
+  note: Akron General Lodi Hospital
+- check: RULE_MULTIPLIER
+  ccn: '361304'
+  dq: DQ-06
+  note: GREENFIELD AREA MEDICAL CENTER
+- check: RULE_MULTIPLIER
+  ccn: '361307'
+  dq: DQ-06
+  note: UHHS MEMORIAL HOSPITAL OF GENEVA
+- check: RULE_MULTIPLIER
+  ccn: '361308'
+  dq: DQ-06
+  note: University Hospitals Conneaut Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '361313'
+  dq: DQ-06
+  note: Morrow County Hospital
+- check: RULE_MULTIPLIER
+  ccn: '361314'
+  dq: DQ-06
+  note: Magruder Hospital
+- check: RULE_MULTIPLIER
+  ccn: '361318'
+  dq: DQ-06
+  note: ProMedica Fostoria Community Hospital
+- check: RULE_MULTIPLIER
+  ccn: '361322'
+  dq: DQ-06
+  note: Bluffton Hospital
+- check: RULE_MULTIPLIER
+  ccn: '361328'
+  dq: DQ-06
+  note: ProMedica Defiance Regional Hospital
+- check: RULE_MULTIPLIER
+  ccn: '361331'
+  dq: DQ-06
+  note: Adena Fayette Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '361334'
+  dq: DQ-06
+  note: Adena Pike Medical Center
+- check: RULE_MULTIPLIER
+  ccn: '363300'
+  dq: DQ-06
+  note: CINCINNATI CHILDREN'S HOSPITAL MEDICAL CENTER
+- check: RULE_MULTIPLIER
+  ccn: '363302'
+  dq: DQ-06
+  note: RAINBOW BABIES AND CHILDRENS HOSPITAL
+- check: RULE_MULTIPLIER
+  ccn: '363303'
+  dq: DQ-06
+  note: Akron Children's Hospital Main Campus
+- check: RULE_MULTIPLIER
+  ccn: '363305'
+  dq: DQ-06
+  note: Nationwide Children's Hospital
+- check: RULE_MULTIPLIER
+  ccn: '363306'
+  dq: DQ-06
+  note: Dayton Childrens Hospital
+- check: RULE_MULTIPLIER
+  ccn: '363308'
+  dq: DQ-06
+  note: SHRINERS HOSPITALS FOR CHILDREN
+- check: RULE_MULTIPLIER
+  ccn: '363309'
+  dq: DQ-06
+  note: NATIONWIDE CHILDREN'S HOSPITAL TOLEDO, LLC
+- check: RULE_MULTIPLIER
+  ccn: '520021'
+  dq: DQ-06
+  note: FROEDTERT SOUTH INC.
+- check: RULE_MULTIPLIER
+  ccn: '520189'
+  dq: DQ-06
+  note: Aurora Medical Center Kenosha
+- check: RULE_NOTHING_PRICED
+  ccn: '140010'
+  dq: DQ-14
+  note: Evanston Hospital
+- check: RULE_SENTINEL
+  ccn: '140010'
+  dq: DQ-05
+  note: Evanston Hospital
+- check: RULE_SENTINEL
+  ccn: '361329'
+  dq: DQ-05
+  note: Wyandot Memorial Hospital
+- check: SPREAD_OUTLIER
+  ccn: '140067'
+  dq: DQ-07
+  note: OSF Saint Francis Medical Center
+- check: SPREAD_OUTLIER
+  ccn: '140116'
+  dq: DQ-07
+  note: Northwestern Medicine McHenry Hospital
+- check: SPREAD_OUTLIER
+  ccn: '140174'
+  dq: DQ-07
+  note: PRESENCE MERCY MEDICAL CENTER
+- check: SPREAD_OUTLIER
+  ccn: '140217'
+  dq: DQ-07
+  note: SAINT JOSEPH HOSPITAL-ELGIN
+- check: SPREAD_OUTLIER
+  ccn: '140233'
+  dq: DQ-07
+  note: OSF Saint Anthony Medical Center
+- check: SPREAD_OUTLIER
+  ccn: '140289'
+  dq: DQ-07
+  note: Anderson Hospital
+- check: SPREAD_OUTLIER
+  ccn: '141322'
+  dq: DQ-07
+  note: Lincoln Memorial Hospital
+- check: SPREAD_OUTLIER
+  ccn: '141339'
+  dq: DQ-07
+  note: Taylorville Memorial Hospital
+- check: SPREAD_OUTLIER
+  ccn: '141347'
+  dq: DQ-07
+  note: Carlinville Area Hospital & Clinics
+- check: SPREAD_OUTLIER
+  ccn: '143300'
+  dq: DQ-07
+  note: Ann & Robert H. Lurie Children's Hospital of Chicago
+- check: SPREAD_OUTLIER
+  ccn: '150035'
+  dq: DQ-07
+  note: Northwest Health Porter
+- check: SPREAD_OUTLIER
+  ccn: '360035'
+  dq: DQ-07
+  note: Mount Carmel East
+- check: SPREAD_OUTLIER
+  ccn: '360180'
+  dq: DQ-07
+  note: CLEVELAND CLINIC
+- check: SPREAD_OUTLIER
+  ccn: '360266'
+  dq: DQ-07
+  note: Mount Carmel New Albany
+- check: SPREAD_OUTLIER
+  ccn: x362680776
+  dq: DQ-07
+  note: Northwestern Medicine Marianjoy Rehabilitation Hospital
+- check: ZERO_ROWS
+  ccn: '140095'
+  dq: DQ-17
+  note: SAINT ANTHONY HOSPITAL
+- check: ZERO_ROWS
+  ccn: '140213'
+  dq: DQ-17
+  note: Silver Cross Hospital
+- check: ZERO_ROWS
+  ccn: '360025'
+  dq: DQ-17
+  note: Firelands Regional Medical Center
+- check: ZERO_ROWS
+  ccn: '360107'
+  dq: DQ-17
+  note: Bellevue Hospital
+- check: ZERO_ROWS
+  ccn: '361309'
+  dq: DQ-17
+  note: Henry County Hospital
+- check: ZERO_ROWS
+  ccn: '361335'
+  dq: DQ-17
+  note: Wayne Hospital Company
