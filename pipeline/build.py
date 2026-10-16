@@ -50,6 +50,12 @@ PUBLIC_CODE_TYPES = ("CPT", "HCPCS", "MS-DRG", "APR-DRG")
 # negotiated statistics (it dragged "typical" up to the list price). It is not discarded: it is
 # published separately, per insurer, as `non_contracted`.
 NON_CONTRACTED_RE = "(?i)non.?contract|out.?of.?network|uninsured|self.?pay"
+# A payer line that is just "Self Pay" / "Uninsured" is the hospital's cash price, not what a plan with no
+# contract is charged. Where the cash column is empty it stands in for it (MacNeal publishes cash only this way).
+SELF_PAY_RE = "(?i)^\\s*(self.?pay|uninsured)\\s*$"
+# Hospitals whose cash column just repeats the list price (cash == list on 95%+ of at least 30 rows). Set in run():
+# that is a field filled in, not a cash price, so it is published as no cash price (list price only).
+CASH_SAME_AS_LIST: set[str] = set()
 # Every code any hospital prices is published, CPT and APR-DRG included. Code titles for those two
 # sets are still only ours (catalog labels); otherwise a code is shown by number plus each
 # hospital's own wording for it. See docs/data-licensing.md.
@@ -238,7 +244,13 @@ def run() -> None:
                  coalesce(rate, 0) > 0 and coalesce(methodology, '') <> 'per diem'
                    and not regexp_matches(coalesce(payer_name, '') || ' ' || coalesce(plan_name, ''), '{NON_CONTRACTED_RE}') as priced,
                  coalesce(rate, 0) > 0 and coalesce(methodology, '') <> 'per diem'
-                   and regexp_matches(coalesce(payer_name, '') || ' ' || coalesce(plan_name, ''), '{NON_CONTRACTED_RE}') as non_contracted
+                   and regexp_matches(coalesce(payer_name, '') || ' ' || coalesce(plan_name, ''), '{NON_CONTRACTED_RE}')
+                   and not regexp_matches(coalesce(payer_name, ''), '{SELF_PAY_RE}') as non_contracted,
+                 coalesce(rate, 0) > 0 and coalesce(methodology, '') <> 'per diem'
+                   and regexp_matches(coalesce(payer_name, ''), '{SELF_PAY_RE}') as self_pay,
+                 -- Whose bill this is: the hospital's (facility) or a doctor's (professional). Files that don't say
+                 -- ('both' or blank) are 'any'. Never averaged together: a doctor's fee is a fraction of a hospital's.
+                 case billing_class when 'facility' then 'facility' when 'professional' then 'professional' else 'any' end as billing
           from (
             select *, least(rate, coalesce(nullif(p10_amount, 0), rate)) as lo,
                       greatest(rate, coalesce(nullif(p90_amount, 0), rate)) as hi
@@ -248,7 +260,7 @@ def run() -> None:
             -- Where both exist they agree (ratio 1.0), so use it when there is no dollar amount.
             -- Only the columns the statistics need: carrying notes, URLs and the other text fields
             -- through this (materialized) CTE made the temp spill exceed 40 GB.
-            select ccn, code_type, code, setting, modifiers, gross, cash, min, max, payer_name, plan_name,
+            select ccn, code_type, code, setting, billing_class, modifiers, gross, cash, min, max, payer_name, plan_name,
                    insurer, product, negotiated_dollar, methodology, source_date, description,
                    case when negotiated_dollar > 0 then negotiated_dollar
                         when negotiated_dollar is null and median_amount > 0 then median_amount end as rate,
@@ -265,9 +277,10 @@ def run() -> None:
                                when 'APR-DRG' then regexp_full_match(code, '[0-9]{{3}}(-[1-4])?') end
         ),
         base as (
-          select code_type, code, ccn, setting_ as setting,
+          select code_type, code, ccn, setting_ as setting, billing,
                  median(gross) filter (gross > 0) as gross,
                  median(cash) filter (cash > 0) as cash,
+                 median(rate) filter (self_pay) as self_pay_rate,
                  min(min) filter (min > 0) as min_rate,
                  max(max) filter (max > 0) as max_rate,
                  count(*) filter (priced) as n_rates,
@@ -285,38 +298,40 @@ def run() -> None:
           from r group by all
         ),
         by_insurer as (
-          select code_type, code, ccn, setting,
+          select code_type, code, ccn, setting, billing,
                  map_from_entries(list({{'key': insurer || '|' || product, 'value': round(med, 2)}})) as insurers,
                  map_from_entries(list({{'key': insurer || '|' || product, 'value': [round(med_lo, 2), round(med_hi, 2)]}})) as insurer_range
-          from (select code_type, code, ccn, setting_ as setting, insurer, product, median(rate) as med,
+          from (select code_type, code, ccn, setting_ as setting, billing, insurer, product, median(rate) as med,
                        median(lo) as med_lo, median(hi) as med_hi
                 from r where priced and insurer is not null group by all)
           group by all
         ),
         by_product as (
-          select code_type, code, ccn, setting,
+          select code_type, code, ccn, setting, billing,
                  map_from_entries(list({{'key': product, 'value': round(med, 2)}})) as products,
                  map_from_entries(list({{'key': product, 'value': [round(med_lo, 2), round(med_hi, 2)]}})) as product_range
-          from (select code_type, code, ccn, setting_ as setting, product, median(rate) as med,
+          from (select code_type, code, ccn, setting_ as setting, billing, product, median(rate) as med,
                        median(lo) as med_lo, median(hi) as med_hi
                 from r where priced and product is not null group by all)
           group by all
         ),
         by_non_contracted as (
-          select code_type, code, ccn, setting,
+          select code_type, code, ccn, setting, billing,
                  map_from_entries(list({{'key': insurer, 'value': round(med, 2)}})) as non_contracted
-          from (select code_type, code, ccn, setting_ as setting, insurer, median(rate) as med
+          from (select code_type, code, ccn, setting_ as setting, billing, insurer, median(rate) as med
                 from r where non_contracted and insurer is not null group by all)
           group by all
         )
-        select b.*, p.products, p.product_range, i.insurers, i.insurer_range, nc.non_contracted,
+        select b.* replace (coalesce(b.cash, b.self_pay_rate) as cash),
+               case when b.cash is null and b.self_pay_rate is not null then 'self_pay' end as cash_src,
+               p.products, p.product_range, i.insurers, i.insurer_range, nc.non_contracted,
                m.avg_total_payment as medicare_avg, m.discharges as medicare_n, m.data_year as medicare_year
         from base b
-        left join by_product p using (code_type, code, ccn, setting)
-        left join by_insurer i using (code_type, code, ccn, setting)
-        left join by_non_contracted nc using (code_type, code, ccn, setting)
+        left join by_product p using (code_type, code, ccn, setting, billing)
+        left join by_insurer i using (code_type, code, ccn, setting, billing)
+        left join by_non_contracted nc using (code_type, code, ccn, setting, billing)
         left join medicare m on b.code_type = 'MS-DRG' and m.drg = b.code and m.ccn = b.ccn
-        where b.gross is not null or b.cash is not null or b.n_rates > 0"""
+        where b.gross is not null or b.cash is not null or b.self_pay_rate is not null or b.n_rates > 0"""
 
     # The aggregation sorts and groups hundreds of millions of rows, spilling tens of GB of temp
     # files when run in one go. Every result row is keyed by hospital, so building a few hospitals
@@ -380,6 +395,12 @@ def run() -> None:
             shutil.rmtree(p)
         elif p.exists():
             p.unlink()
+    CASH_SAME_AS_LIST.clear()
+    CASH_SAME_AS_LIST.update(ccn for (ccn,) in con.execute("""
+        select ccn from (select ccn, count(*) as n, avg((abs(gross - cash) < 0.005)::int) as same
+                         from code_hosp where gross > 0 and cash > 0 and cash_src is null group by ccn)
+        where n >= 30 and same >= 0.95""").fetchall())
+    print(f"cash price equals list price on nearly every row at {len(CASH_SAME_AS_LIST)} hospitals: shown as list price only", flush=True)
     write_hospitals(con, out)
     packer = pack.Packer(paths.OUT)
     # Service slices are staged on disk: each ZIP3's core pack is assembled from them plus the
@@ -408,11 +429,17 @@ def _round(v, nd=2):
 def _price(r: dict) -> dict:
     """Compact price record for JSON."""
     p = {"ccn": r["ccn"], "setting": r["setting"]}
+    if r.get("billing") in ("facility", "professional"):
+        p["billing"] = r["billing"]
     if r.get("hospital_label"):
         p["hospital_label"] = r["hospital_label"]
     for k in ("gross", "cash", "min_rate", "max_rate", "neg_min", "neg_p25", "neg_median", "neg_p75", "neg_max"):
+        if k == "cash" and r["ccn"] in CASH_SAME_AS_LIST:
+            continue  # the hospital's "cash price" column just repeats its list price
         if r.get(k) is not None:
             p[k] = _round(r[k])
+    if r.get("cash_src") and r.get("cash") is not None and r["ccn"] not in CASH_SAME_AS_LIST:
+        p["cash_src"] = r["cash_src"]  # taken from the hospital's "Self Pay" line
     for k in ("n_rates", "n_per_diem", "n_estimated"):
         if r.get(k):
             p[k] = r[k]
@@ -471,14 +498,17 @@ def write_hospitals(con, out) -> None:
             select ccn, cash / typ as ratio from (
                 select ccn, cash, coalesce(element_at(products, 'commercial')[1], neg_median) as typ
                 from code_hosp
-                where code_type in ('CPT', 'HCPCS') and setting in ('outpatient', 'both') and cash > 0)
+                where code_type in ('CPT', 'HCPCS') and setting in ('outpatient', 'both') and cash > 0 and billing <> 'professional'
+                  and cash_src is null)
             where typ > 0),
         m as (select ccn, median(ratio) as med, count(*) as n from r group by ccn having count(*) >= 60)
         select m.ccn, any_value(m.med), any_value(m.n), avg((abs(r.ratio / m.med - 1) <= 0.10)::int)
-        from r join m using (ccn) group by m.ccn""").fetchall() if agree >= 0.5}
+        from r join m using (ccn) group by m.ccn""").fetchall() if agree >= 0.5 and ccn not in CASH_SAME_AS_LIST}
     for h in hospitals:
         if h["ccn"] in ratios:
             h["cash_ratio"] = ratios[h["ccn"]]
+        if h["ccn"] in CASH_SAME_AS_LIST:
+            h["cash_is_list"] = True
     _dump(out / "hospitals.json", hospitals)
     con.execute("create or replace table hospitals_out (ccn varchar, type varchar, lat double, lon double, source_date varchar)")
     con.executemany("insert into hospitals_out values (?, ?, ?, ?, ?)", [(r[0], r[7], r[8], r[9], r[17]) for r in rows])
@@ -611,9 +641,27 @@ def cash_comparison(pairs, min_n=8):
     return out
 
 
+def billing_rule(facility_codes: set, comp: dict) -> tuple[tuple[str, ...], str | None]:
+    """Which rows may price this bill, and which kind is preferred. A component can say `billing: any` to take
+    them all. Otherwise a hospital bill takes facility rows and unlabeled ones, never professional. A doctor's fee
+    takes professional rows first; any other row for its code is allowed only if that code is a hospital bill nowhere
+    in the catalog: for knee, hip and prostate surgery the same CPT is the outpatient hospital fee (in the sibling
+    service), so only a professional row can be the doctor's fee there. (Elsewhere hospitals label doctor-type codes
+    "facility" all the time: births lose 38% of their doctor's fees if those are dropped.)"""
+    if comp.get("billing") == "any":
+        return ("facility", "professional", "any"), ("professional" if comp["role"] == "professional" else None)
+    if comp["role"] != "professional":
+        return ("facility", "any"), "facility"
+    codes = {(c["type"], c["code"]) for c in [comp["primary"], *comp.get("alternates", [])]}
+    return (("professional",) if codes & facility_codes else ("professional", "any", "facility")), "professional"
+
+
 def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
     catalog = yaml.safe_load((paths.CONFIG / "services.yaml").read_text())["services"]
     hospital_type = dict(con.execute("select ccn, type from hospitals_out").fetchall())
+    # Codes that are some service's hospital bill: their professional rows are the doctor's fee, nothing else is.
+    facility_codes = {(c["type"], c["code"]) for sv in catalog for co in sv["components"] if co["role"] != "professional"
+                      for c in [co["primary"], *co.get("alternates", [])]}
     index, service_metas = [], {}
     for svc in catalog:
         comp_meta = []  # role/setting/codes only, shared by every ZIP3 shard
@@ -628,11 +676,15 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
                 order.setdefault((c["type"], c["code"]), j)
                 if c["type"] == "APR-DRG" and "-" not in c["code"]:
                     order.setdefault((c["type"], f"{c['code']}-1"), j)  # lowest severity
-            rows = con.execute("""
+            allowed, preferred = billing_rule(facility_codes, comp)
+            # A hospital bill takes the hospital's (facility, or unlabeled) rows for its setting; a doctor's fee
+            # takes professional rows in any setting. Never both kinds in one price: they differ several-fold.
+            setting_sql = "and h.setting in (?, 'both')" if comp["role"] != "professional" else "and ? is not null"
+            rows = con.execute(f"""
                 select h.*, z.zip3 from code_hosp h
                 semi join (select unnest(?::varchar[]) as code_type, unnest(?::varchar[]) as code) w using (code_type, code)
                 join ccn_zip3 z on z.ccn = h.ccn
-                where h.setting in (?, 'both')""",
+                where h.billing in ({", ".join(repr(b) for b in allowed)}) {setting_sql}""",
                 [[t for t, _ in order], [c for _, c in order], comp["setting"]]).fetchall()
             cols = [d[0] for d in con.description]
             # Per hospital: the headline uses the most preferred code the hospital publishes.
@@ -642,7 +694,9 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
                 # Most preferred code first; for the same code, a row for exactly this setting beats a row that
                 # says it applies to "both" (the file lists a charge under either setting, but a setting-specific
                 # row is the better statement of this bill).
-                rank = (order[(r["code_type"], r["code"])], 0 if r["setting"] == comp["setting"] else 1)
+                rank = (order[(r["code_type"], r["code"])],
+                        0 if r["billing"] == preferred or preferred is None else 1 if r["billing"] == "any" else 2,
+                        0 if r["setting"] == comp["setting"] else 1)
                 if r["ccn"] not in best or rank < best[r["ccn"]]["_rank"]:
                     best[r["ccn"]] = r | {"_rank": rank}
             excluded = set(svc.get("exclude_hospital_types") or [])
@@ -650,7 +704,8 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
                 if hospital_type.get(r["ccn"]) in excluded:
                     continue
                 if i == 0:
-                    pairs.append((r.get("cash"), (r.get("products") or {}).get("commercial") or r.get("neg_median"),
+                    pairs.append((None if r["ccn"] in CASH_SAME_AS_LIST else r.get("cash"),
+                                  (r.get("products") or {}).get("commercial") or r.get("neg_median"),
                                   dict(r.get("insurers") or {})))
                 total_hospitals += 1
                 bucket = by_zip3.setdefault(r["zip3"], [[] for _ in svc["components"]])
@@ -658,7 +713,7 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
         meta = {k: svc.get(k) for k in ("id", "name", "category", "notes", "not_included", "reviewed")}
         # Optional extras a person can add to the total (epidural, newborn care, ...): just the
         # name and code, the client loads that code's own ZIP3 shards when one is ticked.
-        add_ons = [{"id": a["id"], "name": a["name"], "codes": [a["primary"]], "setting": a.get("setting")} for a in svc.get("add_ons") or []]
+        add_ons = [{"id": a["id"], "name": a["name"], "codes": [a["primary"]], "setting": a.get("setting"), "billing": a.get("billing")} for a in svc.get("add_ons") or []]
         service_metas[svc["id"]] = (meta | {"components": comp_meta, "site_kinds": sites.service_kinds(svc)}
                                     | ({"add_ons": add_ons} if add_ons else {}))
         for zip3, per_comp in by_zip3.items():

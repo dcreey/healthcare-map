@@ -93,6 +93,10 @@ const STRINGS = {
     alsoCovers: "The same price file also covers:",
     cmsListedAs: (n) => `CMS lists this hospital as ${n}.`,
     approxPin: "The pin is placed by ZIP code, so the exact spot may be off.",
+    billShowing: "Showing",
+    billChoice: { facility: "Hospital fee", professional: "Doctor's fee" },
+    cashIsListNote: "This hospital's file lists the same amount for its cash price and its list price on nearly every line, so we show it as the list price only, not as a separate cash price.",
+    cashSelfPayNote: "Cash price taken from the hospital's \"Self Pay\" line (its file has no cash column).",
     settingBilledAs: "Billed as",
     settingChoice: { outpatient: "Outpatient", inpatient: "Inpatient" },
     kindAbout: "About these places",
@@ -282,6 +286,10 @@ const STRINGS = {
     alsoCovers: "El mismo archivo de precios también cubre:",
     cmsListedAs: (n) => `CMS registra este hospital como ${n}.`,
     approxPin: "El marcador se ubica por código postal, por lo que el lugar exacto puede variar.",
+    billShowing: "Mostrando",
+    billChoice: { facility: "Tarifa del hospital", professional: "Tarifa del médico" },
+    cashIsListNote: "El archivo de este hospital indica el mismo monto como precio en efectivo y como precio de lista en casi todas las líneas, así que lo mostramos solo como precio de lista, no como un precio en efectivo aparte.",
+    cashSelfPayNote: "Precio en efectivo tomado de la línea \"Self Pay\" del hospital (su archivo no tiene columna de efectivo).",
     settingBilledAs: "Facturado como",
     settingChoice: { outpatient: "Ambulatorio", inpatient: "Hospitalizado" },
     kindAbout: "Sobre estos lugares",
@@ -760,7 +768,7 @@ async function init() {
     updatePickNote();
   }
   if (params.get("s")) await selectService(params.get("s"));
-  else if (params.get("c")) { const [type, code, setting] = params.get("c").split(":"); await selectCode(type, code, setting); }
+  else if (params.get("c")) { const [type, code, setting, billing] = params.get("c").split(":"); await selectCode(type, code, setting, billing); }
   if (state.openCcn && state.item) openCard(state.openCcn);
 }
 
@@ -875,26 +883,51 @@ function zip3sToLoad(center) {
  *  applies in either). They are different bills, never to be mixed: a code page shows one setting, and each hospital
  *  contributes exactly one record to it, that setting's own row if it has one, else its "both" row. */
 const SETTINGS = ["outpatient", "inpatient"];
-function pickBySetting(records, setting) {
-  const by = new Map();
+/** One record per hospital from a code's records, which can include several: a hospital's bill and a doctor's bill
+ *  (`billing`), each listed for outpatient, inpatient or "both" (a charge the file says applies in either). They are
+ *  different prices, so none are mixed: rank by whose bill it is (exactly this kind, then unlabeled unless `strictBilling`),
+ *  then by setting (exactly this one, else "both"; or any, for a doctor's fee, which doesn't depend on it). */
+function pickRecords(records, { setting, billing, strictBilling = false, anySetting = false }) {
+  const best = new Map();
   for (const r of records) {
-    const cur = by.get(r.ccn);
-    const rank = (x) => (x.setting === setting ? 0 : x.setting === "both" ? 1 : 2);
-    if (rank(r) < 2 && (!cur || rank(r) < rank(cur))) by.set(r.ccn, r);
+    let b;
+    if (!billing || r.billing === billing) b = 0;
+    else if (!r.billing && !strictBilling) b = 1;
+    else continue;
+    let st;
+    if (anySetting) st = r.setting === setting ? 0 : 1;
+    else if (r.setting === setting) st = 0;
+    else if (r.setting === "both") st = 1;
+    else continue;
+    const rank = b * 2 + st, cur = best.get(r.ccn);
+    if (!cur || rank < cur.rank) best.set(r.ccn, { rank, r });
   }
-  return [...by.values()];
+  return [...best.values()].map((x) => x.r);
 }
-/** The settings a code is listed in (with "both" counting toward each), by how many hospitals list it that way. */
+/** A code page shows one bill kind: the hospital's (facility, plus unlabeled) or the doctor's (professional). */
+const codePick = (item, setting) => pickRecords(item._all, { setting, billing: item.billing, strictBilling: item.billing === "professional" });
+function codeBillingCounts(item) {
+  const out = {}, facility = item._all.filter((r) => r.billing !== "professional"), professional = item._all.filter((r) => r.billing === "professional");
+  if (facility.length) out.facility = new Set(facility.map((r) => r.ccn)).size;
+  if (professional.length) out.professional = new Set(professional.map((r) => r.ccn)).size;
+  return out;
+}
+/** The settings a code is listed in for the bill kind showing (with "both" counting toward each), by hospitals. */
 function codeSettingCounts(item) {
   const out = {};
-  for (const st of SETTINGS) if (item._all.some((r) => r.setting === st)) out[st] = pickBySetting(item._all, st).length;
+  for (const st of SETTINGS) {
+    const rows = item._all.filter((r) => (item.billing === "professional" ? r.billing === "professional" : r.billing !== "professional"));
+    if (rows.some((r) => r.setting === st)) out[st] = codePick(item, st).length;
+  }
   return out;
 }
 function applyCodeSetting(item) {
+  const bills = Object.keys(codeBillingCounts(item));
+  if (!bills.includes(item.billing)) item.billing = bills.includes("facility") ? "facility" : bills[0] || "facility";
   const counts = codeSettingCounts(item), opts = Object.keys(counts);
   if (!opts.length) item.setting = "both";
   else if (!opts.includes(item.setting)) item.setting = opts.sort((a, b) => counts[b] - counts[a] || SETTINGS.indexOf(a) - SETTINGS.indexOf(b))[0];
-  item.components[0].hospitals = pickBySetting(item._all, item.setting);
+  item.components[0].hospitals = codePick(item, item.setting);
   prepare(item);
 }
 async function loadZip3(item, zip3s) {
@@ -939,7 +972,7 @@ async function loadAddOn(a, zip3s) {
   const docs = await readSlices(a._kind, a._z, todo);
   for (const doc of docs) a._all.push(...doc.hospitals);
   // One record per hospital, for the add-on's own setting (else a "both" row), never whichever happens to carry a price.
-  a.byCcn = new Map(pickBySetting(a._all, a.setting).map((h) => [h.ccn, h]));
+  a.byCcn = new Map(pickRecords(a._all, { setting: a.setting, billing: a.billing, anySetting: a.billing === "professional" }).map((h) => [h.ccn, h]));
   a.hospitals = [...a.byCcn.values()];
   return docs.length > 0;
 }
@@ -962,7 +995,7 @@ async function selectService(id) {
   item.baseComponents = item.components;
   item.addOns = (meta.add_ons || []).map((a) => ({
     id: a.id, name: a.name, role: "addon", setting: null, codes: a.codes, hospitals: [], byCcn: new Map(),
-    setting: a.setting, _all: [], _kind: kindOf(a.codes[0].type), _z: a.z || {}, _loaded: new Set(),
+    setting: a.setting, billing: a.billing, _all: [], _kind: kindOf(a.codes[0].type), _z: a.z || {}, _loaded: new Set(),
   }));
   const wanted = state.pendingInc || [];
   state.included = new Set(wanted.filter((x) => item.addOns.some((a) => a.id === x)));
@@ -973,7 +1006,7 @@ async function selectService(id) {
   $("q").value = name(meta.name);
   afterSelect();
 }
-async function selectCode(type, code, setting) {
+async function selectCode(type, code, setting, billing) {
   state.included = new Set();
   const meta = await getMeta(`${type}/${code}`);
   const label = meta.description || `${type} ${code}`;
@@ -986,6 +1019,7 @@ async function selectCode(type, code, setting) {
   item._kind = kindOf(type);
   item._all = [];
   item.setting = SETTINGS.includes(setting) ? setting : null;   // from a shared link; else the one most hospitals use
+  item.billing = ["facility", "professional"].includes(billing) ? billing : null;   // likewise: hospital fee unless the link says doctor's
   item._z = meta.z;
   item.siteKinds = meta.site_kinds;
   item._loaded = new Set();
@@ -1433,8 +1467,26 @@ function render() {
     cat.textContent = `${S.categoryLabel}: ${state.item.category}`;
     summary.appendChild(cat);
   }
-  // A code listed for both a hospital stay and an outpatient visit is two different bills: pick which one to see.
+  // A code listed as both a hospital's bill and a doctor's bill, or for both an inpatient stay and an outpatient visit,
+  // is several different prices: pick which one to see.
   if (state.item.kind === "code") {
+    const bills = codeBillingCounts(state.item);
+    if (Object.keys(bills).length > 1) {
+      const row = document.createElement("div");
+      row.className = "case-switch setting-switch";
+      const label = document.createElement("span");
+      label.textContent = S.billShowing;
+      row.append(label);
+      for (const k of Object.keys(bills)) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = `${S.billChoice[k]} · ${bills[k]}`;
+        b.setAttribute("aria-pressed", String(k === state.item.billing));
+        b.addEventListener("click", () => { state.item.billing = k; applyCodeSetting(state.item); render(); writeHash(); });
+        row.append(b);
+      }
+      summary.appendChild(row);
+    }
     const counts = codeSettingCounts(state.item), opts = Object.keys(counts);
     if (opts.length > 1) {
       const row = document.createElement("div");
@@ -1846,6 +1898,9 @@ function combinedSection(parts, item, pid, el, rangeNode) {
     }
   }
   wrap.append(table);
+  const owner = state.byCcn.get(pid);
+  if (owner?.cash_is_list && published.some((p) => p.rec.cash == null)) wrap.append(el("p", "source", S.cashIsListNote));
+  if (published.some((p) => p.rec.cash_src === "self_pay")) wrap.append(el("p", "source", S.cashSelfPayNote));
   if (cashEsts.length) wrap.append(el("p", "source", S.cashEstNote(Math.round(100 * cashEsts[0].cashEst.ratio), cashEsts[0].cashEst.n)));
   if (published.some((p) => p.rec.cash == null && p.rec.setting === "inpatient" && ["MS-DRG", "APR-DRG"].includes(p.rec.code_type))) wrap.append(el("p", "source", S.cashInpatientNote));
   for (const p of published) {
@@ -2046,7 +2101,10 @@ function openCard(ccn) {
     if (rec.medicare) row(S.medicarePaid(rec.medicare.year), money(rec.medicare.avg_paid), "medicare");
     else if (item.medicareNational) row(S.medicareNational(item.medicareNational.year), money(item.medicareNational.avg_paid), "medicare");
     wrap.append(table);
-    if (part?.cashEst) wrap.append(el("p", "source", S.cashEstNote(Math.round(100 * part.cashEst.ratio), part.cashEst.n)));
+    const owner = state.byCcn.get(pid);
+    if (rec.cash == null && owner?.cash_is_list) wrap.append(el("p", "source", S.cashIsListNote));
+    else if (rec.cash_src === "self_pay") wrap.append(el("p", "source", S.cashSelfPayNote));
+    else if (part?.cashEst) wrap.append(el("p", "source", S.cashEstNote(Math.round(100 * part.cashEst.ratio), part.cashEst.n)));
     else if (rec.cash == null && rec.setting === "inpatient" && ["MS-DRG", "APR-DRG"].includes(rec.code_type)) wrap.append(el("p", "source", S.cashInpatientNote));
     if (rec.n_estimated) wrap.append(el("p", "source", S.estimatedNote(rec.n_estimated, rec.n_rates)));
     if (rec.n_per_diem) wrap.append(el("p", "source", S.perDiem(rec.n_per_diem)));
@@ -2294,8 +2352,9 @@ function fitToHospitalMatches() {
 function writeHash() {
   const p = new URLSearchParams();
   if (state.item) {
-    const several = state.item.kind === "code" && Object.keys(codeSettingCounts(state.item)).length > 1;
-    p.set(state.item.kind === "service" ? "s" : "c", several ? `${state.item.id}:${state.item.setting}` : state.item.id);
+    const it = state.item, code = it.kind === "code";
+    const bills = code && Object.keys(codeBillingCounts(it)).length > 1, settings = code && Object.keys(codeSettingCounts(it)).length > 1;
+    p.set(it.kind === "service" ? "s" : "c", bills ? `${it.id}:${settings ? it.setting : ""}:${it.billing}` : settings ? `${it.id}:${it.setting}` : it.id);
   }
   if (state.insurance !== "typical") p.set("ins", state.insurance);
   if (state.stateSel && !state.zip) p.set("state", state.stateSel);

@@ -42,18 +42,22 @@ services:
     # site can add any of them to a hospital's total on request (never by default).
     add_ons:
       - id: newborn-stay
+        billing: facility
         setting: inpatient
         name: {en: Newborn hospital stay, es: Estancia del recién nacido en el hospital}
         primary: {type: MS-DRG, code: "795", label: "Normal newborn hospital stay"}
       - id: newborn-doctor
+        billing: professional
         setting: inpatient
         name: {en: Newborn doctor care, es: Atención médica del recién nacido}
         primary: {type: CPT, code: "99460", label: "Doctor's fee: newborn exam in the hospital, per day"}
       - id: prenatal
+        billing: professional
         setting: outpatient
         name: {en: Prenatal visits (7 or more), es: Visitas prenatales (7 o más)}
         primary: {type: CPT, code: "59426", label: "Doctor's fee: prenatal visits, 7 or more"}
       - id: epidural
+        billing: professional
         setting: inpatient
         name: {en: Epidural for labor, es: Epidural para el parto}
         primary: {type: CPT, code: "01967", label: "Anesthesia: epidural for labor and vaginal birth"}
@@ -89,18 +93,22 @@ services:
     # site can add any of them to a hospital's total on request (never by default).
     add_ons:
       - id: newborn-stay
+        billing: facility
         setting: inpatient
         name: {en: Newborn hospital stay, es: Estancia del recién nacido en el hospital}
         primary: {type: MS-DRG, code: "795", label: "Normal newborn hospital stay"}
       - id: newborn-doctor
+        billing: professional
         setting: inpatient
         name: {en: Newborn doctor care, es: Atención médica del recién nacido}
         primary: {type: CPT, code: "99460", label: "Doctor's fee: newborn exam in the hospital, per day"}
       - id: prenatal
+        billing: professional
         setting: outpatient
         name: {en: Prenatal visits (7 or more), es: Visitas prenatales (7 o más)}
         primary: {type: CPT, code: "59426", label: "Doctor's fee: prenatal visits, 7 or more"}
       - id: epidural
+        billing: professional
         setting: inpatient
         name: {en: Anesthesia for the C-section, es: Anestesia para la cesárea}
         primary: {type: CPT, code: "01961", label: "Anesthesia: C-section delivery"}
@@ -299,7 +307,7 @@ services:
         setting: outpatient
         primary: {type: CPT, code: "27447", label: "Total knee replacement surgery"}
       - role: professional
-        setting: inpatient
+        setting: outpatient
         primary: {type: CPT, code: "27447", label: "Total knee replacement surgery"}
   - id: hip-replacement
     name: {en: Hip replacement (hospital stay), es: Reemplazo de cadera (hospitalización)}
@@ -331,7 +339,7 @@ services:
         setting: outpatient
         primary: {type: CPT, code: "27130", label: "Total hip replacement surgery"}
       - role: professional
-        setting: inpatient
+        setting: outpatient
         primary: {type: CPT, code: "27130", label: "Total hip replacement surgery"}
   - id: gallbladder-removal
     name: {en: Gallbladder removal, es: Extirpación de la vesícula biliar}
