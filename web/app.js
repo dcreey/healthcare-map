@@ -1153,7 +1153,9 @@ function openFaq(section) {
 
 function buildInsuranceOptions() {
   const sel = $("insurance"), S = STRINGS[state.lang];
-  const keys = new Set(), products = new Set();
+  // Every plan any hospital lists (from meta.json), so the list is complete before a procedure is searched;
+  // whatever the selected procedure's hospitals add is included too.
+  const keys = new Set(state.meta?.plans?.insurers || []), products = new Set(state.meta?.plans?.products || []);
   for (const comp of state.item?.components || []) {
     for (const h of comp.hospitals) {
       Object.keys(h.insurers || {}).forEach((k) => keys.add(k));

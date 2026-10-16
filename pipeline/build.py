@@ -706,7 +706,13 @@ def write_meta(con, out) -> None:
     s, n, w, e, newest, oldest = con.execute(
         "select min(lat), max(lat), min(lon), max(lon), max(source_date), min(source_date) from hospitals_out"
     ).fetchone()
+    # Every insurer|product pair any hospital lists, so the plan list can be complete before anything is searched.
+    plan_keys = [k for (k,) in con.execute(
+        "select distinct k from (select unnest(map_keys(insurers)) as k from code_hosp where insurers is not null) order by k").fetchall()]
+    product_keys = [k for (k,) in con.execute(
+        "select distinct k from (select unnest(map_keys(products)) as k from code_hosp where products is not null) order by k").fetchall()]
     _dump(out / "meta.json", {
+        "plans": {"insurers": plan_keys, "products": product_keys},
         "id": "usa", "name": "United States", "bounds": [[s, w], [n, e]],
         "data_dates": {"oldest": oldest, "newest": newest},
         "built": datetime.date.today().isoformat(),
