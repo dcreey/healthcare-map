@@ -80,20 +80,15 @@
       <div class="search-actions">
         <button type="submit" form="search-form" id="search-btn" class="search-btn" data-i18n="searchButton">Search</button>
       </div>
-      <div class="case-switch kind-switch" id="kind-switch" role="group" aria-label="Kinds of place">
-        <span data-i18n="kindLabel">Show</span>
-        <button type="button" data-kind="hospital" aria-pressed="false">Hospitals</button>
-        <button type="button" data-kind="emergency" aria-pressed="false">Emergency departments</button>
-        <button type="button" data-kind="urgent" aria-pressed="false">Urgent care</button>
-        <button type="button" data-kind="clinic" aria-pressed="false">Clinics</button>
-        <button type="button" data-kind="diagnostic" aria-pressed="false">Imaging &amp; labs</button>
-        <button type="button" data-kind="surgery" aria-pressed="false">Surgery centers</button>
-        <button type="button" data-kind="behavioral" aria-pressed="false">Behavioral health</button>
-        <button type="button" data-kind="rehab" aria-pressed="false">Rehabilitation</button>
-        <button type="button" data-kind="other" aria-pressed="false">Other sites</button>
-        <button type="button" class="link-btn" id="kind-about">About these places</button>
+      <div class="kind-menu" id="kind-menu">
+        <button type="button" class="kind-btn" id="kind-btn" aria-haspopup="true" aria-expanded="false" aria-controls="kind-pop">
+          <span class="kind-text"><span id="kind-label">Facility types</span>: <b id="kind-summary">Hospitals</b></span><span aria-hidden="true">▾</span>
+        </button>
+        <div class="kind-pop" id="kind-pop" role="group" hidden>
+          <div id="kind-list"></div>
+          <button type="button" class="link-btn" id="kind-about">About these places</button>
+        </div>
       </div>
-      <p class="kind-note" id="kind-note" aria-live="polite"></p>
       <label class="estimate-row" id="estimate-row" hidden>
         <input type="checkbox" id="estimate" checked>
         <span data-i18n="estimateLabel">Estimate missing doctor's fees</span>
