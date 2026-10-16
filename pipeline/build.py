@@ -112,7 +112,15 @@ copy (
   with exploded as (
     select * exclude (x), upper(trim(x.code)) as raw_code,
            regexp_replace(upper(coalesce(x.type, '')), '[\\s_]', '', 'g') as raw_type
-    from (select c.* exclude (codes), unnest(c.codes) as x from '{src}' c)
+    from (select c.* exclude (codes, src_row),
+                 -- The chargemaster line behind a row: its non-billing codes (CDM, LOCAL, CASE-..., NDC, ...) and its revenue
+                 -- code. A hospital can list one CPT on several lines at different prices (docs/data-quality.md, DQ-21).
+                 array_to_string(list_transform(list_filter(c.codes, y -> regexp_replace(upper(coalesce(y.type, '')), '[\\s_]', '', 'g')
+                     not in ('MS-DRG', 'MSDRG', 'DRG', 'MS-DRGS', 'APR-DRG', 'APRDRG', 'CPT', 'HCPCS', 'CPT4', 'HCPCS/CPT', 'CPT/HCPCS',
+                             'RC', 'REV', 'REVENUE', 'REVENUECODE')), y -> y.type || ':' || y.code), '|') as line_codes,
+                 list_filter(c.codes, y -> regexp_replace(upper(coalesce(y.type, '')), '[\\s_]', '', 'g')
+                     in ('RC', 'REV', 'REVENUE', 'REVENUECODE'))[1].code as revenue_code,
+                 unnest(c.codes) as x from '{src}' c)
   ),
   typed as (
     select *,
@@ -140,7 +148,7 @@ copy (
          t.gross, t.cash, t.min, t.max,
          t.payer_name, t.plan_name, p.insurer, p.product,
          t.negotiated_dollar, t.negotiated_percentage, t.negotiated_algorithm, t.methodology,
-         t.median_amount, t.p10_amount, t.p90_amount, t.allowed_count, t.notes,
+         t.median_amount, t.p10_amount, t.p90_amount, t.allowed_count, t.notes, nullif(t.line_codes, '') as line_codes, t.revenue_code,
          f.last_updated_on as source_date, f.mrf_url as source_url
   from typed t
   join files f using (file_id)
@@ -179,44 +187,30 @@ def staged_regions() -> list[Path]:
     return sorted(p for p in paths.STAGED.iterdir() if p.is_dir() and p.name != "_national")
 
 
-def run() -> None:
-    regions = staged_regions()
-    if not regions:
-        raise SystemExit("no staged/{region} data found; run hospitals/discover/ingest first")
-    out = paths.ensure(paths.OUT / "data")
-    con = duckdb.connect(config={"memory_limit": "12GB", "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
-    con.execute("set enable_progress_bar = false")
-    con.execute("set preserve_insertion_order = false")  # lets large COPYs stream
-    # A single thread means one hash-aggregate state instead of one per thread: on this machine's
-    # 17GB, the map()/list() aggregates in code_hosp OOM'd even at 12GB with 4 threads.
-    con.execute("set threads = 1")
-
-    # One hospital directory, deduped by CCN: the same hospital can be staged under more than
-    # one region config (e.g. Rush University is in both `chicago` and `illinois`).
-    con.execute(f"""
-        create table hospitals as
-        select * from read_parquet('{paths.STAGED}/*/hospitals.parquet')
-        qualify row_number() over (partition by ccn order by ccn) = 1""")
-    con.execute("create table ccn_zip3 as select ccn, left(zip, 3) as zip3 from hospitals")
-
-    # file_id -> hospital(s) and source info, unioned and deduped the same way.
+def load_files(con) -> None:
+    """file_id -> hospital(s) and source info, unioned across regions and deduped by CCN."""
     idx = con.execute(f"""
         select mrf_url, ccn, any_value(last_updated_on) as last_updated_on, any_value(source_page_url) as source_page_url
         from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200 group by all""").fetchall()
     con.execute("create table files (file_id varchar, ccn varchar, mrf_url varchar, last_updated_on varchar, source_page_url varchar)")
     con.executemany("insert into files values (?, ?, ?, ?, ?)", [(file_id(u), c, u, iso_date(d), s) for u, c, d, s in idx])
-    con.execute(f"create view charges as select * from read_parquet('{paths.STAGED}/*/charges/*.parquet')")
 
+
+def stage_rates(con, regions: list[Path]) -> tuple[int, int]:
+    """Row-level dataset, one Parquet per source file (staged/{region}/rates/), rebuilt from the region's charges
+    where they changed. Needs the `files` table. Also used by `pipeline qa` after an ingest with no build.
+    Returns (files rebuilt, regions with charges)."""
+    glob = ",".join(f"'{r}/charges/*.parquet'" for r in regions)
     # Payer normalization on distinct names only (~1.5k pairs, not 50M rows).
     insurers, products = load_payer_rules()
-    pairs = con.execute("select distinct payer_name, plan_name from charges where payer_name is not null").fetchall()
-    con.execute("create table payers (payer_name varchar, plan_name varchar, insurer varchar, product varchar)")
+    pairs = con.execute(f"select distinct payer_name, plan_name from read_parquet([{glob}], union_by_name = true) "
+                        "where payer_name is not null").fetchall()
+    con.execute("create or replace table payers (payer_name varchar, plan_name varchar, insurer varchar, product varchar)")
     con.executemany("insert into payers values (?, ?, ?, ?)",
                     [(p, q, *classify_payer(p, q, insurers, products)) for p, q in pairs])
 
-    # Row-level dataset, one Parquet per source file: bounded memory, and only files whose
-    # charges (or the payer rules) changed are rebuilt. Still written per region (that's where
-    # `ingest` put the raw charges), deduped by file_id below since two regions can share a file.
+    # Only files whose charges (or the payer rules) changed are rebuilt. Written per region (that's where
+    # `ingest` put the charges), deduped by file_id by the caller since two regions can share a file.
     version = hashlib.sha1((RATES_SQL + inspect.getsource(iso_date)
                             + (paths.CONFIG / "payers.yaml").read_text()).encode()).hexdigest()
     con.execute("set threads = 4")  # per-file sort + zstd 9 is CPU-bound and bounded in memory
@@ -242,6 +236,31 @@ def run() -> None:
                 continue
             con.execute(RATES_SQL.format(src=cf, dest=dest))
             rebuilt += 1
+    return rebuilt, n_regions
+
+
+def run() -> None:
+    regions = staged_regions()
+    if not regions:
+        raise SystemExit("no staged/{region} data found; run hospitals/discover/ingest first")
+    out = paths.ensure(paths.OUT / "data")
+    con = duckdb.connect(config={"memory_limit": "12GB", "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
+    con.execute("set enable_progress_bar = false")
+    con.execute("set preserve_insertion_order = false")  # lets large COPYs stream
+    # A single thread means one hash-aggregate state instead of one per thread: on this machine's
+    # 17GB, the map()/list() aggregates in code_hosp OOM'd even at 12GB with 4 threads.
+    con.execute("set threads = 1")
+
+    # One hospital directory, deduped by CCN: the same hospital can be staged under more than
+    # one region config (e.g. Rush University is in both `chicago` and `illinois`).
+    con.execute(f"""
+        create table hospitals as
+        select * from read_parquet('{paths.STAGED}/*/hospitals.parquet')
+        qualify row_number() over (partition by ccn order by ccn) = 1""")
+    con.execute("create table ccn_zip3 as select ccn, left(zip, 3) as zip3 from hospitals")
+
+    load_files(con)
+    rebuilt, n_regions = stage_rates(con, regions)
 
     # Hospitals are aggregated a few at a time (see code_hosp batches), so each step is small enough
     # to run in parallel; temp spill is capped explicitly instead of defaulting to all free disk.

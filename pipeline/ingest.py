@@ -37,7 +37,7 @@ from .discover import BROWSER_AGENT, USER_AGENT
 from .metro import Metro
 
 # Bump a format's version when its parser changes; only files of that format are redone.
-PARSER_VERSION = {"csv": 6, "json": 3}
+PARSER_VERSION = {"csv": 7, "json": 4}  # 7/4: src_row and the raw-row samples for `pipeline qa`
 WORKERS = 4
 DUCKDB_THREADS = 2
 BATCH_ROWS = 200_000
@@ -66,6 +66,7 @@ CHARGE_SCHEMA = pa.schema([
     ("p90_amount", pa.float64()),
     ("allowed_count", pa.string()),
     ("notes", pa.string()),
+    ("src_row", pa.int64()),  # which item (JSON) or data row (CSV) of the file this came from; see sampling below
 ])
 
 
@@ -209,8 +210,9 @@ def csv_to_parquet(path: Path, dest: Path, con: duckdb.DuckDBPyConnection) -> st
 def parse_csv(path: Path, fid: str, out: Path, con: duckdb.DuckDBPyConnection) -> tuple[int, str]:
     staged = out.with_suffix(".src.parquet")
     reader = csv_to_parquet(path, staged, con)
-    con.execute(f"create or replace temp view src as select * from '{staged}'")
-    raw_cols = [r[0] for r in con.execute("describe src").fetchall()]
+    con.execute(f"create or replace temp view src as select * exclude (file_row_number), file_row_number as __src_row "
+                f"from read_parquet('{staged}', file_row_number = true)")
+    raw_cols = [r[0] for r in con.execute("describe src").fetchall() if r[0] != "__src_row"]
     col = {}  # normalized -> original (first wins)
     for c in raw_cols:
         col.setdefault(norm_col(c), c)
@@ -225,6 +227,7 @@ def parse_csv(path: Path, fid: str, out: Path, con: duckdb.DuckDBPyConnection) -
 
     common = f"""
         '{fid}' as file_id,
+        __src_row::bigint as src_row,
         {_str(g('description'))} as description,
         {codes} as codes,
         {_str(g('modifiers'))} as modifiers,
@@ -310,6 +313,10 @@ def parse_csv(path: Path, fid: str, out: Path, con: duckdb.DuckDBPyConnection) -
     copy = f"""copy (select {cols} from ({sql}) where description is not null or len(codes) > 0)
                to '{out}' (format parquet, compression zstd, row_group_size {BATCH_ROWS})"""
     con.execute(copy)
+    try:
+        sample_csv(con, fid, out, staged)
+    except Exception as e:  # sampling must never fail a file
+        print(f"  (no sample for {fid}: {e})", flush=True)
     staged.unlink(missing_ok=True)
     return con.execute(f"select count(*) from '{out}'").fetchone()[0], reader
 
@@ -332,54 +339,142 @@ def _s(v):
     return s or None
 
 
-def json_rows(fid: str, f):
-    for item in ijson.items(f, "standard_charge_information.item", use_float=True):
-        codes = [{"code": _s(c.get("code")), "type": (_s(c.get("type")) or "").upper() or None}
-                 for c in item.get("code_information") or [] if c.get("code") not in (None, "")]
-        drug = item.get("drug_information") or {}
-        base = {
-            "file_id": fid,
-            "description": _s(item.get("description")),
-            "codes": codes,
-            "drug_unit": _f(drug.get("unit")),
-            "drug_unit_type": _s(drug.get("type")),
+def json_rows(fid: str, f, sampler=None):
+    for i, item in enumerate(ijson.items(f, "standard_charge_information.item", use_float=True)):
+        rows = list(_item_rows(fid, i, item))
+        if sampler:
+            sampler.see(i, item, rows)
+        yield from rows
+
+
+def _item_rows(fid: str, i: int, item: dict):
+    codes = [{"code": _s(c.get("code")), "type": (_s(c.get("type")) or "").upper() or None}
+             for c in item.get("code_information") or [] if c.get("code") not in (None, "")]
+    drug = item.get("drug_information") or {}
+    base = {
+        "file_id": fid,
+        "src_row": i,
+        "description": _s(item.get("description")),
+        "codes": codes,
+        "drug_unit": _f(drug.get("unit")),
+        "drug_unit_type": _s(drug.get("type")),
+    }
+    for sc in item.get("standard_charges") or []:
+        row = base | {
+            "modifiers": _s(sc.get("modifier_code") or item.get("modifier_code")),
+            "setting": (_s(sc.get("setting")) or "").lower() or None,
+            "billing_class": (_s(sc.get("billing_class")) or "").lower() or None,
+            "gross": _f(sc.get("gross_charge")),
+            "cash": _f(sc.get("discounted_cash")),
+            "min": _f(sc.get("minimum")),
+            "max": _f(sc.get("maximum")),
         }
-        for sc in item.get("standard_charges") or []:
-            row = base | {
-                "modifiers": _s(sc.get("modifier_code") or item.get("modifier_code")),
-                "setting": (_s(sc.get("setting")) or "").lower() or None,
-                "billing_class": (_s(sc.get("billing_class")) or "").lower() or None,
-                "gross": _f(sc.get("gross_charge")),
-                "cash": _f(sc.get("discounted_cash")),
-                "min": _f(sc.get("minimum")),
-                "max": _f(sc.get("maximum")),
+        generic = _s(sc.get("additional_generic_notes"))
+        payers = sc.get("payers_information") or []
+        if not payers:
+            yield row | {"notes": generic}
+        for p in payers:
+            yield row | {
+                "payer_name": _s(p.get("payer_name")),
+                "plan_name": _s(p.get("plan_name")),
+                "negotiated_dollar": _f(p.get("standard_charge_dollar")),
+                "negotiated_percentage": _f(p.get("standard_charge_percentage")),
+                "negotiated_algorithm": _s(p.get("standard_charge_algorithm")),
+                "methodology": (_s(p.get("methodology")) or "").lower() or None,
+                "median_amount": _f(p.get("median_amount", p.get("estimated_amount"))),
+                "p10_amount": _f(p.get("10th_percentile")),
+                "p90_amount": _f(p.get("90th_percentile")),
+                "allowed_count": _s(p.get("count")),
+                "notes": " | ".join(x for x in (generic, _s(p.get("additional_payer_notes"))) if x) or None,
             }
-            generic = _s(sc.get("additional_generic_notes"))
-            payers = sc.get("payers_information") or []
-            if not payers:
-                yield row | {"notes": generic}
-            for p in payers:
-                yield row | {
-                    "payer_name": _s(p.get("payer_name")),
-                    "plan_name": _s(p.get("plan_name")),
-                    "negotiated_dollar": _f(p.get("standard_charge_dollar")),
-                    "negotiated_percentage": _f(p.get("standard_charge_percentage")),
-                    "negotiated_algorithm": _s(p.get("standard_charge_algorithm")),
-                    "methodology": (_s(p.get("methodology")) or "").lower() or None,
-                    "median_amount": _f(p.get("median_amount", p.get("estimated_amount"))),
-                    "p10_amount": _f(p.get("10th_percentile")),
-                    "p90_amount": _f(p.get("90th_percentile")),
-                    "allowed_count": _s(p.get("count")),
-                    "notes": " | ".join(x for x in (generic, _s(p.get("additional_payer_notes"))) if x) or None,
-                }
+
+
+# --- row samples for `pipeline qa` ----------------------------------------------------
+# The raw download is deleted after parsing, so this is the only time a parsed row can be put next to the raw
+# cells it came from. Per file: two seeded random items and the lowest and the highest negotiated/list ratio,
+# saved as staged/{metro}/qa/{file_id}.json: {"format", "samples": [{"kind", "src_row", "raw", "parsed"}]}.
+# `pipeline qa` checks that every parsed number appears among the raw cells (a mismatch is a mapping bug).
+
+SAMPLE_PARSED_ROWS = 60   # parsed rows kept per sampled item
+SAMPLE_RAW_CELLS = 600    # non-empty raw cells kept per sampled CSV row
+SAMPLE_RAW_BYTES = 2_000_000
+
+
+def _week() -> str:
+    import datetime
+    return datetime.date.today().strftime("%G-W%V")
+
+
+def qa_dir(charges_dir: Path) -> Path:
+    return paths.ensure(charges_dir.parent / "qa")
+
+
+class JsonSampler:
+    def __init__(self, fid: str):
+        import random
+        self.rng = random.Random(f"{fid}{_week()}")
+        self.random: list[tuple[int, dict, list]] = []   # reservoir of 2
+        self.n = 0
+        self.lo = self.hi = None   # (ratio, i, item, rows)
+
+    def see(self, i, item, rows):
+        self.n += 1
+        if len(self.random) < 2:
+            self.random.append((i, item, rows))
+        elif (j := self.rng.randrange(self.n)) < 2:
+            self.random[j] = (i, item, rows)
+        ratios = [r["negotiated_dollar"] / r["gross"] for r in rows
+                  if (r.get("negotiated_dollar") or 0) > 0 and (r.get("gross") or 0) > 0]
+        if ratios:
+            if self.lo is None or min(ratios) < self.lo[0]:
+                self.lo = (min(ratios), i, item, rows)
+            if self.hi is None or max(ratios) > self.hi[0]:
+                self.hi = (max(ratios), i, item, rows)
+
+    def dump(self, dest: Path):
+        samples = []
+        for kind, picked in (("random", self.random), ("low", [self.lo[1:]] if self.lo else []), ("high", [self.hi[1:]] if self.hi else [])):
+            for i, item, rows in picked:
+                raw = json.dumps(item, separators=(",", ":"), default=str)
+                truncated = len(raw) > SAMPLE_RAW_BYTES
+                if truncated:
+                    raw = raw[:SAMPLE_RAW_BYTES]
+                samples.append({"kind": kind, "src_row": i, "raw": raw, "truncated": truncated, "parsed": rows[:SAMPLE_PARSED_ROWS]})
+        dest.write_text(json.dumps({"format": "json", "week": _week(), "samples": samples}, default=str))
+
+
+def sample_csv(con, fid: str, parsed: Path, staged: Path) -> None:
+    salt = f"{fid}{_week()}"
+    r = con.execute(f"""
+        select arg_min(src_row, hash(src_row::varchar || coalesce(negotiated_dollar::varchar, '') || '{salt}a')),
+               arg_min(src_row, hash(src_row::varchar || coalesce(negotiated_dollar::varchar, '') || '{salt}b')),
+               arg_min(src_row, negotiated_dollar / gross) filter (negotiated_dollar > 0 and gross > 0),
+               arg_max(src_row, negotiated_dollar / gross) filter (negotiated_dollar > 0 and gross > 0)
+        from '{parsed}'""").fetchone()
+    picks = [(k, v) for k, v in zip(("random", "random", "low", "high"), r) if v is not None]
+    samples = []
+    for kind, row_id in picks:
+        cells = con.execute(f"select * exclude (file_row_number) from read_parquet('{staged}', file_row_number = true) "
+                            f"where file_row_number = {row_id}").fetchall()
+        if not cells:
+            continue
+        names = [d[0] for d in con.description]
+        raw = {n: v for n, v in zip(names, cells[0]) if v not in (None, "")}
+        raw = dict(list(raw.items())[:SAMPLE_RAW_CELLS])
+        res = con.execute(f"select * from '{parsed}' where src_row = {row_id} limit {SAMPLE_PARSED_ROWS}")
+        pnames = [d[0] for d in res.description]
+        rows = [dict(zip(pnames, x)) for x in res.fetchall()]
+        samples.append({"kind": kind, "src_row": row_id, "raw": raw, "truncated": False, "parsed": rows})
+    (qa_dir(parsed.parent) / f"{fid}.json").write_text(json.dumps({"format": "csv", "week": _week(), "samples": samples}, default=str))
 
 
 def parse_json(path: Path, fid: str, out: Path) -> int:
     n, batch = 0, []
+    sampler = JsonSampler(fid)
     with path.open("rb") as f, pq.ParquetWriter(out, CHARGE_SCHEMA, compression="zstd") as w:
         if f.read(3) != b"\xef\xbb\xbf":  # skip a UTF-8 byte-order mark
             f.seek(0)
-        for row in json_rows(fid, f):
+        for row in json_rows(fid, f, sampler):
             batch.append(row)
             if len(batch) >= BATCH_ROWS:
                 w.write_table(pa.Table.from_pylist(batch, CHARGE_SCHEMA))
@@ -388,6 +483,10 @@ def parse_json(path: Path, fid: str, out: Path) -> int:
         if batch:
             w.write_table(pa.Table.from_pylist(batch, CHARGE_SCHEMA))
             n += len(batch)
+    try:
+        sampler.dump(qa_dir(out.parent) / f"{fid}.json")
+    except Exception as e:  # sampling must never fail a file
+        print(f"  (no sample for {fid}: {e})", flush=True)
     return n
 
 

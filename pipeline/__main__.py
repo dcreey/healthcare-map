@@ -26,11 +26,12 @@ def main() -> None:
 
     steps = STEPS if "all" in args.steps else args.steps
     metro = None
-    if any(s in (*REGION_STEPS, "estimate") for s in steps):
+    if any(s in (*REGION_STEPS, "estimate") for s in steps) or (args.metro and "qa" in steps):
         if not args.metro:
             raise SystemExit("--metro is required for hospitals/discover/ingest/medicare/estimate")
         metro = Metro.load(args.metro)
 
+    ran_build = ran_ingest = False
     for step in steps:
         if step == "hospitals":
             hospitals.run(metro)
@@ -38,6 +39,7 @@ def main() -> None:
             discover.run(metro)
         elif step == "ingest":
             ingest.run(metro, keep_raw=args.keep_raw, force=args.force, workers=args.workers)
+            ran_ingest = True
         elif step == "medicare":
             medicare.run(metro)
         elif step == "quality":
@@ -46,6 +48,7 @@ def main() -> None:
             sites.run()
         elif step == "build":
             build.run()
+            ran_build = True
         elif step == "push":
             storage.push(web=not args.no_web)
         elif step == "prune":
@@ -57,13 +60,21 @@ def main() -> None:
             m = pack.repack_loose(paths.OUT / "data", paths.OUT)
             print(f"packed {sum(len(v) for k, v in m['packs'].items() if k != 'meta'):,} part files")
         elif step == "qa":
-            code = qa.run(seed=args.seed_known, quiet_samples=args.no_samples)
+            code = qa.run(seed=args.seed_known, quiet_samples=args.no_samples, ccns=qa.region_ccns(metro.id) if metro else None)
             if code:
                 sys.exit(code)
         elif step == "basemap":
             basemap.run(force=args.force)
         elif step == "estimate":
             estimate.run(metro)
+
+    # Every run that changes data is followed by QA, even one that touched a single metro: a build gets the full
+    # check; an ingest not followed by a build gets the staged-data checks for that metro's hospitals. Failing QA
+    # (a NEW flag) makes the command exit 1, and `push` will not publish a build that has not passed.
+    if "qa" not in steps and (ran_build or ran_ingest):
+        code = qa.run(quiet_samples=True) if ran_build else qa.run(quiet_samples=True, staged_only=True, ccns=qa.region_ccns(metro.id), region=metro.id)
+        if code:
+            sys.exit(code)
 
 
 if __name__ == "__main__":

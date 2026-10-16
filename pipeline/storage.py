@@ -10,6 +10,7 @@ Uses `gcloud storage rsync`: incremental (only changed files move) and parallel.
 Bucket names come from config/gcp.yaml, which mirrors the Terraform outputs.
 """
 
+import json
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -71,7 +72,22 @@ def _gcloud() -> str:
     return gcloud
 
 
+def qa_gate() -> None:
+    """Refuse to publish a build that `pipeline qa` has not passed (a NEW flag, or never run on this build)."""
+    manifest, last = paths.OUT / "manifest" / "packs.json", paths.DATA / "qa" / "last.json"
+    if not manifest.exists():
+        return
+    build = json.loads(manifest.read_text())["build"]
+    result = json.loads(last.read_text()) if last.exists() else {}
+    if result.get("build") != build:
+        raise SystemExit(f"push refused: QA has not been run on build {build}; run `python -m pipeline qa`")
+    if not result.get("ok"):
+        raise SystemExit(f"push refused: QA found {result.get('new')} NEW flags on build {build}; see data/qa/report.md, "
+                         "then fix the cause or record the flag in config/qa_known.yaml and run qa again")
+
+
 def push(web: bool = True) -> None:
+    qa_gate()
     for t in trees():
         if not (t.local.exists() and any(t.local.iterdir())):
             continue

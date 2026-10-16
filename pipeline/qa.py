@@ -34,6 +34,7 @@ import duckdb
 import yaml
 
 from . import build, paths
+from .ingest import file_id
 from .pack import bucket_of
 
 QA = paths.DATA / "qa"
@@ -45,6 +46,7 @@ CHECKS = {
     "ZERO_ROWS": ("error", "DQ-17"),
     "NEGATIVE_AMOUNT": ("error", None),
     "GOLDEN_FAIL": ("error", None),
+    "PARSE_MISMATCH": ("error", None),
     "RULE_SENTINEL": ("warn", "DQ-05"),
     "RULE_MULTIPLIER": ("warn", "DQ-06"),
     "RULE_ABSURD": ("warn", "DQ-07"),
@@ -120,10 +122,11 @@ def rate_files(con) -> list[str]:
     return list(seen.values())
 
 
-def rule_stats(con, week: str):
+def rule_stats(con, week: str, ccns=None):
     """One scan of every staged rate: per hospital, rows, what each build rule fires on, and three sample rows."""
     files = "[" + ",".join(f"'{f}'" for f in rate_files(con)) + "]"
     impl, sent = build.IMPLAUSIBLE_DOLLAR, build.SENTINEL_AMOUNT
+    scope = f"and ccn in ({','.join(repr(c) for c in ccns)})" if ccns else ""
     fallback = f"(median_amount > 0 and not {sent})"
     sample = ("{'code_type': code_type, 'code': code, 'description': substr(description, 1, 70), 'setting': setting, "
               "'billing': billing_class, 'payer': payer_name, 'plan': plan_name, 'gross': gross, 'cash': cash, "
@@ -135,6 +138,7 @@ def rule_stats(con, week: str):
                  {impl} as impl, {sent} as sent
           from read_parquet({files})
           where code_type in {build.PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '') and {build.WELL_FORMED_CODE}
+                {scope}
         )
         select ccn, count(*) as n_rows,
                count(*) filter (impl and negotiated_dollar < 10) as n_multiplier,
@@ -151,7 +155,7 @@ def rule_stats(con, week: str):
         from r group by ccn order by ccn""").fetchall(), [d[0] for d in con.description]
 
 
-def check_rules(rows, cols, hospitals):
+def check_rules(rows, cols, hospitals, have_files, ccns=None):
     flags, table = [], []
     seen = set()
     for row in rows:
@@ -171,10 +175,11 @@ def check_rules(rows, cols, hospitals):
             flags.append(("RULE_NOTHING_PRICED", r["ccn"], f"{r['n_nothing']:,} rows priced nothing after the rules ({r['n_median_used']:,} fell back to the median)"))
         if n >= 1000 and r["n_no_gross"] / n > 0.5:
             flags.append(("NO_LIST_PRICE", r["ccn"], f"{100 * r['n_no_gross'] / n:.0f}% of rows have no list price"))
-    for ccn, h in hospitals.items():
-        if h.get("price_files") and ccn not in seen:
+    for ccn in sorted(have_files):
+        if (not ccns or ccn in ccns) and ccn not in seen:
             flags.append(("ZERO_ROWS", ccn, "has price files but no rows survived parsing"))
-        if h.get("cash_is_list"):
+    for ccn, h in hospitals.items():
+        if (not ccns or ccn in ccns) and h.get("cash_is_list"):
             flags.append(("CASH_IS_LIST", ccn, "cash column repeats the list price (shown as list price only)"))
     return flags, table
 
@@ -244,6 +249,59 @@ def check_golden(packs: Packs, hospitals):
     return flags, len(cases)
 
 
+NUM_FIELDS = ("gross", "cash", "min", "max", "negotiated_dollar", "negotiated_percentage", "median_amount", "p10_amount", "p90_amount")
+
+
+def _numbers(raw) -> list[float]:
+    """Every number in a raw sample: a CSV row's cells, or a JSON item (a string)."""
+    out = []
+
+    def add(v):
+        try:
+            out.append(float(str(v).replace("$", "").replace(",", "").strip()))
+        except ValueError:
+            pass
+
+    def walk(x):
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif x is not None:
+            add(x)
+
+    walk(json.loads(raw) if isinstance(raw, str) else raw)
+    return out
+
+
+def check_parse(file_ccn: dict[str, str], ccns=None):
+    """Mechanical raw-versus-parsed check on the samples `ingest` saved: every parsed number must be one of the
+    raw numbers of the item or row it came from. A mismatch means a column was mapped to the wrong field."""
+    flags, files, rows_checked = [], 0, 0
+    for qa_file in sorted(paths.STAGED.glob("*/qa/*.json")):
+        ccn = file_ccn.get(qa_file.stem)
+        if ccn is None or (ccns and ccn not in ccns):
+            continue
+        doc = json.loads(qa_file.read_text())
+        files += 1
+        bad = []
+        for smp in doc["samples"]:
+            if smp.get("truncated"):
+                continue
+            nums = _numbers(smp["raw"])
+            for row in smp["parsed"]:
+                rows_checked += 1
+                for f in NUM_FIELDS:
+                    v = row.get(f)
+                    if v is not None and not any(abs(v - x) <= 1e-6 * max(1.0, abs(v)) for x in nums):
+                        bad.append(f"{f}={v} (row {smp['src_row']}, {smp['kind']})")
+        if bad:
+            flags.append(("PARSE_MISMATCH", ccn, f"file {qa_file.stem}: {len(bad)} parsed numbers not in the raw row, e.g. " + "; ".join(bad[:3])))
+    return flags, files, rows_checked
+
+
 def check_diff(packs: Packs, services):
     prev_file = QA / "packs.prev.json"
     if not prev_file.exists():
@@ -302,27 +360,56 @@ def sample_lines(rows, cols, names, week, focus: set[str]):
     return out_all, out_console
 
 
-def run(seed: bool = False, quiet_samples: bool = False) -> int:
+def staged_universe():
+    """Hospital names, and the hospitals that have a price file, from what is staged (not from the last build)."""
+    con = duckdb.connect()
+    names = dict(con.execute(f"select distinct on (ccn) ccn, name from read_parquet('{paths.STAGED}/*/hospitals.parquet')").fetchall())
+    files = con.execute(f"select distinct mrf_url, ccn from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200").fetchall()
+    file_ccn = {file_id(u): c for u, c in files}
+    return names, {c for _, c in files}, file_ccn
+
+
+def region_ccns(region: str) -> set[str]:
+    return {c for (c,) in duckdb.connect().execute(f"select ccn from '{paths.STAGED / region / 'hospitals.parquet'}'").fetchall()}
+
+
+def run(seed: bool = False, quiet_samples: bool = False, ccns: set[str] | None = None, staged_only: bool = False,
+        region: str | None = None) -> int:
+    """Full run (after a build), or only the staged-data checks for some hospitals (after an ingest that was not
+    followed by a build): the rule report, files with no rows, and the raw-versus-parsed sample check."""
     QA.mkdir(parents=True, exist_ok=True)
+    tag = "-staged" if staged_only else ""
     week = datetime.date.today().strftime("%G-W%V")
     con = duckdb.connect(config={"memory_limit": "10GB", "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
     con.execute("set threads = 4")
-    hospitals = {h["ccn"]: h for h in json.loads((paths.OUT / "data" / "hospitals.json").read_text())}
-    names = {c: h["name"] for c, h in hospitals.items()}
-    manifest = json.loads((paths.OUT / "manifest" / "packs.json").read_text())
-    packs = Packs(manifest)
-    services = yaml.safe_load((paths.CONFIG / "services.yaml").read_text())["services"]
+    names, have_files, file_ccn = staged_universe()
+    hospitals, packs, services, manifest = {}, None, [], {"build": "-"}
+    if not staged_only:
+        hospitals = {h["ccn"]: h for h in json.loads((paths.OUT / "data" / "hospitals.json").read_text())}
+        manifest = json.loads((paths.OUT / "manifest" / "packs.json").read_text())
+        packs = Packs(manifest)
+        services = yaml.safe_load((paths.CONFIG / "services.yaml").read_text())["services"]
+    scope_note = f"{len(ccns)} hospitals" if ccns else "every hospital"
 
-    print("rules: scanning every staged rate ...", flush=True)
-    rows, cols = rule_stats(con, week)
-    flags, table = check_rules(rows, cols, hospitals)
-    print("anchors ...", flush=True)
-    f, anchor_hits = check_anchors(packs)
+    if staged_only and region is not None:
+        # Rates are derived from the charges at build time: refresh this metro's so the rules see what was just ingested.
+        build.load_files(con)
+        rebuilt, _ = build.stage_rates(con, [paths.STAGED / region])
+        print(f"rates: rebuilt {rebuilt} files for {region}", flush=True)
+    print(f"rules: scanning staged rates for {scope_note} ...", flush=True)
+    rows, cols = rule_stats(con, week, ccns)
+    flags, table = check_rules(rows, cols, hospitals, have_files, ccns)
+    f, n_parse_files, n_parse_rows = check_parse(file_ccn, ccns)
     flags += f
-    f, n_golden = check_golden(packs, hospitals)
-    flags += f
-    f, diff_note = check_diff(packs, services)
-    flags += f
+    anchor_hits, n_golden, diff_note = {}, 0, "skipped (no build in this run)"
+    if not staged_only:
+        print("anchors ...", flush=True)
+        f, anchor_hits = check_anchors(packs)
+        flags += f
+        f, n_golden = check_golden(packs, hospitals)
+        flags += f
+        f, diff_note = check_diff(packs, services)
+        flags += f
 
     if seed:
         seed_known(flags, names)
@@ -330,33 +417,40 @@ def run(seed: bool = False, quiet_samples: bool = False) -> int:
     new = [(c, k, msg) for c, k, msg in flags if (c, str(k)) not in known]
     known_n = len(flags) - len(new)
 
-    with open(QA / "hospitals.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["name", *table[0].keys()])
-        w.writeheader()
-        for t in table:
-            w.writerow({"name": names.get(t["ccn"], ""), **t})
+    if table:
+        with open(QA / f"hospitals{tag}.csv", "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=["name", *table[0].keys()])
+            w.writeheader()
+            for t in table:
+                w.writerow({"name": names.get(t["ccn"], ""), **t})
     focus = {k.split(":")[0] for _, k, _ in new}
     all_lines, console_lines = sample_lines(rows, cols, names, week, focus)
-    (QA / "samples.txt").write_text("\n".join(all_lines) + "\n")
+    (QA / f"samples{tag}.txt").write_text("\n".join(all_lines) + "\n")
     by_check = collections.Counter(c for c, _, _ in flags)
-    report = [f"# QA report {datetime.datetime.now():%Y-%m-%d %H:%M} (build {manifest['build']}, sampling week {week})", "",
+    report = [f"# QA report {datetime.datetime.now():%Y-%m-%d %H:%M} (build {manifest['build']}, sampling week {week}, {scope_note})", "",
               f"{len(flags)} flags: {known_n} known, {len(new)} NEW. Anchors: {len(anchor_hits)} hospitals outlier on at least one. "
-              f"Golden: {n_golden} cases. Diff: {diff_note}.", "", "## By check", ""]
+              f"Golden: {n_golden} cases. Raw-vs-parsed: {n_parse_rows:,} parsed rows from {n_parse_files} files. Diff: {diff_note}.", "",
+              "## By check", ""]
     report += [f"- {c} ({CHECKS[c][0]}): {n}" for c, n in by_check.most_common()]
     for title, items in (("NEW", new), ("Known", [x for x in flags if x not in new])):
         report += ["", f"## {title}", ""]
         report += [f"- {c} {k} {names.get(k.split(':')[0], '')}: {msg}" for c, k, msg in sorted(items)]
-    (QA / "report.md").write_text("\n".join(report) + "\n")
+    (QA / f"report{tag}.md").write_text("\n".join(report) + "\n")
+    # What `push` checks: the latest full run was on the build now in out/, and found nothing NEW.
+    (QA / f"last{tag}.json").write_text(json.dumps({
+        "build": manifest["build"], "at": datetime.datetime.now().isoformat(timespec="seconds"), "scope": scope_note,
+        "flags": len(flags), "new": len(new), "ok": not new}))
 
-    print(f"\nqa: {len(flags)} flags ({known_n} known, {len(new)} NEW); {n_golden} golden cases; diff: {diff_note}")
+    print(f"\nqa ({scope_note}): {len(flags)} flags ({known_n} known, {len(new)} NEW); golden {n_golden}; "
+          f"raw-vs-parsed {n_parse_rows:,} rows in {n_parse_files} files; diff: {diff_note}")
     for c, n in by_check.most_common():
         print(f"  {c:20} {n:4}  ({CHECKS[c][0]})")
     for c, k, msg in sorted(new):
         print(f"NEW {c} {k} {names.get(k.split(':')[0], '')[:34]}: {msg}")
     if console_lines and not quiet_samples:
-        print(f"\nsampled rows ({len(console_lines)} of {len(all_lines)}; all in {QA / 'samples.txt'}):")
+        print(f"\nsampled rows ({len(console_lines)} of {len(all_lines)}; all in {QA / ('samples' + tag + '.txt')}):")
         print("\n".join(console_lines))
-    print(f"\nfull report: {QA / 'report.md'}")
+    print(f"\nfull report: {QA / ('report' + tag + '.md')}")
     return 1 if new else 0
 
 
