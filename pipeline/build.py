@@ -639,7 +639,10 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
             best: dict[str, dict] = {}
             for row in rows:
                 r = dict(zip(cols, row))
-                rank = order[(r["code_type"], r["code"])]
+                # Most preferred code first; for the same code, a row for exactly this setting beats a row that
+                # says it applies to "both" (the file lists a charge under either setting, but a setting-specific
+                # row is the better statement of this bill).
+                rank = (order[(r["code_type"], r["code"])], 0 if r["setting"] == comp["setting"] else 1)
                 if r["ccn"] not in best or rank < best[r["ccn"]]["_rank"]:
                     best[r["ccn"]] = r | {"_rank": rank}
             excluded = set(svc.get("exclude_hospital_types") or [])
@@ -655,7 +658,7 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
         meta = {k: svc.get(k) for k in ("id", "name", "category", "notes", "not_included", "reviewed")}
         # Optional extras a person can add to the total (epidural, newborn care, ...): just the
         # name and code, the client loads that code's own ZIP3 shards when one is ticked.
-        add_ons = [{"id": a["id"], "name": a["name"], "codes": [a["primary"]]} for a in svc.get("add_ons") or []]
+        add_ons = [{"id": a["id"], "name": a["name"], "codes": [a["primary"]], "setting": a.get("setting")} for a in svc.get("add_ons") or []]
         service_metas[svc["id"]] = (meta | {"components": comp_meta, "site_kinds": sites.service_kinds(svc)}
                                     | ({"add_ons": add_ons} if add_ons else {}))
         for zip3, per_comp in by_zip3.items():

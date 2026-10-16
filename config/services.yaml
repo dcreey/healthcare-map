@@ -42,15 +42,19 @@ services:
     # site can add any of them to a hospital's total on request (never by default).
     add_ons:
       - id: newborn-stay
+        setting: inpatient
         name: {en: Newborn hospital stay, es: Estancia del recién nacido en el hospital}
         primary: {type: MS-DRG, code: "795", label: "Normal newborn hospital stay"}
       - id: newborn-doctor
+        setting: inpatient
         name: {en: Newborn doctor care, es: Atención médica del recién nacido}
         primary: {type: CPT, code: "99460", label: "Doctor's fee: newborn exam in the hospital, per day"}
       - id: prenatal
+        setting: outpatient
         name: {en: Prenatal visits (7 or more), es: Visitas prenatales (7 o más)}
         primary: {type: CPT, code: "59426", label: "Doctor's fee: prenatal visits, 7 or more"}
       - id: epidural
+        setting: inpatient
         name: {en: Epidural for labor, es: Epidural para el parto}
         primary: {type: CPT, code: "01967", label: "Anesthesia: epidural for labor and vaginal birth"}
 
@@ -85,15 +89,19 @@ services:
     # site can add any of them to a hospital's total on request (never by default).
     add_ons:
       - id: newborn-stay
+        setting: inpatient
         name: {en: Newborn hospital stay, es: Estancia del recién nacido en el hospital}
         primary: {type: MS-DRG, code: "795", label: "Normal newborn hospital stay"}
       - id: newborn-doctor
+        setting: inpatient
         name: {en: Newborn doctor care, es: Atención médica del recién nacido}
         primary: {type: CPT, code: "99460", label: "Doctor's fee: newborn exam in the hospital, per day"}
       - id: prenatal
+        setting: outpatient
         name: {en: Prenatal visits (7 or more), es: Visitas prenatales (7 o más)}
         primary: {type: CPT, code: "59426", label: "Doctor's fee: prenatal visits, 7 or more"}
       - id: epidural
+        setting: inpatient
         name: {en: Anesthesia for the C-section, es: Anestesia para la cesárea}
         primary: {type: CPT, code: "01961", label: "Anesthesia: C-section delivery"}
 
@@ -260,7 +268,7 @@ services:
         primary: {type: CPT, code: "31231", label: "Nasal endoscopy to look for a problem"}  # diagnostic
 
   - id: knee-replacement
-    name: {en: Knee replacement, es: Reemplazo de rodilla}
+    name: {en: Knee replacement (hospital stay), es: Reemplazo de rodilla (hospitalización)}
     synonyms:
       en: [total knee replacement, knee arthroplasty, tkr, new knee]
       es: [prótesis de rodilla, artroplastia de rodilla]
@@ -273,15 +281,28 @@ services:
         alternates:
           - {type: MS-DRG, code: "469", label: "Hip or knee replacement hospital stay, with major complications"}
           - {type: APR-DRG, code: "302", label: "Knee replacement hospital stay"}
+      - role: professional
+        setting: inpatient
+        primary: {type: CPT, code: "27447", label: "Total knee replacement surgery"}
+
+  # Inpatient and outpatient are different procedures (an overnight stay billed as one package vs a same-day
+  # surgery billed per procedure), so they are separate services, never combined into one list.
+  - id: knee-replacement-outpatient
+    name: {en: Knee replacement (outpatient, same day), es: Reemplazo de rodilla (ambulatorio, el mismo día)}
+    synonyms:
+      en: [total knee replacement, knee arthroplasty, tkr, new knee, outpatient knee replacement, same day knee replacement]
+      es: [prótesis de rodilla, artroplastia de rodilla, reemplazo de rodilla ambulatorio]
+    category: surgery
+    reviewed: true
+    components:
       - role: facility
         setting: outpatient
         primary: {type: CPT, code: "27447", label: "Total knee replacement surgery"}
       - role: professional
         setting: inpatient
         primary: {type: CPT, code: "27447", label: "Total knee replacement surgery"}
-
   - id: hip-replacement
-    name: {en: Hip replacement, es: Reemplazo de cadera}
+    name: {en: Hip replacement (hospital stay), es: Reemplazo de cadera (hospitalización)}
     synonyms:
       en: [total hip replacement, hip arthroplasty, thr, new hip]
       es: [prótesis de cadera, artroplastia de cadera]
@@ -294,13 +315,24 @@ services:
         alternates:
           - {type: MS-DRG, code: "469", label: "Hip or knee replacement hospital stay, with major complications"}
           - {type: APR-DRG, code: "301", label: "Hip replacement hospital stay"}
+      - role: professional
+        setting: inpatient
+        primary: {type: CPT, code: "27130", label: "Total hip replacement surgery"}
+
+  - id: hip-replacement-outpatient
+    name: {en: Hip replacement (outpatient, same day), es: Reemplazo de cadera (ambulatorio, el mismo día)}
+    synonyms:
+      en: [total hip replacement, hip arthroplasty, thr, new hip, outpatient hip replacement, same day hip replacement]
+      es: [prótesis de cadera, artroplastia de cadera, reemplazo de cadera ambulatorio]
+    category: surgery
+    reviewed: true
+    components:
       - role: facility
         setting: outpatient
         primary: {type: CPT, code: "27130", label: "Total hip replacement surgery"}
       - role: professional
         setting: inpatient
         primary: {type: CPT, code: "27130", label: "Total hip replacement surgery"}
-
   - id: gallbladder-removal
     name: {en: Gallbladder removal, es: Extirpación de la vesícula biliar}
     synonyms:
@@ -847,7 +879,7 @@ services:
         primary: {type: CPT, code: "55700", label: "Prostate biopsy"}
 
   - id: prostate-removal
-    name: {en: Prostate removal surgery, es: Extirpación de la próstata}
+    name: {en: Prostate removal surgery (hospital stay), es: Extirpación de la próstata (hospitalización)}
     synonyms:
       en: [prostatectomy, robotic prostatectomy, prostate cancer surgery]
       es: [prostatectomía, cirugía de cáncer de próstata]
@@ -857,10 +889,18 @@ services:
       - role: facility
         setting: inpatient
         primary: {type: CPT, code: "55866", label: "Prostate and nearby lymph node removal through small incisions"}
+
+  - id: prostate-removal-outpatient
+    name: {en: Prostate removal surgery (outpatient, same day), es: Extirpación de la próstata (ambulatorio, el mismo día)}
+    synonyms:
+      en: [prostatectomy, robotic prostatectomy, prostate cancer surgery, outpatient prostatectomy]
+      es: [prostatectomía, cirugía de cáncer de próstata, prostatectomía ambulatoria]
+    category: surgery
+    reviewed: true
+    components:
       - role: facility
         setting: outpatient
         primary: {type: CPT, code: "55866", label: "Prostate and nearby lymph node removal through small incisions"}
-
   - id: vbac
     name: {en: Vaginal birth after a C-section (VBAC), es: Parto vaginal después de cesárea}
     synonyms:
