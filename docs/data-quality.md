@@ -180,9 +180,20 @@ After reading each description for the five things a code can leave open (one si
 complete or limited, screening or diagnostic, 2D or 3D), only 10 of 361 multi-price groups on the 20 codes split on any
 of them (61 of 65 groups that name two such values are CPT 77067 mammograms). In 63 the description is identical and
 only a price-schedule tag in the notes differs ("HB GLR PRICE" $280 vs "AH HB GLR OUTREACH PRICE" $37); in 21 nothing
-visible differs. Splitting a code into variants by description therefore covers about 3% of groups; the cue rules are in
-`VARIANT_DIMS` (build.py) but are not wired into the output.
-*What we publish instead (2026-10-16).* The code's roll-up is pooled over every line and plan: the median, and the
+visible differs. Splitting a code into variants by description therefore covers about 1 to 3% of groups.
+*Nationwide sweep for other codes with the same detail* (all CPT/HCPCS, 8.5M distinct lines): 2,437 groups at 207 codes
+split on contrast (68 codes: MRA/MRI, a few CT), side (109), screening vs diagnostic (28) or complete vs limited (13);
+the biggest are MRA abdomen 74185, MRA chest 71555, MRA pelvis 72198, 73725, 72159, 77067, 93308. Most of the other
+122k multi-price CPT groups are one code standing for many different laboratory tests (83516, 87798, 80307, 81479:
+immunoassay, probe, drug screen, unlisted molecular), where the differing words are the analytes (hepatitis, IgG,
+Mayo/ARUP/LabCorp send-out); supply and drug HCPCS differ by size and strength. Neither has a keyword that separates
+them, so they stay pooled.
+*Versions (2026-10-16).* For CPT codes outside 80000-89999, a dimension that a hospital's own lines disagree on
+(`VARIANT_DIMS` in build.py: contrast, side, extent, purpose) gives that hospital an extra record per version
+(`variant`, e.g. "with contrast"); the roll-up is always published too. The code page has a Version picker (hash
+`v=`), hospitals that don't list the chosen version separately are not shown. Example, MRA abdomen 74185 outpatient:
+pooled most prices $732-$1,830; with contrast only $1,613-$2,399.
+*What we publish for the pooled figure.* The code's roll-up is pooled over every line and plan: the median, and the
 10th to 90th percentile of what insurers pay (`neg_p10`, `neg_p90`), plus the lowest and highest list price and the
 number of distinct list prices when a hospital has several (`gross_lo`, `gross_hi`, `gross_levels`). The card shows both
 and says the lines may be different services. Step still open: keep the charge code, code type and revenue code at the

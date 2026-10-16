@@ -95,6 +95,11 @@ const STRINGS = {
     cmsListedAs: (n) => `CMS lists this hospital as ${n}.`,
     approxPin: "The pin is placed by ZIP code, so the exact spot may be off.",
     billShowing: "Showing",
+    variantShowing: "Version",
+    variantAll: "All lines pooled",
+    variantNoteAll: "Some hospitals list this code on separate lines for different versions of the service. The price shown pools every line; pick a version to see only the hospitals that list it separately.",
+    variantNoteOne: (v) => `Only hospitals that list "${v}" on its own line are shown (their price for that line).`,
+    variantWords: { "with contrast": "with contrast", "without contrast": "without contrast", "with and without contrast": "with and without contrast", "both sides": "both sides", "one side": "one side", complete: "complete", limited: "limited", screening: "screening", diagnostic: "diagnostic" },
     billChoice: { facility: "Hospital fee", professional: "Doctor's fee" },
     cashIsListNote: "This hospital's file lists the same amount for its cash price and its list price on nearly every line, so we show it as the list price only, not as a separate cash price.",
     cashSelfPayNote: "Cash price taken from the hospital's \"Self Pay\" line (its file has no cash column).",
@@ -191,6 +196,7 @@ const STRINGS = {
       list: "The hospital's full chargemaster price before any discount. Almost nobody pays this: insurers negotiate it down, and even cash-pay patients are usually offered a lower rate on request.",
       medicare: "What Medicare actually paid this hospital on average for this diagnosis, from CMS claims data. A public benchmark for comparison, not a rate you'd be charged.",
       range: "The middle 80% (10th to 90th percentile) of every negotiated rate this hospital reported for this code, pooled across every line, insurer and plan. The same code is often priced very differently plan to plan, and a hospital can list one code on several lines (for example a different scope, side, or department), so the range can be wide.",
+      variants: "A billing code can cover related services that hospitals price on separate lines: with or without contrast, one side or both, a complete or limited exam, screening or diagnostic. We read these from each hospital's own wording on the line, so a hospital with only one line for the code is not split. The pooled figure mixes every line; a version shows just the lines described that way.",
       lines: "This hospital's price file lists this code on several lines at different list prices. A billing code can cover related services (one side or both, with or without contrast, a different department or price schedule) that the code alone cannot tell apart, so the typical figure and range above pool all of those lines. Ask the hospital which line applies to your care.",
       insurers: "If your insurer and plan are listed below, that's the specific negotiated rate reported for you — more precise than the typical rate above. A plan not listed here isn't free — it just isn't priced in this hospital's file, or we couldn't match its payer name to an insurer. To estimate what you'd owe: check your insurance card or plan documents for your coinsurance percentage. Before your deductible is met, insurance rules require you to be billed close to the negotiated rate in full, not the list price. Once your deductible is met, you'd typically owe that rate times your coinsurance percentage instead (20% coinsurance ≈ rate × 0.2). If your plan doesn't show a coinsurance percentage, assume the full amount until your deductible is met. If your insurer decides this service isn't a covered benefit, the negotiated rate doesn't apply at all — you'd typically be billed a separate, often much higher rate that usually doesn't count toward your deductible or out-of-pocket maximum either.",
       estimate: (all) => { const i = all.professional || {}; return `Most hospitals' price files don't include the doctor's fee, because doctors usually bill separately. To give a combined total anyway, we estimate it, and mark every estimate. How: (1) we find where this hospital's fee falls among the ${i.nSource ?? "nearby"} hospitals in this area that publish one, from cheapest to priciest. (2) We take the doctor's fee at the matching spot among the ${i.nPublished ?? "nearby"} hospitals that do publish a doctor's fee. (3) Pricier hospitals don't reliably have pricier doctors: where both are published (${i.nBoth ?? 0} hospitals here) the link is weak (correlation ${(i.rho ?? 0).toFixed(2)}, where 1 is perfect), so we pull the estimate toward the middle by that same amount. The best and worst cases use the 25th and 75th percentile of published doctor's fees, so the range is wide on purpose. This is a guess, not this hospital's real fee. Untick "Estimate missing fees" to see only published numbers.`; },
@@ -290,6 +296,11 @@ const STRINGS = {
     cmsListedAs: (n) => `CMS registra este hospital como ${n}.`,
     approxPin: "El marcador se ubica por código postal, por lo que el lugar exacto puede variar.",
     billShowing: "Mostrando",
+    variantShowing: "Versión",
+    variantAll: "Todas las líneas juntas",
+    variantNoteAll: "Algunos hospitales listan este código en líneas separadas para distintas versiones del servicio. El precio mostrado reúne todas las líneas; elija una versión para ver solo los hospitales que la listan por separado.",
+    variantNoteOne: (v) => `Solo se muestran los hospitales que listan "${v}" en su propia línea (su precio para esa línea).`,
+    variantWords: { "with contrast": "con contraste", "without contrast": "sin contraste", "with and without contrast": "con y sin contraste", "both sides": "ambos lados", "one side": "un lado", complete: "completo", limited: "limitado", screening: "de detección", diagnostic: "diagnóstico" },
     billChoice: { facility: "Tarifa del hospital", professional: "Tarifa del médico" },
     cashIsListNote: "El archivo de este hospital indica el mismo monto como precio en efectivo y como precio de lista en casi todas las líneas, así que lo mostramos solo como precio de lista, no como un precio en efectivo aparte.",
     cashSelfPayNote: "Precio en efectivo tomado de la línea \"Self Pay\" del hospital (su archivo no tiene columna de efectivo).",
@@ -386,6 +397,7 @@ const STRINGS = {
       list: "El precio de lista completo del hospital antes de cualquier descuento. Casi nadie paga esto: las aseguradoras lo negocian a la baja, y hasta a los pacientes que pagan en efectivo se les suele ofrecer una tarifa menor si la piden.",
       medicare: "Lo que Medicare realmente le pagó a este hospital en promedio por este diagnóstico, según datos de reclamos de CMS. Un punto de referencia público para comparar, no una tarifa que le cobrarían a usted.",
       range: "El 80% central (percentil 10 al 90) de todas las tarifas negociadas que este hospital reportó para este código, reunidas de todas las líneas, aseguradoras y planes. El mismo código suele tener precios muy distintos según el plan, y un hospital puede listar un código en varias líneas (otro alcance, lado o departamento), así que el rango puede ser amplio.",
+      variants: "Un código de facturación puede cubrir servicios relacionados que los hospitales cobran en líneas separadas: con o sin contraste, un lado o ambos, un examen completo o limitado, de detección o diagnóstico. Lo leemos de la descripción de cada hospital en la línea, así que un hospital con una sola línea para el código no se divide. La cifra reunida mezcla todas las líneas; una versión muestra solo las líneas descritas así.",
       lines: "El archivo de precios de este hospital lista este código en varias líneas con precios de lista distintos. Un código de facturación puede cubrir servicios relacionados (un lado o ambos, con o sin contraste, otro departamento o lista de precios) que el código por sí solo no distingue, así que la cifra típica y el rango de arriba reúnen todas esas líneas. Pregunte al hospital qué línea corresponde a su atención.",
       insurers: "Si su aseguradora y plan aparecen abajo, esa es la tarifa negociada específica reportada para usted — más precisa que la tarifa típica de arriba. Un plan que no aparece aquí no es gratis — simplemente no tiene precio en el archivo de este hospital, o no pudimos identificar su aseguradora. Para estimar lo que pagaría: revise su tarjeta de seguro o los documentos de su plan para conocer su porcentaje de coseguro. Antes de alcanzar su deducible, las reglas del seguro exigen que se le facture casi la tarifa negociada completa, no el precio de lista. Una vez alcanzado su deducible, normalmente pagaría esa tarifa multiplicada por su porcentaje de coseguro (un coseguro del 20% ≈ tarifa × 0.2). Si su plan no muestra un porcentaje de coseguro, asuma el monto completo hasta alcanzar su deducible. Si su aseguradora decide que este servicio no está cubierto, la tarifa negociada no aplica en absoluto — normalmente le facturarían una tarifa aparte, a menudo mucho más alta, que tampoco suele contar para su deducible ni para su máximo de gastos de bolsillo.",
       estimate: (all) => { const i = all.professional || {}; return `La mayoría de los archivos de precios no incluyen los honorarios del médico, porque los médicos suelen cobrar aparte. Para dar un total combinado de todos modos, los estimamos y marcamos cada estimación. Cómo: (1) vemos dónde queda la tarifa de este hospital entre los ${i.nSource ?? "cercanos"} hospitales de esta zona que la publican, del más barato al más caro. (2) Tomamos los honorarios del médico en el lugar equivalente entre los ${i.nPublished ?? "cercanos"} hospitales que sí publican honorarios. (3) Los hospitales más caros no siempre tienen médicos más caros: donde se publican ambos (${i.nBoth ?? 0} hospitales aquí) la relación es débil (correlación ${(i.rho ?? 0).toFixed(2)}, donde 1 es perfecta), así que acercamos la estimación al centro en esa misma medida. Los mejores y peores casos usan los percentiles 25 y 75 de los honorarios publicados, por eso el rango es amplio a propósito. Es una suposición, no los honorarios reales de este hospital. Desmarque "Estimar las tarifas que faltan" para ver solo números publicados.`; },
@@ -772,7 +784,7 @@ async function init() {
     updatePickNote();
   }
   if (params.get("s")) await selectService(params.get("s"));
-  else if (params.get("c")) { const [type, code, setting, billing] = params.get("c").split(":"); await selectCode(type, code, setting, billing); }
+  else if (params.get("c")) { const [type, code, setting, billing] = params.get("c").split(":"); await selectCode(type, code, setting, billing, params.get("v")); }
   if (state.openCcn && state.item) openCard(state.openCcn);
 }
 
@@ -891,9 +903,10 @@ const SETTINGS = ["outpatient", "inpatient"];
  *  (`billing`), each listed for outpatient, inpatient or "both" (a charge the file says applies in either). They are
  *  different prices, so none are mixed: rank by whose bill it is (exactly this kind, then unlabeled unless `strictBilling`),
  *  then by setting (exactly this one, else "both"; or any, for a doctor's fee, which doesn't depend on it). */
-function pickRecords(records, { setting, billing, strictBilling = false, anySetting = false }) {
+function pickRecords(records, { setting, billing, strictBilling = false, anySetting = false, variant = "" }) {
   const best = new Map();
   for (const r of records) {
+    if ((r.variant || "") !== variant) continue;   // the roll-up of every line, or one chosen version of the code
     let b;
     if (!billing || r.billing === billing) b = 0;
     else if (!r.billing && !strictBilling) b = 1;
@@ -909,7 +922,20 @@ function pickRecords(records, { setting, billing, strictBilling = false, anySett
   return [...best.values()].map((x) => x.r);
 }
 /** A code page shows one bill kind: the hospital's (facility, plus unlabeled) or the doctor's (professional). */
-const codePick = (item, setting) => pickRecords(item._all, { setting, billing: item.billing, strictBilling: item.billing === "professional" });
+const codePick = (item, setting, variant = item.variant || "") => pickRecords(item._all, { setting, billing: item.billing, strictBilling: item.billing === "professional", variant });
+/** Versions of this code that hospitals list as separate lines (with or without contrast, one side or both, ...), for
+ *  the bill and setting showing, with the number of hospitals that split it that way. */
+function codeVariants(item) {
+  const out = {};
+  for (const r of item._all) {
+    if (!r.variant || (item.billing === "professional") !== (r.billing === "professional")) continue;
+    if (r.setting !== item.setting && r.setting !== "both") continue;
+    (out[r.variant] ||= new Set()).add(r.ccn);
+  }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.size]).sort((a, b) => b[1] - a[1]));
+}
+/** "with contrast · both sides" in the page's language. */
+const variantText = (label) => label.split(" · ").map((x) => STRINGS[state.lang].variantWords[x] || x).join(" · ");
 function codeBillingCounts(item) {
   const out = {}, facility = item._all.filter((r) => r.billing !== "professional"), professional = item._all.filter((r) => r.billing === "professional");
   if (facility.length) out.facility = new Set(facility.map((r) => r.ccn)).size;
@@ -931,6 +957,7 @@ function applyCodeSetting(item) {
   const counts = codeSettingCounts(item), opts = Object.keys(counts);
   if (!opts.length) item.setting = "both";
   else if (!opts.includes(item.setting)) item.setting = opts.sort((a, b) => counts[b] - counts[a] || SETTINGS.indexOf(a) - SETTINGS.indexOf(b))[0];
+  if (item.variant && !codeVariants(item)[item.variant]) item.variant = null;
   item.components[0].hospitals = codePick(item, item.setting);
   prepare(item);
 }
@@ -1010,7 +1037,7 @@ async function selectService(id) {
   $("q").value = name(meta.name);
   afterSelect();
 }
-async function selectCode(type, code, setting, billing) {
+async function selectCode(type, code, setting, billing, variant) {
   state.included = new Set();
   const meta = await getMeta(`${type}/${code}`);
   const label = meta.description || `${type} ${code}`;
@@ -1023,6 +1050,7 @@ async function selectCode(type, code, setting, billing) {
   item._kind = kindOf(type);
   item._all = [];
   item.setting = SETTINGS.includes(setting) ? setting : null;   // from a shared link; else the one most hospitals use
+  item.variant = variant || null;   // a version of the code from a shared link, else every line pooled
   item.billing = ["facility", "professional"].includes(billing) ? billing : null;   // likewise: hospital fee unless the link says doctor's
   item._z = meta.z;
   item.siteKinds = meta.site_kinds;
@@ -1490,6 +1518,28 @@ function render() {
         row.append(b);
       }
       summary.appendChild(row);
+    }
+    const versions = codeVariants(state.item);
+    if (Object.keys(versions).length) {
+      const row = document.createElement("div");
+      row.className = "case-switch setting-switch";
+      const label = document.createElement("span");
+      label.textContent = S.variantShowing;
+      row.append(label);
+      const choices = [["", S.variantAll], ...Object.entries(versions).slice(0, 6).map(([k, n]) => [k, `${variantText(k)} · ${n}`])];
+      for (const [k, text] of choices) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = text;
+        b.setAttribute("aria-pressed", String(k === (state.item.variant || "")));
+        b.addEventListener("click", () => { state.item.variant = k || null; applyCodeSetting(state.item); render(); writeHash(); });
+        row.append(b);
+      }
+      summary.appendChild(row);
+      const note = document.createElement("p");
+      note.className = "source";
+      note.append(state.item.variant ? S.variantNoteOne(variantText(state.item.variant)) : S.variantNoteAll, " ", explainToggle("variants"));
+      summary.appendChild(note);
     }
     const counts = codeSettingCounts(state.item), opts = Object.keys(counts);
     if (opts.length > 1) {
@@ -2366,6 +2416,7 @@ function writeHash() {
   if (state.item) {
     const it = state.item, code = it.kind === "code";
     const bills = code && Object.keys(codeBillingCounts(it)).length > 1, settings = code && Object.keys(codeSettingCounts(it)).length > 1;
+    if (code && it.variant) p.set("v", it.variant);
     p.set(it.kind === "service" ? "s" : "c", bills ? `${it.id}:${settings ? it.setting : ""}:${it.billing}` : settings ? `${it.id}:${it.setting}` : it.id);
   }
   if (state.insurance !== "typical") p.set("ins", state.insurance);

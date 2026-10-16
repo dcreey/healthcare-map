@@ -71,7 +71,7 @@ SENTINEL_AMOUNT = ("(median_amount >= 99999999 and median_amount = round(median_
 _D = "lower(description)"
 VARIANT_DIMS = {
     "contrast": f"""case when not regexp_matches({_D}, 'contrast|\\bcontr\\b|\\bcon\\b|\\bdye\\b') then null
-        when regexp_matches({_D}, 'with.*without|without.*with|w/o.*(w/[^o]|\\bwith\\b)|(w/[^o]|\\bwith\\b).*w/o|w/wo|w\\+wo|\\bwo\\b.*\\bw\\b|\\bw\\b.*\\bwo\\b') then 'with and without contrast'
+        when regexp_matches({_D}, 'with.*without|without.*with|w/o.*(w/[^o]|\\bwith\\b)|(w/[^o]|\\bwith\\b).*w/o|w/wo|w\\+wo|\\bwwo\\b|\\bwo\\b.*\\bw\\b|\\bw\\b.*\\bwo\\b') then 'with and without contrast'
         when regexp_matches({_D}, 'w/o|\\bwo\\b|without|\\bnon-?con|no contrast') then 'without contrast'
         when regexp_matches({_D}, '\\bw/\\s*(contrast|con\\b|iv|dye)|\\bwith\\b|\\bw\\s+(contrast|con\\b|iv)') then 'with contrast' end""",
     "side": f"""case when regexp_matches({_D}, '\\bbilat|\\bbil\\b|\\bbi-lat') and not regexp_matches({_D}, '\\buni-?lat|\\bunil\\b') then 'both sides'
@@ -82,6 +82,9 @@ VARIANT_DIMS = {
         when regexp_matches({_D}, '\\bdiag|\\bdx\\b') and not regexp_matches({_D}, '\\bscreen|\\bscrn\\b') then 'diagnostic' end""",
     "tech": f"""case when regexp_matches({_D}, '\\b3d\\b|tomo') then '3D' end""",
 }
+# Variants are for visit and imaging codes: not the 80000-89999 laboratory range, where one code covers many different
+# tests (an immunoassay, a probe) that no keyword separates, and not supplies or drugs (sizes, strengths).
+VARIANT_CODE_OK = "regexp_matches(code, '^[0-9]') and not regexp_matches(code, '^8[0-9]{4}')"
 # Hospitals whose cash column just repeats the list price (cash == list on 95%+ of at least 30 rows). Set in run():
 # that is a field filled in, not a cash price, so it is published as no cash price (list price only).
 CASH_SAME_AS_LIST: set[str] = set()
@@ -293,7 +296,7 @@ def run() -> None:
                    insurer, product, negotiated_dollar, methodology, source_date, description,
                    case when negotiated_dollar > 0 and not {IMPLAUSIBLE_DOLLAR} then negotiated_dollar
                         when (negotiated_dollar is null or {IMPLAUSIBLE_DOLLAR}) and median_amount > 0 and not {SENTINEL_AMOUNT} then median_amount end as rate,
-                   p10_amount, p90_amount
+                   p10_amount, p90_amount, __DIMS__
             from read_parquet(__FILES__)
             )
           )
@@ -305,8 +308,16 @@ def run() -> None:
                                when 'MS-DRG' then regexp_full_match(code, '[0-9]{{3}}')
                                when 'APR-DRG' then regexp_full_match(code, '[0-9]{{3}}(-[1-4])?') end
         ),
+        -- A dimension splits a hospital's price levels only where its own lines disagree on it. `variant` is '' for the
+        -- roll-up (every line pooled, always published); the second pass keeps just the lines with a label.
+        vg as (
+          select ccn, code_type, code, setting_, billing, __VCOUNTS__ from r where code_type = 'CPT' and {VARIANT_CODE_OK} group by all
+        ),
+        rv as (
+          select * from (select r.*, __VARIANT__ as variant from r __VJOIN__) __VWHERE__
+        ),
         base as (
-          select code_type, code, ccn, setting_ as setting, billing,
+          select code_type, code, ccn, setting_ as setting, billing, variant,
                  median(gross) filter (gross > 0) as gross,
                  median(cash) filter (cash > 0) as cash,
                  median(rate) filter (self_pay) as self_pay_rate,
@@ -329,31 +340,31 @@ def run() -> None:
                  median(hi) filter (priced) as neg_hi,
                  any_value(source_date) as source_date,
                  mode(description) as hospital_label  -- the hospital's own wording for this code
-          from r group by all
+          from rv group by all
         ),
         by_insurer as (
-          select code_type, code, ccn, setting, billing,
+          select code_type, code, ccn, setting, billing, variant,
                  map_from_entries(list({{'key': insurer || '|' || product, 'value': round(med, 2)}})) as insurers,
                  map_from_entries(list({{'key': insurer || '|' || product, 'value': [round(med_lo, 2), round(med_hi, 2)]}})) as insurer_range
-          from (select code_type, code, ccn, setting_ as setting, billing, insurer, product, median(rate) as med,
+          from (select code_type, code, ccn, setting_ as setting, billing, variant, insurer, product, median(rate) as med,
                        median(lo) as med_lo, median(hi) as med_hi
-                from r where priced and insurer is not null group by all)
+                from rv where priced and insurer is not null group by all)
           group by all
         ),
         by_product as (
-          select code_type, code, ccn, setting, billing,
+          select code_type, code, ccn, setting, billing, variant,
                  map_from_entries(list({{'key': product, 'value': round(med, 2)}})) as products,
                  map_from_entries(list({{'key': product, 'value': [round(med_lo, 2), round(med_hi, 2)]}})) as product_range
-          from (select code_type, code, ccn, setting_ as setting, billing, product, median(rate) as med,
+          from (select code_type, code, ccn, setting_ as setting, billing, variant, product, median(rate) as med,
                        median(lo) as med_lo, median(hi) as med_hi
-                from r where priced and product is not null group by all)
+                from rv where priced and product is not null group by all)
           group by all
         ),
         by_non_contracted as (
-          select code_type, code, ccn, setting, billing,
+          select code_type, code, ccn, setting, billing, variant,
                  map_from_entries(list({{'key': insurer, 'value': round(med, 2)}})) as non_contracted
-          from (select code_type, code, ccn, setting_ as setting, billing, insurer, median(rate) as med
-                from r where non_contracted and insurer is not null group by all)
+          from (select code_type, code, ccn, setting_ as setting, billing, variant, insurer, median(rate) as med
+                from rv where non_contracted and insurer is not null group by all)
           group by all
         )
         select b.* replace (coalesce(b.cash, b.self_pay_rate) as cash),
@@ -361,9 +372,9 @@ def run() -> None:
                p.products, p.product_range, i.insurers, i.insurer_range, nc.non_contracted,
                m.avg_total_payment as medicare_avg, m.discharges as medicare_n, m.data_year as medicare_year
         from base b
-        left join by_product p using (code_type, code, ccn, setting, billing)
-        left join by_insurer i using (code_type, code, ccn, setting, billing)
-        left join by_non_contracted nc using (code_type, code, ccn, setting, billing)
+        left join by_product p using (code_type, code, ccn, setting, billing, variant)
+        left join by_insurer i using (code_type, code, ccn, setting, billing, variant)
+        left join by_non_contracted nc using (code_type, code, ccn, setting, billing, variant)
         left join medicare m on b.code_type = 'MS-DRG' and m.drg = b.code and m.ccn = b.ccn
         where b.gross is not null or b.cash is not null or b.self_pay_rate is not null or b.n_rates > 0"""
 
@@ -390,8 +401,15 @@ def run() -> None:
     for n, ccns in enumerate(batches, 1):
         wanted = set(ccns)
         files_sql = "[" + ",".join(f"'{path}'" for fid, path in rate_files.items() if file_ccns.get(fid, set()) & wanted) + "]"
-        query = code_hosp_query.replace("__FILES__", files_sql).replace("__CCNS__", ",".join(f"'{c}'" for c in ccns))
-        con.execute(("create table code_hosp as " if n == 1 else "insert into code_hosp ") + query)
+        query = (code_hosp_query.replace("__FILES__", files_sql).replace("__CCNS__", ",".join(f"'{c}'" for c in ccns))
+                 .replace("__DIMS__", ", ".join(f"{e} as {k}_" for k, e in VARIANT_DIMS.items()))
+                 .replace("__VCOUNTS__", ", ".join(f"count(distinct {k}_) as n_{k}" for k in VARIANT_DIMS)))
+        label = ("nullif(concat_ws(' · ', " + ", ".join(f"case when vg.n_{k} >= 2 then r.{k}_ end" for k in VARIANT_DIMS) + "), '')")
+        rollup = query.replace("__VARIANT__", "''").replace("__VJOIN__", "").replace("__VWHERE__", "")
+        variants = (query.replace("__VARIANT__", label).replace("__VWHERE__", "where variant is not null")
+                    .replace("__VJOIN__", "join vg using (ccn, code_type, code, setting_, billing)"))
+        con.execute(("create table code_hosp as " if n == 1 else "insert into code_hosp ") + rollup)
+        con.execute("insert into code_hosp " + variants)
         print(f"code_hosp: batch {n}/{len(batches)} ({len(ccns)} hospitals)", flush=True)
     # Code labels. CPT descriptions (and APR-DRG titles) are copyrighted by the AMA (and 3M), so for
     # those we show only our own catalog label; MS-DRG titles and HCPCS Level II descriptions are
@@ -432,7 +450,7 @@ def run() -> None:
     CASH_SAME_AS_LIST.clear()
     CASH_SAME_AS_LIST.update(ccn for (ccn,) in con.execute("""
         select ccn from (select ccn, count(*) as n, avg((abs(gross - cash) < 0.005)::int) as same
-                         from code_hosp where gross > 0 and cash > 0 and cash_src is null group by ccn)
+                         from code_hosp where gross > 0 and cash > 0 and cash_src is null and variant = '' group by ccn)
         where n >= 30 and same >= 0.95""").fetchall())
     print(f"cash price equals list price on nearly every row at {len(CASH_SAME_AS_LIST)} hospitals: shown as list price only", flush=True)
     write_hospitals(con, out)
@@ -465,6 +483,8 @@ def _price(r: dict) -> dict:
     p = {"ccn": r["ccn"], "setting": r["setting"]}
     if r.get("billing") in ("facility", "professional"):
         p["billing"] = r["billing"]
+    if r.get("variant"):
+        p["variant"] = r["variant"]  # one of the services this code covers at this hospital (see VARIANT_DIMS)
     if r.get("hospital_label"):
         p["hospital_label"] = r["hospital_label"]
     for k in ("gross", "cash", "min_rate", "max_rate", "neg_min", "neg_p25", "neg_median", "neg_p75", "neg_max"):
@@ -538,7 +558,7 @@ def write_hospitals(con, out) -> None:
             select ccn, cash / typ as ratio from (
                 select ccn, cash, coalesce(element_at(products, 'commercial')[1], neg_median) as typ
                 from code_hosp
-                where code_type in ('CPT', 'HCPCS') and setting in ('outpatient', 'both') and cash > 0 and billing <> 'professional'
+                where variant = '' and code_type in ('CPT', 'HCPCS') and setting in ('outpatient', 'both') and cash > 0 and billing <> 'professional'
                   and cash_src is null)
             where typ > 0),
         m as (select ccn, median(ratio) as med, count(*) as n from r group by ccn having count(*) >= 60)
@@ -724,7 +744,7 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
                 select h.*, z.zip3 from code_hosp h
                 semi join (select unnest(?::varchar[]) as code_type, unnest(?::varchar[]) as code) w using (code_type, code)
                 join ccn_zip3 z on z.ccn = h.ccn
-                where h.billing in ({", ".join(repr(b) for b in allowed)}) {setting_sql}""",
+                where h.variant = '' and h.billing in ({", ".join(repr(b) for b in allowed)}) {setting_sql}""",
                 [[t for t, _ in order], [c for _, c in order], comp["setting"]]).fetchall()
             cols = [d[0] for d in con.description]
             # Per hospital: the headline uses the most preferred code the hospital publishes.
