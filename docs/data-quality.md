@@ -34,7 +34,7 @@ build yet. **open** = known, not yet dealt with. **source** = an error we can on
 | [DQ-20](#dq-20) | `setting` ("inpatient", "outpatient", "both") used loosely | 19% of rows say "both" | handled |
 | [DQ-21](#dq-21) | One code on several chargemaster lines with different prices, blended into one | 214 hospitals; 18% of groups on popular codes | mitigated (pooled range shown) |
 | [DQ-22](#dq-22) | Encounter-level or case rates listed against a single item code | 51 hospitals off by 2+ anchor codes (OSF Saint Francis, Mount Carmel East/Saint Ann's, Anderson, ...) | open |
-| [DQ-23](#dq-23) | List price missing on most rows | 81 hospitals (OSF, SSM St. Mary's, UChicago Medicine Ingalls, ...) | open |
+| [DQ-23](#dq-23) | List price missing on most rows | 81 hospitals (OSF, SSM St. Mary's, UChicago Medicine AdventHealth, ...) | open |
 
 ## DQ-01
 **Cash price column repeats the list price.** `standard_charge | discounted_cash` equals `standard_charge | gross` on
@@ -229,7 +229,7 @@ on many codes), so the check flags and a person decides. Status: open; `config/q
 
 ## DQ-23
 **List price missing on most rows.** 81 hospitals with at least 1,000 public-code rows have no standard charge on more than
-half of them (OSF Saint Katharine 93%, SSM St. Mary's 90%, UChicago Medicine Ingalls 94%); mostly percent-of-charges
+half of them (OSF Saint Katharine 93%, SSM St. Mary's 90%, UChicago Medicine AdventHealth La Grange 94%); mostly percent-of-charges
 or fee-schedule files that give a rate but no gross. The checks that compare a rate with the list price (DQ-06, DQ-07) cannot
 run on those rows. Status: open.
 
