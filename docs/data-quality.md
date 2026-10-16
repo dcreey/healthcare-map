@@ -166,18 +166,30 @@ model tokens; a person (or model) only looks at what is **new** and **flagged**,
 3. **Anchor comparison (deterministic).** For about 25 anchor codes (CPT 99213, 70486, 45378, 27447, 27130, 99283,
    59400; MS-DRG 470, 807, ...), compare each hospital's median with the distribution across hospitals; flag a hospital
    more than 5x from the median of medians, or outside the 1st to 99th percentile.
-4. **New versus known.** Each flag has a fingerprint (check name, and for DQ entries the hospital). A flag matching an
+4. **Row samples (the human-review input).** While parsing each file, keep three rows next to what we parsed: one
+   random, and two extremes (the lowest and the highest rate relative to the item's list price; the multiplier,
+   sentinel and absurd-rate errors above were all extremes). The raw files are deleted after ingest, so this is where
+   the raw cells are saved: `staged/{region}/qa/{file_id}.json`, picked with a seeded random choice (file id plus
+   week) so a run can be reproduced. Two things then happen:
+   - *Mechanical check, no tokens:* every parsed number must equal a raw cell; a mismatch is a mapping bug.
+   - *Review, few tokens:* rows that pass all checks collapse to one exemplar per file layout plus a count. Rows with
+     a flag, every row from a new or changed file, and a rotating 10% of unchanged hospitals print in full, one line
+     each (about 60 tokens): raw cells, parsed fields, flags. Expect about 9k tokens for a first full pass over all
+     hospitals (read in 2 to 3 batches), 2 to 3k for a typical later run, one line for a clean file.
+   With about 1,000 sampled rows an error on 0.3% of rows shows up at least once with about 95% probability; a rare
+   error at a single hospital is what the deterministic checks (steps 2 and 3) are for.
+5. **New versus known.** Each flag has a fingerprint (check name, and for DQ entries the hospital). A flag matching an
    entry in `config/qa_known.yaml` (which cites its `DQ-nn`) is silent. Anything else prints as **NEW**.
-5. **Review only NEW flags.** Each comes with the three most affected raw rows next to what we parsed, extracted by
+6. **Review only NEW flags.** Each comes with the three most affected raw rows next to what we parsed, extracted by
    code and row number (no whole-file reads), about 300 tokens per flag. The reviewer decides: add a rule (and a DQ
    entry), record a known exception, or dismiss. A clean file costs one line.
-6. **Golden fixtures.** About 20 (hospital, code, setting) cases live in `tests/golden/` as raw row to expected parsed
+7. **Golden fixtures.** About 20 (hospital, code, setting) cases live in `tests/golden/` as raw row to expected parsed
    fields, re-checked on every build (the Pana, Vista, Wyandot, Evanston, Ohio State and Mercy rows are the first
    six). Five new random cases are added each month (seeded), so coverage grows.
-7. **Rebuild diff.** After every build, compare each service's hospital count and median with the previous manifest;
+8. **Rebuild diff.** After every build, compare each service's hospital count and median with the previous manifest;
    investigate any service that loses more than 20% of its hospitals or whose median moves by more than 40%.
-8. **Gate.** The build fails on a NEW error-class flag (sentinels, over-100x rates, zero rows parsed, negative amounts)
+9. **Gate.** The build fails on a NEW error-class flag (sentinels, over-100x rates, zero rows parsed, negative amounts)
    until it is fixed or recorded.
 
-Status of the process: steps 7 and the one-off checks used to find DQ-01 to DQ-08 exist as scripts in the session that
-wrote this; steps 1 to 6 and 8 are **proposed**, not yet built.
+Status of the process: step 8 and the one-off checks used to find DQ-01 to DQ-08 exist as scripts in the session that
+wrote this; the rest is **proposed**, not yet built.
