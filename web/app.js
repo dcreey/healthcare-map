@@ -13,8 +13,9 @@ const STRINGS = {
     searchLabel: "What do you need?",
     searchPlaceholder: "Try “having a baby” or “mammogram”",
     searchButton: "Search",
-    pickNote: "Prices show up once you pick a procedure: start typing above and choose one from the list, or open",
-    pickPrompt: "Choose a procedure from the list as you type, or open",
+    pickNote: "Prices show up once you pick a procedure: start typing above and choose one from the list, or",
+    pickPrompt: "Choose a procedure from the list as you type, or",
+    browseList: "browse the list of procedures hospitals are required to publish prices for",
     readyNote: (label) => `Selected: ${label}. Enter a ZIP code or choose a state below, set any other options, then press Search.`,
     stateLabel: "State", stateChoose: "Choose…",
     regionNeeded: "Enter a ZIP code or choose a state so we know where to look.",
@@ -172,8 +173,8 @@ const STRINGS = {
     noCodeSignal: (c) => `No hospital in our data publishes a price for code ${c}.`,
     categoryLabel: "Type of service (CMS classification)",
     autoLabelNote: "This plain-language title was written by us automatically and may be imperfect. The billing code is exact.",
-    whatsCovered: "See what's covered",
-    faqTitle: "What's covered",
+    whatsCovered: "Browse procedures",
+    faqTitle: "Procedures you can search",
     faqIntro: "We only have prices for care most hospitals bill about the same way, using files they're required by law to publish. If it's not on this list, we don't have it yet.",
     explainThis: "(explain this)",
     explain: {
@@ -199,8 +200,9 @@ const STRINGS = {
     searchLabel: "¿Qué necesita?",
     searchPlaceholder: "Pruebe “tener un bebé” o “mamografía”",
     searchButton: "Buscar",
-    pickNote: "Los precios aparecen cuando elige un procedimiento: empiece a escribir arriba y elija uno de la lista, o abra",
-    pickPrompt: "Elija un procedimiento de la lista mientras escribe, o abra",
+    pickNote: "Los precios aparecen cuando elige un procedimiento: empiece a escribir arriba y elija uno de la lista, o",
+    pickPrompt: "Elija un procedimiento de la lista mientras escribe, o",
+    browseList: "explore la lista de procedimientos cuyos precios los hospitales deben publicar",
     readyNote: (label) => `Seleccionado: ${label}. Ingrese un código postal o elija un estado abajo, ajuste otras opciones y luego presione Buscar.`,
     stateLabel: "Estado", stateChoose: "Elegir…",
     regionNeeded: "Ingrese un código postal o elija un estado para saber dónde buscar.",
@@ -358,8 +360,8 @@ const STRINGS = {
     noCodeSignal: (c) => `Ningún hospital de nuestros datos publica un precio para el código ${c}.`,
     categoryLabel: "Tipo de servicio (clasificación de CMS)",
     autoLabelNote: "Este título en lenguaje sencillo lo escribimos automáticamente y puede no ser exacto. El código de facturación sí es exacto.",
-    whatsCovered: "Ver qué incluye",
-    faqTitle: "Qué incluye",
+    whatsCovered: "Ver procedimientos",
+    faqTitle: "Procedimientos que puede buscar",
     faqIntro: "Solo tenemos precios para atención que la mayoría de los hospitales factura de forma similar, usando archivos que deben publicar por ley. Si no aparece en esta lista, todavía no lo tenemos.",
     explainThis: "(explicar esto)",
     explain: {
@@ -1141,7 +1143,7 @@ function updatePickNote() {
   const link = document.createElement("button");
   link.type = "button";
   link.className = "link-btn";
-  link.textContent = S.whatsCovered;
+  link.textContent = S.browseList;
   link.addEventListener("click", () => openFaq());
   note.append(span, link);
 }
@@ -1160,7 +1162,7 @@ function showPickPrompt() {
   const link = document.createElement("button");
   link.type = "button";
   link.className = "link-btn";
-  link.textContent = S.whatsCovered;
+  link.textContent = S.browseList;
   link.addEventListener("mousedown", (e) => { e.preventDefault(); openFaq(); });
   li.append(S.pickPrompt + " ", link);
   ul.appendChild(li);
