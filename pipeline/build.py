@@ -64,6 +64,24 @@ IMPLAUSIBLE_DOLLAR = ("coalesce((negotiated_dollar < 10 and gross > 20 * negotia
 # A median_amount of 999999999 (or any run of nines) is "no data", not an amount (Evanston: 163,934 cells).
 SENTINEL_AMOUNT = ("(median_amount >= 99999999 and median_amount = round(median_amount) and "
                    "regexp_full_match(cast(cast(median_amount as bigint) as varchar), '9+'))")
+# A CPT code can cover several things a hospital prices separately (one side or both, with or without contrast,
+# complete or limited, screening or diagnostic, 2D or 3D). Each cue below reads one of those from a line's own
+# description. A dimension only splits a hospital's price levels where its lines disagree on it (at least two
+# distinct values, see VARIANT_SQL); the code's published roll-up always pools every line.
+_D = "lower(description)"
+VARIANT_DIMS = {
+    "contrast": f"""case when not regexp_matches({_D}, 'contrast|\\bcontr\\b|\\bcon\\b|\\bdye\\b') then null
+        when regexp_matches({_D}, 'with.*without|without.*with|w/o.*(w/[^o]|\\bwith\\b)|(w/[^o]|\\bwith\\b).*w/o|w/wo|w\\+wo|\\bwo\\b.*\\bw\\b|\\bw\\b.*\\bwo\\b') then 'with and without contrast'
+        when regexp_matches({_D}, 'w/o|\\bwo\\b|without|\\bnon-?con|no contrast') then 'without contrast'
+        when regexp_matches({_D}, '\\bw/\\s*(contrast|con\\b|iv|dye)|\\bwith\\b|\\bw\\s+(contrast|con\\b|iv)') then 'with contrast' end""",
+    "side": f"""case when regexp_matches({_D}, '\\bbilat|\\bbil\\b|\\bbi-lat') and not regexp_matches({_D}, '\\buni-?lat|\\bunil\\b') then 'both sides'
+        when regexp_matches({_D}, '\\buni-?lat|\\bunil\\b') and not regexp_matches({_D}, '\\bbilat|\\bbil\\b|\\bbi-lat') then 'one side' end""",
+    "extent": f"""case when regexp_matches({_D}, '\\bcomplete\\b|\\bcmplt\\b|\\bcompl\\b') and not regexp_matches({_D}, '\\blimited\\b|\\bltd\\b|\\blim\\b') then 'complete'
+        when regexp_matches({_D}, '\\blimited\\b|\\bltd\\b|\\blim\\b') and not regexp_matches({_D}, '\\bcomplete\\b|\\bcmplt\\b|\\bcompl\\b') then 'limited' end""",
+    "purpose": f"""case when regexp_matches({_D}, '\\bscreen|\\bscrn\\b') and not regexp_matches({_D}, '\\bdiag|\\bdx\\b') then 'screening'
+        when regexp_matches({_D}, '\\bdiag|\\bdx\\b') and not regexp_matches({_D}, '\\bscreen|\\bscrn\\b') then 'diagnostic' end""",
+    "tech": f"""case when regexp_matches({_D}, '\\b3d\\b|tomo') then '3D' end""",
+}
 # Hospitals whose cash column just repeats the list price (cash == list on 95%+ of at least 30 rows). Set in run():
 # that is a field filled in, not a cash price, so it is published as no cash price (list price only).
 CASH_SAME_AS_LIST: set[str] = set()
@@ -300,6 +318,11 @@ def run() -> None:
                  min(rate) filter (priced) as neg_min,
                  quantile_cont(rate, 0.25) filter (priced) as neg_p25,
                  median(rate) filter (priced) as neg_median,
+                 quantile_cont(rate, 0.10) filter (priced) as neg_p10,
+                 quantile_cont(rate, 0.90) filter (priced) as neg_p90,
+                 min(gross) filter (gross > 0) as gross_lo,
+                 max(gross) filter (gross > 0) as gross_hi,
+                 count(distinct round(gross, 2)) filter (gross > 0) as gross_levels,
                  quantile_cont(rate, 0.75) filter (priced) as neg_p75,
                  max(rate) filter (priced) as neg_max,
                  median(lo) filter (priced) as neg_lo,
@@ -466,6 +489,12 @@ def _price(r: dict) -> dict:
                   if (mid := (mids or {}).get(k)) and (lo < mid * 0.995 or hi > mid * 1.005)}
         if spread:
             p[key] = dict(sorted(spread.items()))
+    # Pooled over every line and plan the hospital lists for this code: the 10th-90th percentile of what insurers
+    # pay, and the spread of list prices where the code is listed at several different prices (several lines).
+    if r.get("neg_p10") is not None and r.get("n_rates", 0) > 1 and r["neg_p90"] > r["neg_p10"] * 1.005:
+        p["neg_p10"], p["neg_p90"] = _round(r["neg_p10"]), _round(r["neg_p90"])
+    if (r.get("gross_levels") or 0) > 1 and r["gross_hi"] > 1.25 * r["gross_lo"]:
+        p["gross_lo"], p["gross_hi"], p["gross_levels"] = _round(r["gross_lo"]), _round(r["gross_hi"]), r["gross_levels"]
     if r.get("neg_lo") is not None and r.get("neg_median") and (
             r["neg_lo"] < r["neg_median"] * 0.995 or r["neg_hi"] > r["neg_median"] * 1.005):
         p["neg_lo"], p["neg_hi"] = _round(r["neg_lo"]), _round(r["neg_hi"])

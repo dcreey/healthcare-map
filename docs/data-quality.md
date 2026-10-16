@@ -32,7 +32,7 @@ build yet. **open** = known, not yet dealt with. **source** = an error we can on
 | [DQ-18](#dq-18) | Encoding and format variants | Ohio State (not UTF-8), `code \| 1` headers, zipped CSV | handled |
 | [DQ-19](#dq-19) | HTML entities in the hospital's own wording | `D&amp;C` | handled |
 | [DQ-20](#dq-20) | `setting` ("inpatient", "outpatient", "both") used loosely | 19% of rows say "both" | handled |
-| [DQ-21](#dq-21) | One code on several chargemaster lines with different prices, blended into one | 214 hospitals; 18% of groups on popular codes | open |
+| [DQ-21](#dq-21) | One code on several chargemaster lines with different prices, blended into one | 214 hospitals; 18% of groups on popular codes | mitigated (pooled range shown) |
 
 ## DQ-01
 **Cash price column repeats the list price.** `standard_charge | discounted_cash` equals `standard_charge | gross` on
@@ -173,6 +173,20 @@ a sweep of 1,074 multi-line groups on 20 popular codes:
 - *Variants and departments* sharing one CPT (bilateral, supplies, a specific device, emergency vs clinic, campus).
 - *Lines with no payment history* ("No services performed during 12-month lookback").
 Descriptions are identical across lines in only 27% of groups; billing class differs in 16%, notes in 28%.
+
+*What the remaining 426 groups (after setting professional lines aside) are.* In 341 the descriptions differ, but mostly in
+wording (a department prefix, "Collection Venous Blood" vs "Nv Accumetrics Blood Collect") rather than in the service.
+After reading each description for the five things a code can leave open (one side or both, with or without contrast,
+complete or limited, screening or diagnostic, 2D or 3D), only 10 of 361 multi-price groups on the 20 codes split on any
+of them (61 of 65 groups that name two such values are CPT 77067 mammograms). In 63 the description is identical and
+only a price-schedule tag in the notes differs ("HB GLR PRICE" $280 vs "AH HB GLR OUTREACH PRICE" $37); in 21 nothing
+visible differs. Splitting a code into variants by description therefore covers about 3% of groups; the cue rules are in
+`VARIANT_DIMS` (build.py) but are not wired into the output.
+*What we publish instead (2026-10-16).* The code's roll-up is pooled over every line and plan: the median, and the
+10th to 90th percentile of what insurers pay (`neg_p10`, `neg_p90`), plus the lowest and highest list price and the
+number of distinct list prices when a hospital has several (`gross_lo`, `gross_hi`, `gross_levels`). The card shows both
+and says the lines may be different services. Step still open: keep the charge code, code type and revenue code at the
+next full re-ingest, which would separate the 21 groups with nothing visible.
 What we keep after parsing: description, notes, billing class, list price. What we drop and could keep (it is in the
 raw rows): the internal charge code and its type (`CASE-`, `PX-`, `LOCAL`, `CDM`), the revenue code (department;
 0960-0989 are professional fees, a machine-readable doctor-vs-hospital signal that does not depend on billing_class),

@@ -40,7 +40,8 @@ const STRINGS = {
     miles: (d) => `${d.toFixed(d < 10 ? 1 : 0)} mi`,
     zipUnknown: "ZIP not found in this area",
     headline: { typical: "Typical insurer rate", cash: "Cash price (no insurance)", plan: "Rate for this plan" },
-    rangeAcross: (lo, hi, n) => `Insurers pay ${lo}–${hi} here (${n} rates)`,
+    rangeAcross: (lo, hi, n) => `Insurers pay ${lo}–${hi} here (middle 80% of ${n} rates)`,
+    pricesAcross: (n, lo, hi) => `${n} different list prices for this code, ${lo}–${hi}`,
     listPrice: "Hospital list price (rarely paid)",
     cashPrice: "Cash price (no insurance)",
     medicarePaid: (y) => `Medicare paid this hospital, on average (${y})`,
@@ -189,7 +190,8 @@ const STRINGS = {
       cashEstimate: "The hospital doesn't list a cash price for this procedure, so we estimated one. Hospitals that list cash prices for many outpatient procedures usually price them at a steady share of what insurers pay. We took this hospital's own median share across its other outpatient procedures and applied it to this procedure's typical insurer rate. In testing against prices hospitals did publish, this was within about 25% for 88% of procedures. It is an estimate, not a published price, and we only do it for outpatient procedures at hospitals whose shares are consistent.",
       list: "The hospital's full chargemaster price before any discount. Almost nobody pays this: insurers negotiate it down, and even cash-pay patients are usually offered a lower rate on request.",
       medicare: "What Medicare actually paid this hospital on average for this diagnosis, from CMS claims data. A public benchmark for comparison, not a rate you'd be charged.",
-      range: "The middle 50% of every negotiated rate this hospital reported for this code, across every insurer and plan. The same code is often priced very differently plan to plan.",
+      range: "The middle 80% (10th to 90th percentile) of every negotiated rate this hospital reported for this code, pooled across every line, insurer and plan. The same code is often priced very differently plan to plan, and a hospital can list one code on several lines (for example a different scope, side, or department), so the range can be wide.",
+      lines: "This hospital's price file lists this code on several lines at different list prices. A billing code can cover related services (one side or both, with or without contrast, a different department or price schedule) that the code alone cannot tell apart, so the typical figure and range above pool all of those lines. Ask the hospital which line applies to your care.",
       insurers: "If your insurer and plan are listed below, that's the specific negotiated rate reported for you — more precise than the typical rate above. A plan not listed here isn't free — it just isn't priced in this hospital's file, or we couldn't match its payer name to an insurer. To estimate what you'd owe: check your insurance card or plan documents for your coinsurance percentage. Before your deductible is met, insurance rules require you to be billed close to the negotiated rate in full, not the list price. Once your deductible is met, you'd typically owe that rate times your coinsurance percentage instead (20% coinsurance ≈ rate × 0.2). If your plan doesn't show a coinsurance percentage, assume the full amount until your deductible is met. If your insurer decides this service isn't a covered benefit, the negotiated rate doesn't apply at all — you'd typically be billed a separate, often much higher rate that usually doesn't count toward your deductible or out-of-pocket maximum either.",
       estimate: (all) => { const i = all.professional || {}; return `Most hospitals' price files don't include the doctor's fee, because doctors usually bill separately. To give a combined total anyway, we estimate it, and mark every estimate. How: (1) we find where this hospital's fee falls among the ${i.nSource ?? "nearby"} hospitals in this area that publish one, from cheapest to priciest. (2) We take the doctor's fee at the matching spot among the ${i.nPublished ?? "nearby"} hospitals that do publish a doctor's fee. (3) Pricier hospitals don't reliably have pricier doctors: where both are published (${i.nBoth ?? 0} hospitals here) the link is weak (correlation ${(i.rho ?? 0).toFixed(2)}, where 1 is perfect), so we pull the estimate toward the middle by that same amount. The best and worst cases use the 25th and 75th percentile of published doctor's fees, so the range is wide on purpose. This is a guess, not this hospital's real fee. Untick "Estimate missing fees" to see only published numbers.`; },
       estimateFacility: (all) => { const i = all.facility || {}; return `Some hospitals publish a doctor's fee for this service but no comparable hospital price: often small hospitals that bill by line item rather than by case. To give a combined total anyway, we estimate the hospital fee, and mark every estimate. How: (1) we find where this hospital's doctor's fee falls among the ${i.nSource ?? "nearby"} hospitals in this area that publish one. (2) We take the hospital fee at the matching spot among the ${i.nPublished ?? "nearby"} hospitals that do publish one. (3) The two move together only weakly (correlation ${(i.rho ?? 0).toFixed(2)} across ${i.nBoth ?? 0} hospitals that publish both), so we pull the estimate toward the middle by that same amount. Hospital fees also differ by hospital size, which this doesn't capture, so the range (25th to 75th percentile of published hospital fees) is wide. This is a guess, not this hospital's real price. Untick "Estimate missing fees" to see only published numbers.`; },
@@ -233,7 +235,8 @@ const STRINGS = {
     miles: (d) => `${d.toFixed(d < 10 ? 1 : 0)} mi`,
     zipUnknown: "Código postal fuera de esta zona",
     headline: { typical: "Tarifa típica de seguro", cash: "Precio en efectivo (sin seguro)", plan: "Tarifa para este plan" },
-    rangeAcross: (lo, hi, n) => `Las aseguradoras pagan de ${lo} a ${hi} aquí (${n} tarifas)`,
+    rangeAcross: (lo, hi, n) => `Las aseguradoras pagan de ${lo} a ${hi} aquí (el 80% central de ${n} tarifas)`,
+    pricesAcross: (n, lo, hi) => `${n} precios de lista distintos para este código, ${lo}–${hi}`,
     listPrice: "Precio de lista del hospital (casi nunca se paga)",
     cashPrice: "Precio en efectivo (sin seguro)",
     medicarePaid: (y) => `Medicare pagó a este hospital, en promedio (${y})`,
@@ -382,7 +385,8 @@ const STRINGS = {
       cashEstimate: "El hospital no publica un precio en efectivo para este procedimiento, así que lo estimamos. Los hospitales que publican precios en efectivo de muchos procedimientos ambulatorios suelen fijarlos en una proporción estable de lo que pagan las aseguradoras. Tomamos la proporción mediana de este hospital en sus otros procedimientos ambulatorios y la aplicamos a la tarifa típica de las aseguradoras de este procedimiento. En pruebas con precios que los hospitales sí publicaron, quedó dentro de un 25% en el 88% de los procedimientos. Es una estimación, no un precio publicado, y solo la hacemos para procedimientos ambulatorios en hospitales con proporciones consistentes.",
       list: "El precio de lista completo del hospital antes de cualquier descuento. Casi nadie paga esto: las aseguradoras lo negocian a la baja, y hasta a los pacientes que pagan en efectivo se les suele ofrecer una tarifa menor si la piden.",
       medicare: "Lo que Medicare realmente le pagó a este hospital en promedio por este diagnóstico, según datos de reclamos de CMS. Un punto de referencia público para comparar, no una tarifa que le cobrarían a usted.",
-      range: "El 50% central de todas las tarifas negociadas que este hospital reportó para este código, entre todas las aseguradoras y planes. El mismo código suele tener precios muy distintos según el plan.",
+      range: "El 80% central (percentil 10 al 90) de todas las tarifas negociadas que este hospital reportó para este código, reunidas de todas las líneas, aseguradoras y planes. El mismo código suele tener precios muy distintos según el plan, y un hospital puede listar un código en varias líneas (otro alcance, lado o departamento), así que el rango puede ser amplio.",
+      lines: "El archivo de precios de este hospital lista este código en varias líneas con precios de lista distintos. Un código de facturación puede cubrir servicios relacionados (un lado o ambos, con o sin contraste, otro departamento o lista de precios) que el código por sí solo no distingue, así que la cifra típica y el rango de arriba reúnen todas esas líneas. Pregunte al hospital qué línea corresponde a su atención.",
       insurers: "Si su aseguradora y plan aparecen abajo, esa es la tarifa negociada específica reportada para usted — más precisa que la tarifa típica de arriba. Un plan que no aparece aquí no es gratis — simplemente no tiene precio en el archivo de este hospital, o no pudimos identificar su aseguradora. Para estimar lo que pagaría: revise su tarjeta de seguro o los documentos de su plan para conocer su porcentaje de coseguro. Antes de alcanzar su deducible, las reglas del seguro exigen que se le facture casi la tarifa negociada completa, no el precio de lista. Una vez alcanzado su deducible, normalmente pagaría esa tarifa multiplicada por su porcentaje de coseguro (un coseguro del 20% ≈ tarifa × 0.2). Si su plan no muestra un porcentaje de coseguro, asuma el monto completo hasta alcanzar su deducible. Si su aseguradora decide que este servicio no está cubierto, la tarifa negociada no aplica en absoluto — normalmente le facturarían una tarifa aparte, a menudo mucho más alta, que tampoco suele contar para su deducible ni para su máximo de gastos de bolsillo.",
       estimate: (all) => { const i = all.professional || {}; return `La mayoría de los archivos de precios no incluyen los honorarios del médico, porque los médicos suelen cobrar aparte. Para dar un total combinado de todos modos, los estimamos y marcamos cada estimación. Cómo: (1) vemos dónde queda la tarifa de este hospital entre los ${i.nSource ?? "cercanos"} hospitales de esta zona que la publican, del más barato al más caro. (2) Tomamos los honorarios del médico en el lugar equivalente entre los ${i.nPublished ?? "cercanos"} hospitales que sí publican honorarios. (3) Los hospitales más caros no siempre tienen médicos más caros: donde se publican ambos (${i.nBoth ?? 0} hospitales aquí) la relación es débil (correlación ${(i.rho ?? 0).toFixed(2)}, donde 1 es perfecta), así que acercamos la estimación al centro en esa misma medida. Los mejores y peores casos usan los percentiles 25 y 75 de los honorarios publicados, por eso el rango es amplio a propósito. Es una suposición, no los honorarios reales de este hospital. Desmarque "Estimar las tarifas que faltan" para ver solo números publicados.`; },
       estimateFacility: (all) => { const i = all.facility || {}; return `Algunos hospitales publican los honorarios del médico para este servicio pero no un precio comparable del hospital: a menudo hospitales pequeños que facturan por partida y no por caso. Para dar un total combinado de todos modos, estimamos la tarifa del hospital y marcamos cada estimación. Cómo: (1) vemos dónde queda el honorario del médico de este hospital entre los ${i.nSource ?? "cercanos"} hospitales de esta zona que lo publican. (2) Tomamos la tarifa del hospital en el lugar equivalente entre los ${i.nPublished ?? "cercanos"} hospitales que sí la publican. (3) Ambas se mueven juntas solo débilmente (correlación ${(i.rho ?? 0).toFixed(2)} entre ${i.nBoth ?? 0} hospitales que publican ambas), así que acercamos la estimación al centro en esa misma medida. Las tarifas de hospital también varían según su tamaño, lo cual esto no captura, por eso el rango (percentiles 25 a 75 de las tarifas publicadas) es amplio. Es una suposición, no el precio real de este hospital. Desmarque "Estimar las tarifas que faltan" para ver solo números publicados.`; },
@@ -2008,13 +2012,21 @@ function openCard(ccn) {
   // The same "typical / cash / plan" range line is used under a single bill's headline and, for
   // services with several bills, inside each bill's own section.
   const rangeNode = (rec) => {
-    if (rec?.neg_min == null || !(rec.n_rates > 1)) return null;
-    const div = el("div", "range");
-    div.append(
-      document.createTextNode(S.rangeAcross(money(rec.neg_p25 ?? rec.neg_min), money(rec.neg_p75 ?? rec.neg_max), rec.n_rates)),
-      explainToggle("range"),
-    );
-    return div;
+    const wrap = el("div", "range-wrap");
+    if (rec?.neg_min != null && rec.n_rates > 1) {
+      const div = el("div", "range");
+      div.append(
+        document.createTextNode(S.rangeAcross(money(rec.neg_p10 ?? rec.neg_p25 ?? rec.neg_min), money(rec.neg_p90 ?? rec.neg_p75 ?? rec.neg_max), rec.n_rates)),
+        explainToggle("range"),
+      );
+      wrap.append(div);
+    }
+    if (rec?.gross_levels > 1) {
+      const div = el("div", "range");
+      div.append(document.createTextNode(S.pricesAcross(rec.gross_levels, money(rec.gross_lo), money(rec.gross_hi))), explainToggle("lines"));
+      wrap.append(div);
+    }
+    return wrap.children.length ? wrap : null;
   };
 
   const head = el("div", "headline");
