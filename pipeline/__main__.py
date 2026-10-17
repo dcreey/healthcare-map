@@ -1,7 +1,8 @@
 import argparse
+import contextlib
 import sys
 
-from . import basemap, build, discover, estimate, hospitals, ingest, medicare, pack, paths, qa, quality, sites, storage
+from . import basemap, build, discover, estimate, hospitals, ingest, medicare, pack, paths, qa, quality, resources, sites, storage
 from .metro import Metro
 
 # hospitals/discover/ingest/medicare/estimate collect data for one region config
@@ -20,6 +21,7 @@ def main() -> None:
     parser.add_argument("--force", action="store_true", help="redo work even if inputs are unchanged (ingest: re-fetch files; basemap: rebuild tiles)")
     parser.add_argument("--no-web", action="store_true", help="push: leave the website itself (web/) unchanged")
     parser.add_argument("--seed-known", action="store_true", help="qa: record every current flag in config/qa_known.yaml (first run, after reading the list)")
+    parser.add_argument("--record-new", action="store_true", help="qa: append the NEW flags to config/qa_known.yaml (after reading them)")
     parser.add_argument("--no-samples", action="store_true", help="qa: do not print the sampled rows")
     parser.add_argument("--workers", type=int, default=ingest.WORKERS)
     args = parser.parse_args()
@@ -31,6 +33,13 @@ def main() -> None:
             raise SystemExit("--metro is required for hospitals/discover/ingest/medicare/estimate")
         metro = Metro.load(args.metro)
 
+    ran_build = ran_ingest = False
+    heavy = {"ingest", "build", "qa", "repack"} & set(steps)
+    with resources.single_heavy_run(" ".join(steps)) if heavy else contextlib.nullcontext():
+        _run_steps(steps, args, metro)
+
+
+def _run_steps(steps, args, metro) -> None:
     ran_build = ran_ingest = False
     for step in steps:
         if step == "hospitals":
@@ -60,7 +69,7 @@ def main() -> None:
             m = pack.repack_loose(paths.OUT / "data", paths.OUT)
             print(f"packed {sum(len(v) for k, v in m['packs'].items() if k != 'meta'):,} part files")
         elif step == "qa":
-            code = qa.run(seed=args.seed_known, quiet_samples=args.no_samples, ccns=qa.region_ccns(metro.id) if metro else None)
+            code = qa.run(seed=args.seed_known, record=args.record_new, quiet_samples=args.no_samples, ccns=qa.region_ccns(metro.id) if metro else None)
             if code:
                 sys.exit(code)
         elif step == "basemap":

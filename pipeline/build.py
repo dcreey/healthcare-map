@@ -41,7 +41,7 @@ from pathlib import Path
 import duckdb
 import yaml
 
-from . import pack, paths, sites
+from . import pack, paths, resources, sites
 from .ingest import file_id
 
 PUBLIC_CODE_TYPES = ("CPT", "HCPCS", "MS-DRG", "APR-DRG")
@@ -232,12 +232,15 @@ def stage_rates(con, regions: list[Path]) -> tuple[int, int]:
                 stale.unlink()
         for cf in charge_files:
             dest = rates_dir / cf.name
-            if dest.exists() and dest.stat().st_mtime > cf.stat().st_mtime:
+            if dest.exists() and dest.stat().st_size > 0 and dest.stat().st_mtime > cf.stat().st_mtime:
                 continue
             sql = RATES_SQL
             if "src_row" not in {r[0] for r in con.execute(f"describe select * from '{cf}'").fetchall()}:
                 sql = sql.replace("exclude (codes, src_row)", "exclude (codes)")  # charges ingested before src_row existed
-            con.execute(sql.format(src=cf, dest=dest))
+            con.execute(f"set threads = {2 if cf.stat().st_size > 150e6 else 4}")  # the sort of a 200M-row file needs the memory
+            tmp = dest.with_suffix(".parquet.tmp")  # written whole, then renamed: a killed run never leaves a half file
+            con.execute(sql.format(src=cf, dest=tmp))
+            tmp.replace(dest)
             rebuilt += 1
     return rebuilt, n_regions
 
@@ -247,7 +250,7 @@ def run() -> None:
     if not regions:
         raise SystemExit("no staged/{region} data found; run hospitals/discover/ingest first")
     out = paths.ensure(paths.OUT / "data")
-    con = duckdb.connect(config={"memory_limit": "12GB", "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
+    con = duckdb.connect(config={"memory_limit": resources.gb(resources.BUILD_SHARE), "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
     con.execute("set enable_progress_bar = false")
     con.execute("set preserve_insertion_order = false")  # lets large COPYs stream
     # A single thread means one hash-aggregate state instead of one per thread: on this machine's

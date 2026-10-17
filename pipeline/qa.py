@@ -33,7 +33,7 @@ from pathlib import Path
 import duckdb
 import yaml
 
-from . import build, paths
+from . import build, paths, resources
 from .ingest import file_id
 from .pack import bucket_of
 
@@ -413,6 +413,16 @@ def load_known() -> dict[tuple[str, str], dict]:
     return {(e["check"], str(e["ccn"])): e for e in yaml.safe_load(KNOWN.read_text()) or []}
 
 
+def record_new(new, names):
+    """Append the NEW flags to config/qa_known.yaml (after a person has read them)."""
+    entries = yaml.safe_load(KNOWN.read_text()) or []
+    entries += [{"check": c, "ccn": str(k), "dq": CHECKS[c][1], "note": names.get(k.split(":")[0], "")} for c, k, _ in sorted(new) if c != "GOLDEN_FAIL"]
+    KNOWN.write_text("# Flags `pipeline qa` has seen and a person has reviewed (check + hospital). Each cites the DQ entry in\n"
+                     "# docs/data-quality.md it belongs to; remove an entry once the underlying problem is fixed.\n"
+                     + yaml.safe_dump(entries, sort_keys=False, width=120))
+    print(f"recorded {len(new)} more known flags")
+
+
 def seed_known(flags, names):
     entries = [{"check": c, "ccn": str(k), "dq": CHECKS[c][1], "note": names.get(k.split(":")[0], "")} for c, k, _ in sorted(flags)
                if c != "GOLDEN_FAIL"]
@@ -457,15 +467,16 @@ def region_ccns(region: str) -> set[str]:
     return {c for (c,) in duckdb.connect().execute(f"select ccn from '{paths.STAGED / region / 'hospitals.parquet'}'").fetchall()}
 
 
-def run(seed: bool = False, quiet_samples: bool = False, ccns: set[str] | None = None, staged_only: bool = False,
+def run(seed: bool = False, quiet_samples: bool = False, record: bool = False, ccns: set[str] | None = None, staged_only: bool = False,
         region: str | None = None) -> int:
     """Full run (after a build), or only the staged-data checks for some hospitals (after an ingest that was not
     followed by a build): the rule report, files with no rows, and the raw-versus-parsed sample check."""
     QA.mkdir(parents=True, exist_ok=True)
     tag = "-staged" if staged_only else ""
     week = datetime.date.today().strftime("%G-W%V")
-    con = duckdb.connect(config={"memory_limit": "10GB", "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
+    con = duckdb.connect(config={"memory_limit": resources.gb(resources.QA_SHARE), "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
     con.execute("set threads = 4")
+    con.execute("set preserve_insertion_order = false")  # lets large COPYs stream (rates are rebuilt here after an ingest)
     names, have_files, file_ccn, file_ccns = staged_universe()
     hospitals, packs, services, manifest = {}, None, [], {"build": "-"}
     if not staged_only:
@@ -501,6 +512,10 @@ def run(seed: bool = False, quiet_samples: bool = False, ccns: set[str] | None =
         seed_known(flags, names)
     known = load_known()
     new = [(c, k, msg) for c, k, msg in flags if (c, str(k)) not in known]
+    if record and new:
+        record_new(new, names)
+        known = load_known()
+        new = [(c, k, msg) for c, k, msg in flags if (c, str(k)) not in known]
     known_n = len(flags) - len(new)
 
     if table:

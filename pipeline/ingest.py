@@ -32,13 +32,13 @@ import ijson
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from . import paths
+from . import paths, resources
 from .discover import BROWSER_AGENT, USER_AGENT
 from .metro import Metro
 
 # Bump a format's version when its parser changes; only files of that format are redone.
 PARSER_VERSION = {"csv": 7, "json": 4}  # 7/4: src_row and the raw-row samples for `pipeline qa`
-WORKERS = 4
+WORKERS = 3
 DUCKDB_THREADS = 2
 BATCH_ROWS = 200_000
 
@@ -508,7 +508,7 @@ def ingest_one(src: dict, charges_dir: str, raw_dir: str, keep_raw: bool) -> dic
         if meta["format"] == "json":
             meta["rows"] = parse_json(plain, fid, tmp)
         elif meta["format"] == "csv":
-            con = duckdb.connect(config={"threads": DUCKDB_THREADS, "memory_limit": "3GB",
+            con = duckdb.connect(config={"threads": DUCKDB_THREADS, "memory_limit": resources.gb(resources.INGEST_SHARE / max(1, int(os.environ.get("PIPELINE_WORKERS", WORKERS))), 0.5),
                                          "temp_directory": str(work / "duckdb_tmp")})
             con.execute("set enable_progress_bar = false")
             con.execute("set preserve_insertion_order = false")  # lets COPY stream instead of buffer
@@ -559,6 +559,7 @@ def run(metro: Metro, keep_raw: bool = False, force: bool = False, workers: int 
     print(f"ingest: {len(todo)} of {len(sources)} files need fetching ({len(sources) - len(todo)} unchanged)")
 
     t0 = time.time()
+    os.environ["PIPELINE_WORKERS"] = str(workers)  # workers inherit it to split the memory share
     with ProcessPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(ingest_one, s, str(charges), str(raw), keep_raw) for s in todo]
         for i, fut in enumerate(as_completed(futures), 1):

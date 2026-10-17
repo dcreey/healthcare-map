@@ -1464,3 +1464,27 @@
   ccn: '361335'
   dq: DQ-17
   note: Wayne Hospital Company
+- check: ANCHOR_OUTLIER
+  ccn: '140125'
+  dq: DQ-22
+  note: GATEWAY REGIONAL MEDICAL CENTER
+- check: STALE_DATA
+  ccn: '140100'
+  dq: DQ-17
+  note: MIDWESTERN REGION MED CENTER, INC
+- check: STALE_DATA
+  ccn: '150165'
+  dq: DQ-17
+  note: FRANCISCAN HEALTH MUNSTER
+- check: STALE_DATA
+  ccn: '360046'
+  dq: DQ-17
+  note: MCCULLOUGH-HYDE MEMORIAL HOSPITAL
+- check: STALE_DATA
+  ccn: '360175'
+  dq: DQ-17
+  note: TRIHEALTH CLINTON REGIONAL HOSPITAL
+- check: STALE_DATA
+  ccn: '360359'
+  dq: DQ-17
+  note: UNIVERSITY HOSPITALS AHUJA MEDICAL CENTER
