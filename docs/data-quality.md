@@ -35,6 +35,7 @@ build yet. **open** = known, not yet dealt with. **source** = an error we can on
 | [DQ-21](#dq-21) | One code on several chargemaster lines with different prices, blended into one | 214 hospitals; 18% of groups on popular codes | mitigated (pooled range shown) |
 | [DQ-22](#dq-22) | Encounter-level or case rates listed against a single item code | 51 hospitals off by 2+ anchor codes (OSF Saint Francis, Mount Carmel East/Saint Ann's, Anderson, ...) | open |
 | [DQ-23](#dq-23) | List price missing on most rows | 81 hospitals (OSF, SSM St. Mary's, UChicago Medicine AdventHealth, ...) | open |
+| [DQ-24](#dq-24) | Hospitals with no price file found | 62 of 345 hospitals (57 never matched, 5 failing to download) | open |
 
 ## DQ-01
 **Cash price column repeats the list price.** `standard_charge | discounted_cash` equals `standard_charge | gross` on
@@ -232,6 +233,24 @@ on many codes), so the check flags and a person decides. Status: open; `config/q
 half of them (OSF Saint Katharine 93%, SSM St. Mary's 90%, UChicago Medicine AdventHealth La Grange 94%); mostly percent-of-charges
 or fee-schedule files that give a rate but no gross. The checks that compare a rate with the list price (DQ-06, DQ-07) cannot
 run on those rows. Status: open.
+
+## DQ-24
+**Hospitals with no price file.** 283 of 345 hospitals in Illinois, Ohio and the Chicago metro have a working price-file link; 62 do
+not (2026-10-16 count). Discovery works from a hand-seeded list of 135 hospital-system websites (`domains:` in
+`config/metros/*.yaml`): fetch `/cms-hpt.txt`, read each listed file's header, match it to a CMS hospital by street address and ZIP,
+else a strict name match. So a hospital is missed when:
+- *Its website is not on the list* (about 56 of the 62; mostly independent and critical-access hospitals such as Memorial of
+  Carthage, Herrin, Wooster Community, Knox Community). None of the 135 domains' files mentions them either (no file in any
+  listing carries their name or ZIP).
+- *The file is found but the match fails* (Mercy Health Kings Mills: file says ZIP 45050, CMS says 45040; Crystal Clinic
+  Orthopaedic: the file lists a different site). The matcher needs the same ZIP; fix with a per-hospital override.
+- *The domain was added after the last `discover` run* (Grand Lake Health System, Southwest General: their `cms-hpt.txt` is
+  reachable now).
+- *The domain has no `cms-hpt.txt`* (Humboldt Park Health and UI Health return 404; South Shore Hospital's site serves a page
+  of 160 KB, not the file; Christ Hospital serves HTML) or the site blocks us.
+- *The download fails* (5: Firelands x2 and Silver Cross answer 403 to a script; Saint Anthony's file has a non-standard layout; the
+  rest drop the connection). Four more hospitals show earlier data because their latest download failed (QA flag `STALE_DATA`).
+Status: open.
 
 ## Verification log
 Dated checks of our numbers against the hospitals' own files. Add a line whenever a file is checked by hand.
