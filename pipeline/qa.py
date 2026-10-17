@@ -44,6 +44,7 @@ GOLDEN = paths.ROOT / "tests" / "golden" / "cases.yaml"
 # Check name -> (severity, the DQ entry it belongs to). `error` checks are the ones no build rule handles.
 CHECKS = {
     "ZERO_ROWS": ("error", "DQ-17"),
+    "STALE_DATA": ("warn", "DQ-17"),
     "NEGATIVE_AMOUNT": ("error", None),
     "GOLDEN_FAIL": ("error", None),
     "PARSE_MISMATCH": ("error", None),
@@ -116,43 +117,108 @@ def typical(rec):
 def rate_files(con) -> list[str]:
     """One rates file per file_id, first region wins: the same set `build` aggregates."""
     seen: dict[str, str] = {}
-    for region in sorted(p for p in paths.STAGED.iterdir() if p.is_dir() and p.name != "_national"):
+    for region in sorted(p for p in paths.STAGED.iterdir() if p.is_dir() and not p.name.startswith("_")):
         for f in sorted((region / "rates").glob("*.parquet")):
             seen.setdefault(f.stem, str(f))
     return list(seen.values())
 
 
-def rule_stats(con, week: str, ccns=None):
-    """One scan of every staged rate: per hospital, rows, what each build rule fires on, and three sample rows."""
-    files = "[" + ",".join(f"'{f}'" for f in rate_files(con)) + "]"
-    impl, sent = build.IMPLAUSIBLE_DOLLAR, build.SENTINEL_AMOUNT
-    scope = f"and ccn in ({','.join(repr(c) for c in ccns)})" if ccns else ""
-    fallback = f"(median_amount > 0 and not {sent})"
-    sample = ("{'code_type': code_type, 'code': code, 'description': substr(description, 1, 70), 'setting': setting, "
-              "'billing': billing_class, 'payer': payer_name, 'plan': plan_name, 'gross': gross, 'cash': cash, "
-              "'negotiated': negotiated_dollar, 'pct': negotiated_percentage, 'method': methodology, 'median': median_amount, 'rate': rate}")
-    return con.execute(f"""
-        with r as (
-          select ccn, file_id, code_type, code, description, setting, billing_class, payer_name, plan_name, gross, cash,
-                 negotiated_dollar, negotiated_percentage, methodology, median_amount, {build.RATE_SQL} as rate,
-                 {impl} as impl, {sent} as sent
-          from read_parquet({files})
-          where code_type in {build.PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '') and {build.WELL_FORMED_CODE}
-                {scope}
-        )
-        select ccn, count(*) as n_rows,
-               count(*) filter (impl and negotiated_dollar < 10) as n_multiplier,
-               count(*) filter (impl and negotiated_dollar >= 10) as n_absurd,
-               count(*) filter (sent) as n_sentinel,
-               count(*) filter (impl and {fallback}) as n_median_used,
-               count(*) filter ((impl or (negotiated_dollar is null and sent)) and not {fallback}) as n_nothing,
-               count(*) filter (negotiated_dollar < 0 or gross < 0 or cash < 0) as n_negative,
-               count(*) filter (gross is null or gross <= 0) as n_no_gross,
-               arg_min({sample}, hash(coalesce(code, '') || coalesce(payer_name, '') || coalesce(plan_name, '')
-                                      || coalesce(negotiated_dollar::varchar, '') || coalesce(description, '') || '{week}')) as s_random,
-               arg_min({sample}, rate / gross) filter (rate > 0 and gross > 0) as s_low,
-               arg_max({sample}, rate / gross) filter (rate > 0 and gross > 0) as s_high
-        from r group by ccn order by ccn""").fetchall(), [d[0] for d in con.description]
+CACHE_DIR = paths.STAGED / "_qa"   # under staged/, so `push` mirrors it to the staged bucket and `pull` restores it
+COUNTERS = ("n_rows", "n_multiplier", "n_absurd", "n_sentinel", "n_median_used", "n_nothing", "n_negative", "n_no_gross")
+_SAMPLE = ("{'code_type': code_type, 'code': code, 'description': substr(description, 1, 70), 'setting': setting, "
+           "'billing': billing_class, 'payer': payer_name, 'plan': plan_name, 'gross': gross, 'cash': cash, "
+           "'negotiated': negotiated_dollar, 'pct': negotiated_percentage, 'method': methodology, 'median': median_amount, 'rate': rate}")
+_FALLBACK = f"(median_amount > 0 and not {build.SENTINEL_AMOUNT})"
+_STATS_SQL = f"""
+    with r as (
+      select filename, ccn, code_type, code, description, setting, billing_class, payer_name, plan_name, gross, cash,
+             negotiated_dollar, negotiated_percentage, methodology, median_amount, {build.RATE_SQL} as rate,
+             {build.IMPLAUSIBLE_DOLLAR} as impl, {build.SENTINEL_AMOUNT} as sent,
+             hash(coalesce(code, '') || coalesce(payer_name, '') || coalesce(plan_name, '') || coalesce(negotiated_dollar::varchar, '')
+                  || coalesce(description, '')) as h
+      from read_parquet(__FILES__, filename = true)
+      where code_type in {build.PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '') and {build.WELL_FORMED_CODE}
+    )
+    select filename, ccn, count(*) as n_rows,
+           count(*) filter (impl and negotiated_dollar < 10) as n_multiplier,
+           count(*) filter (impl and negotiated_dollar >= 10) as n_absurd,
+           count(*) filter (sent) as n_sentinel,
+           count(*) filter (impl and {_FALLBACK}) as n_median_used,
+           count(*) filter ((impl or (negotiated_dollar is null and sent)) and not {_FALLBACK}) as n_nothing,
+           count(*) filter (negotiated_dollar < 0 or gross < 0 or cash < 0) as n_negative,
+           count(*) filter (gross is null or gross <= 0) as n_no_gross,
+           min(h) as k_random, arg_min({_SAMPLE}, h) as s_random,
+           min(rate / gross) filter (rate > 0 and gross > 0) as k_low, arg_min({_SAMPLE}, rate / gross) filter (rate > 0 and gross > 0) as s_low,
+           max(rate / gross) filter (rate > 0 and gross > 0) as k_high, arg_max({_SAMPLE}, rate / gross) filter (rate > 0 and gross > 0) as s_high
+    from r group by filename, ccn"""
+
+
+def rules_version() -> str:
+    """Changes whenever a rule, the rate expression or the statistics change: the whole cache is then recomputed."""
+    return hashlib.sha1((_STATS_SQL + "v2").encode()).hexdigest()[:16]
+
+
+def file_fingerprint(path: Path) -> str:
+    """Identifies the content of one rates file without reading it: its charges file's validators, the rates
+    version it was built with, and its size."""
+    region = path.parent.parent
+    meta_file, version_file = region / "charges" / f"{path.stem}.meta.json", region / "rates" / "_version"
+    meta = json.loads(meta_file.read_text()) if meta_file.exists() else {}
+    key = [meta.get(k) for k in ("etag", "last_modified", "content_length", "parser_version", "rows", "last_updated_on")]
+    key += [version_file.read_text() if version_file.exists() else "", path.stat().st_size]
+    return hashlib.sha1(json.dumps(key).encode()).hexdigest()[:16]
+
+
+def rule_stats(con, ccns=None, file_ccns=None):
+    """Per hospital: rows, what each build rule fires on, and three sample rows (a seeded random one, the lowest and the
+    highest rate relative to list price). Computed per rates file and cached by the file's fingerprint
+    (staged/_qa/rule_cache.json), so a run only reads the files that changed since the last one. Returns
+    (rows, cols, (files recomputed, files cached))."""
+    version = rules_version()
+    files = rate_files(con)
+    ids = {Path(f).stem: f for f in files}
+    fps = {i: file_fingerprint(Path(f)) for i, f in ids.items()}
+    cache_file = CACHE_DIR / "rule_cache.json"
+    cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
+    if cache.get("rules_version") != version:
+        cache = {"rules_version": version, "files": {}}
+    entries = cache["files"]
+    wanted = [i for i in ids if not ccns or (file_ccns or {}).get(i, set()) & ccns]
+    stale = [i for i in wanted if entries.get(i, {}).get("fp") != fps[i]]
+    if stale:
+        sql = _STATS_SQL.replace("__FILES__", "[" + ",".join(f"'{ids[i]}'" for i in stale) + "]")
+        cur = con.execute(sql)
+        cols = [d[0] for d in cur.description]
+        for i in stale:
+            entries[i] = {"fp": fps[i], "ccns": {}}
+        for row in cur.fetchall():
+            r = dict(zip(cols, row))
+            entries[Path(r.pop("filename")).stem]["ccns"][r.pop("ccn")] = r
+    for i in [i for i in entries if i not in ids]:
+        del entries[i]
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text(json.dumps(cache, default=str))
+    # The slim list of what each rates file looked like when last checked: enough to see which files changed
+    # since, from any machine, without the data.
+    (CACHE_DIR / "fingerprints.json").write_text(json.dumps({"rules_version": version, "files": {i: e["fp"] for i, e in sorted(entries.items())}}, separators=(",", ":")))
+
+    merged: dict[str, dict] = {}
+    for i in wanted:
+        for ccn, st in entries.get(i, {}).get("ccns", {}).items():
+            if ccns and ccn not in ccns:
+                continue
+            m = merged.setdefault(ccn, {c: 0 for c in COUNTERS} | {"k_random": None, "k_low": None, "k_high": None,
+                                        "s_random": None, "s_low": None, "s_high": None})
+            for c in COUNTERS:
+                m[c] += st[c]
+            for kind, pick in (("random", min), ("low", min), ("high", max)):
+                k, smp = st[f"k_{kind}"], st[f"s_{kind}"]
+                cur = m[f"k_{kind}"]
+                if k is not None and (cur is None or (k < cur if pick is min else k > cur)):
+                    m[f"k_{kind}"], m[f"s_{kind}"] = k, smp
+    cols = ["ccn", *COUNTERS, "s_random", "s_low", "s_high"]
+    rows = [(ccn, *(m[c] for c in COUNTERS), m["s_random"], m["s_low"], m["s_high"]) for ccn, m in sorted(merged.items())]
+    return rows, cols, (len(stale), len(wanted) - len(stale))
 
 
 def check_rules(rows, cols, hospitals, have_files, ccns=None):
@@ -302,6 +368,21 @@ def check_parse(file_ccn: dict[str, str], ccns=None):
     return flags, files, rows_checked
 
 
+def check_stale(file_ccns: dict[str, set[str]], ccns=None):
+    """Files whose latest download failed and whose rows are the previous ingest's (restored from a backup, or
+    parsed by an older parser): the price shown may be out of date, so it is a flag, not silence."""
+    flags = []
+    for meta_file in sorted(paths.STAGED.glob("*/charges/*.meta.json")):
+        m = json.loads(meta_file.read_text())
+        if not m.get("restored_from_backup"):
+            continue
+        for ccn in file_ccns.get(m["file_id"], set()):
+            if not ccns or ccn in ccns:
+                flags.append(("STALE_DATA", ccn, f"file {m['file_id']}: latest download failed ({m.get('last_error', '')[:60]}); "
+                                                 f"rows are from the earlier ingest ({m.get('last_updated_on')})"))
+    return flags
+
+
 def check_diff(packs: Packs, services):
     prev_file = QA / "packs.prev.json"
     if not prev_file.exists():
@@ -366,7 +447,10 @@ def staged_universe():
     names = dict(con.execute(f"select distinct on (ccn) ccn, name from read_parquet('{paths.STAGED}/*/hospitals.parquet')").fetchall())
     files = con.execute(f"select distinct mrf_url, ccn from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200").fetchall()
     file_ccn = {file_id(u): c for u, c in files}
-    return names, {c for _, c in files}, file_ccn
+    file_ccns: dict[str, set[str]] = {}
+    for u, c in files:
+        file_ccns.setdefault(file_id(u), set()).add(c)
+    return names, {c for _, c in files}, file_ccn, file_ccns
 
 
 def region_ccns(region: str) -> set[str]:
@@ -382,7 +466,7 @@ def run(seed: bool = False, quiet_samples: bool = False, ccns: set[str] | None =
     week = datetime.date.today().strftime("%G-W%V")
     con = duckdb.connect(config={"memory_limit": "10GB", "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
     con.execute("set threads = 4")
-    names, have_files, file_ccn = staged_universe()
+    names, have_files, file_ccn, file_ccns = staged_universe()
     hospitals, packs, services, manifest = {}, None, [], {"build": "-"}
     if not staged_only:
         hospitals = {h["ccn"]: h for h in json.loads((paths.OUT / "data" / "hospitals.json").read_text())}
@@ -397,10 +481,12 @@ def run(seed: bool = False, quiet_samples: bool = False, ccns: set[str] | None =
         rebuilt, _ = build.stage_rates(con, [paths.STAGED / region])
         print(f"rates: rebuilt {rebuilt} files for {region}", flush=True)
     print(f"rules: scanning staged rates for {scope_note} ...", flush=True)
-    rows, cols = rule_stats(con, week, ccns)
+    rows, cols, (n_new, n_cached) = rule_stats(con, ccns, file_ccns)
+    print(f"rules: {n_new} rates files scanned, {n_cached} unchanged since the last run (cache: {CACHE_DIR / 'rule_cache.json'})", flush=True)
     flags, table = check_rules(rows, cols, hospitals, have_files, ccns)
     f, n_parse_files, n_parse_rows = check_parse(file_ccn, ccns)
     flags += f
+    flags += check_stale(file_ccns, ccns)
     anchor_hits, n_golden, diff_note = {}, 0, "skipped (no build in this run)"
     if not staged_only:
         print("anchors ...", flush=True)

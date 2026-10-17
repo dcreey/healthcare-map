@@ -184,7 +184,7 @@ def classify_payer(payer: str | None, plan: str | None, insurers, products) -> t
 
 def staged_regions() -> list[Path]:
     """Every staged/{id}/ region, from any config/metros/*.yaml already ingested."""
-    return sorted(p for p in paths.STAGED.iterdir() if p.is_dir() and p.name != "_national")
+    return sorted(p for p in paths.STAGED.iterdir() if p.is_dir() and not p.name.startswith("_"))
 
 
 def load_files(con) -> None:
@@ -234,7 +234,10 @@ def stage_rates(con, regions: list[Path]) -> tuple[int, int]:
             dest = rates_dir / cf.name
             if dest.exists() and dest.stat().st_mtime > cf.stat().st_mtime:
                 continue
-            con.execute(RATES_SQL.format(src=cf, dest=dest))
+            sql = RATES_SQL
+            if "src_row" not in {r[0] for r in con.execute(f"describe select * from '{cf}'").fetchall()}:
+                sql = sql.replace("exclude (codes, src_row)", "exclude (codes)")  # charges ingested before src_row existed
+            con.execute(sql.format(src=cf, dest=dest))
             rebuilt += 1
     return rebuilt, n_regions
 
