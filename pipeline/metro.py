@@ -14,6 +14,15 @@ def closed_ccns() -> dict[str, str]:
     return out
 
 
+def unavailable_ccns() -> dict[str, dict]:
+    """Hospitals with no price file to be had, as a person decided (`unavailable_hospitals:` in config/metros/*.yaml): each has
+    `status` ("not possible": nothing exists or can be reached; "missing": none found yet) and a `reason`."""
+    out: dict[str, dict] = {}
+    for f in sorted((paths.CONFIG / "metros").glob("*.yaml")):
+        out |= {str(k): v for k, v in (yaml.safe_load(f.read_text()).get("unavailable_hospitals") or {}).items()}
+    return out
+
+
 @dataclass(frozen=True)
 class Metro:
     id: str

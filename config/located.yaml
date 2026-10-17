@@ -119,14 +119,18 @@ mrfs:
     '150035': https://www.nwhealthporter.com/Uploads/Public/Documents/charge-masters/charge-masters-2024/208473972_northwest-health-porter_standardcharges.csv
   illinois:
     '140043': https://cdn.accureg.net/trans/cgh/363479824_CGH-Medical-Center_standardcharges.csv
+    '140100': manual:140100_362510771_midwestern-regional-medical-center,-inc._standardcharges.json
     '140103': https://www.stbh.org/wp-content/uploads/362264414_st-bernard-hospital_standardcharges.csv
     '140181': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbSSHCHICAGOIL&type=CDMWithoutLabel&fileType=CSV
+    '140213': manual:140213_36-2174832_Silver-Cross-Hospital_standardcharges_033026.csv
     '141305': manual:141305_memorial-hospital_standardcharges.csv
     '141323': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMMHMETROPOLISIL&type=CDMWithoutLabel&fileType=CSV
     '141328': https://img1.wsimg.com/blobby/go/236f7919-963e-4efb-96f3-f57d384f3683/downloads/f0401a94-83cc-46d3-999a-ddefddfd638b/HCGH%20Price%20Transparency%202026.csv?ver=1790689955906
     '141330': https://hopedalemc.com/docs/370808925_hopedale-medical-foundation_standardcharges.csv
   ohio:
+    '360025': manual:360025_341401659__firelands-regional-medical-center_standardcharges.csv
     '360036': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbWCHWOOSTEROH&type=CDM
+    '360107': manual:360107_344428205_bellevue-hospital_standardcharges.csv
     '360163': https://bmtncl.files.cmp.optimizely.com/download/assets/31-0538525_TheChristHospitalHealthNetwork_StandardCharges.csv/9c55def043e911f19a46868e68cd3a8e
     '360355': https://www.ovsurgical.com/documents/205882991Ohio-Valley-Surgical-Hospitalstandardcharges.csv
     '361311': https://wvumedicine.org/wp-content/uploads/2026/08/341571750_Harrison-Community-Hospital-Inc._standardcharges.csv

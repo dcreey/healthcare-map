@@ -83,3 +83,6 @@ mrf_overrides:
 closed_hospitals:
   "360055": "Insight Hospital and Medical Center Trumbull, Warren: stopped admissions in 2025 and returned its license to the state"
   "360080": "East Ohio Regional Hospital, Martins Ferry: closed March 2025; property went to auction"
+
+unavailable_hospitals:
+  "360150": {status: "missing", reason: "Summa Western Reserve Hospital: Summa's one file lists only Akron, Uniontown, Barberton and its Green and Wadsworth emergency departments"}

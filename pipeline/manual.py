@@ -20,7 +20,7 @@ import duckdb
 
 from . import locate, paths
 from .ingest import file_id
-from .metro import closed_ccns
+from .metro import closed_ccns, unavailable_ccns
 
 MANUAL_DIR = paths.RAW / "manual"
 MAX_AGE_DAYS = 35
@@ -42,7 +42,7 @@ def manual_entries() -> dict[str, str]:
 
 def needed() -> list[dict]:
     """Every hospital with no automatically fetched, current price file, with why and where to look."""
-    hospitals, closed, manual = _hospitals(), closed_ccns(), manual_entries()
+    hospitals, closed, manual = _hospitals(), closed_ccns() | unavailable_ccns().keys(), manual_entries()
     con = duckdb.connect()
     listing = con.execute(f"select ccn, mrf_url, source_page_url, domain from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200").fetchall()
     files: dict[str, list[tuple[str, str]]] = {}
@@ -51,7 +51,10 @@ def needed() -> list[dict]:
     metas = {}
     for p in paths.STAGED.glob("*/charges/*.meta.json"):
         m = json.loads(p.read_text())
-        metas[m["file_id"]] = m
+        cur = metas.get(m["file_id"])
+        # A file can be staged under two regions; one good copy is enough.
+        if cur is None or (cur.get("error") or cur.get("restored_from_backup")) and not (m.get("error") or m.get("restored_from_backup")):
+            metas[m["file_id"]] = m
     out = []
     for ccn, h in sorted(hospitals.items()):
         if ccn in closed:
@@ -103,3 +106,9 @@ def report() -> None:
         for page in r["pages"][:2]:
             print(f"          page: {page}")
     print("\nprovide one with:  python -m pipeline manual --ccn CCN --file PATH")
+    hospitals = _hospitals()
+    gone = unavailable_ccns()
+    if gone:
+        print(f"\n{len(gone)} marked unavailable by a person (not asked for again):")
+        for ccn, v in gone.items():
+            print(f"  {ccn}  {hospitals.get(ccn, {}).get('name', '?')[:40]:40} [{v['status']}] {v['reason']}")

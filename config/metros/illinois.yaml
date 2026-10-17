@@ -129,3 +129,8 @@ mrf_overrides:
   Springfield Memorial Hospital: "140148"
   # File's ZIP is 62202; the hospital is in Alton, 62002.
   Alton Memorial Hospital: "140002"
+
+# Hospitals with no price file to be had, as decided by a person. status: "not possible" (nothing exists or can be reached)
+# or "missing" (none found yet). Left out of the manual-file list and QA's NEEDS_MANUAL_FILE; QA still shows NO_SOURCE as known.
+unavailable_hospitals:
+  "141332": {status: "not possible", reason: "Hillsboro Area Hospital: its site does not load, and hillsborohealth.org's cms-hpt.txt lists a Nebraska hospital's file"}

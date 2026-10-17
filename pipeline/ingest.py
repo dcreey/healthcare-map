@@ -176,8 +176,12 @@ def csv_to_parquet(path: Path, dest: Path, con: duckdb.DuckDBPyConnection) -> st
     Short rows are padded with nulls in every path (dropping them would lose prices).
     Returns the reader used.
     """
+    with path.open("rb") as f:
+        first = f.readline(65536).decode("utf-8", "replace").lower()
+    # CMS files have two rows of file header before the column names; a plain chargemaster export starts with them.
+    lead = 0 if ("charge amount" in first and "hospital_name" not in first) else 2
     try:
-        pl.scan_csv(path, skip_rows=2, infer_schema=False, truncate_ragged_lines=True,
+        pl.scan_csv(path, skip_rows=lead, infer_schema=False, truncate_ragged_lines=True,
                     encoding="utf8-lossy", low_memory=True).sink_parquet(dest, compression="zstd")
         return "polars"
     except pl.exceptions.PolarsError:
@@ -185,7 +189,8 @@ def csv_to_parquet(path: Path, dest: Path, con: duckdb.DuckDBPyConnection) -> st
 
     with path.open(newline="", encoding="utf-8-sig", errors="replace") as f:
         reader = csv.reader(f)
-        next(reader), next(reader)
+        for _ in range(lead):
+            next(reader)
         header = next(reader)
     names, seen = [], set()
     for i, h in enumerate(header):
@@ -197,7 +202,7 @@ def csv_to_parquet(path: Path, dest: Path, con: duckdb.DuckDBPyConnection) -> st
     columns = "{" + ", ".join(f"'{n.replace(chr(39), chr(39) * 2)}': 'VARCHAR'" for n in names) + "}"
     # Sniffing is off: it can mistake "|" (used in column names) for the delimiter.
     opts = (f"auto_detect = false, columns = {columns}, delim = ',', quote = '\"', escape = '\"', "
-            "skip = 3, header = false, strict_mode = false, ignore_errors = true, null_padding = true, "
+            f"skip = {lead + 1}, header = false, strict_mode = false, ignore_errors = true, null_padding = true, "
             "max_line_size = 16777216")
     copy = f"copy (select * from read_csv('{path}', {{opts}})) to '{dest}' (format parquet, compression zstd)"
     try:
@@ -220,6 +225,30 @@ def parse_csv(path: Path, fid: str, out: Path, con: duckdb.DuckDBPyConnection) -
     for c in raw_cols:
         col.setdefault(norm_col(c), c)
     g = col.get
+    if "description" not in col and {"name", "charge amount"} <= set(col):
+        # A plain chargemaster export, not the CMS layout: one gross charge per line, no insurer rates (Saint Anthony).
+        # Its own codes (mnemonic, revenue code) and, where it has them, the CPT/HCPCS in "alternate code".
+        cols = ", ".join(_q(f.name) for f in CHARGE_SCHEMA)
+        alt, alt_type = g("alternate code"), g("alternate code type")
+        parts = [f"{{'code': {_str(g('mnemonic'))}, 'type': 'CDM'}}" if g("mnemonic") else None,
+                 f"{{'code': {_str(g('subcategory'))}, 'type': 'RC'}}" if g("subcategory") else None,
+                 f"{{'code': {_str(alt)}, 'type': upper({_str(alt_type)})}}" if alt and alt_type else None]
+        codes = "list_filter([" + ", ".join(p for p in parts if p) + "], x -> x.code is not null)"
+        sql = f"""select '{fid}' as file_id, __src_row::bigint as src_row, {_str(g('name'))} as description, {codes} as codes,
+                   null::varchar as modifiers, null::varchar as setting, null::varchar as billing_class, null::double as drug_unit,
+                   null::varchar as drug_unit_type, {_num(g('charge amount'))} as gross, null::double as cash, null::double as min,
+                   null::double as max, null::varchar as payer_name, null::varchar as plan_name, null::double as negotiated_dollar,
+                   null::double as negotiated_percentage, null::varchar as negotiated_algorithm, null::varchar as methodology,
+                   null::double as median_amount, null::double as p10_amount, null::double as p90_amount,
+                   null::varchar as allowed_count, null::varchar as notes from src"""
+        con.execute(f"copy (select {cols} from ({sql}) where description is not null or len(codes) > 0) "
+                    f"to '{out}' (format parquet, compression zstd, row_group_size {BATCH_ROWS})")
+        try:
+            sample_csv(con, fid, out, staged)
+        except Exception as e:
+            print(f"  (no sample for {fid}: {e})", flush=True)
+        staged.unlink(missing_ok=True)
+        return con.execute(f"select count(*) from '{out}'").fetchone()[0], reader
     if "description" not in col:
         raise ValueError(f"non-standard layout (columns: {', '.join(raw_cols[:6])}...)")
 
