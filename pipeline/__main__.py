@@ -1,8 +1,9 @@
 import argparse
 import contextlib
 import sys
+from pathlib import Path
 
-from . import basemap, build, discover, estimate, hospitals, ingest, medicare, pack, paths, qa, quality, resources, sites, storage
+from . import basemap, build, manual as manual_mod, discover, estimate, hospitals, ingest, medicare, pack, paths, qa, quality, resources, sites, storage
 from .metro import Metro
 
 # hospitals/discover/ingest/medicare/estimate collect data for one region config
@@ -10,7 +11,7 @@ from .metro import Metro
 # whole staged/out tree, unioned across every region already collected, and don't.
 REGION_STEPS = ["hospitals", "discover", "ingest", "medicare"]
 STEPS = [*REGION_STEPS, "quality", "sites", "build", "basemap"]
-EXTRA = ["estimate", "push", "prune", "pull", "repack", "qa", "refresh"]
+EXTRA = ["estimate", "push", "prune", "pull", "repack", "qa", "refresh", "manual"]
 
 
 def main() -> None:
@@ -24,6 +25,8 @@ def main() -> None:
     parser.add_argument("--record-new", action="store_true", help="qa: append the NEW flags to config/qa_known.yaml (after reading them)")
     parser.add_argument("--no-push", action="store_true", help="refresh: stop after build and QA, publish nothing")
     parser.add_argument("--no-locate", action="store_true", help="discover: do not search the web for hospitals without a price file")
+    parser.add_argument("--ccn", help="manual: the hospital a hand-provided file belongs to")
+    parser.add_argument("--file", help="manual: path of the file to provide")
     parser.add_argument("--no-samples", action="store_true", help="qa: do not print the sampled rows")
     parser.add_argument("--workers", type=int, default=ingest.WORKERS)
     args = parser.parse_args()
@@ -74,6 +77,12 @@ def refresh(args) -> None:
 
 
 def _run_steps(steps, args, metro) -> None:
+    if "manual" in steps:
+        if args.ccn and args.file:
+            manual_mod.add(args.ccn, Path(args.file).expanduser())
+        else:
+            manual_mod.report()
+        return
     if "refresh" in steps:
         refresh(args)
         return

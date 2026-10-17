@@ -342,8 +342,40 @@ def _s(v):
     return s or None
 
 
-def json_rows(fid: str, f, sampler=None):
-    for i, item in enumerate(ijson.items(f, "standard_charge_information.item", use_float=True, multiple_values=True)):
+def _documents(f, chunk=8 << 20):
+    """Top-level JSON values one after another in a stream (some hospitals' files are one whole document per item,
+    thousands in a row, which a streaming parser for a single document rejects). Small documents, so plain `json`."""
+    import codecs
+    dec, text, pos = json.JSONDecoder(), "", 0
+    utf8 = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    eof = False
+    while True:
+        while pos < len(text) and text[pos] in " \t\r\n\ufeff":
+            pos += 1
+        if pos >= len(text):
+            if eof:
+                return
+            text, pos = utf8.decode(f.read(chunk)), 0
+            eof = not text
+            continue
+        try:
+            obj, end = dec.raw_decode(text, pos)
+        except json.JSONDecodeError:
+            more = f.read(chunk)
+            if not more:
+                raise
+            text, pos = text[pos:] + utf8.decode(more), 0
+            continue
+        yield obj
+        pos = end
+
+
+def json_rows(fid: str, f, sampler=None, multi: bool = False):
+    if multi:
+        items = (item for doc in _documents(FixEscapes(f)) for item in doc.get("standard_charge_information") or [])
+    else:
+        items = ijson.items(f, "standard_charge_information.item", use_float=True)
+    for i, item in enumerate(items):
         rows = list(_item_rows(fid, i, item))
         if sampler:
             sampler.see(i, item, rows)
@@ -482,13 +514,29 @@ def sample_csv(con, fid: str, parsed: Path, staged: Path) -> None:
     (qa_dir(parsed.parent) / f"{fid}.json").write_text(json.dumps({"format": "csv", "week": _week(), "samples": samples}, default=str))
 
 
-def parse_json(path: Path, fid: str, out: Path) -> int:
+class FixEscapes:
+    """Wraps a binary file and doubles any backslash JSON does not allow (a Windows path or regex pasted into a string:
+    "C:\\data"), which some hospitals' files contain and which stops a strict parser. Valid escapes are left alone."""
+    _BAD = re.compile(rb"\\(.|$)", re.S)
+
+    def __init__(self, f):
+        self.f, self.carry = f, b""
+
+    def read(self, n=-1):
+        chunk = self.carry + self.f.read(n if n and n > 0 else 1 << 20)
+        self.carry = b""
+        if chunk.endswith(b"\\") and (len(chunk) - len(chunk.rstrip(b"\\"))) % 2 == 1:   # a lone backslash: its partner is next
+            chunk, self.carry = chunk[:-1], b"\\"
+        return self._BAD.sub(lambda m: m.group(0) if m.group(1) in b'"\\/bfnrtu' and m.group(1) else b"\\\\" + m.group(1), chunk)
+
+
+def parse_json(path: Path, fid: str, out: Path, multi: bool = False) -> int:
     n, batch = 0, []
     sampler = JsonSampler(fid)
     with path.open("rb") as f, pq.ParquetWriter(out, CHARGE_SCHEMA, compression="zstd") as w:
         if f.read(3) != b"\xef\xbb\xbf":  # skip a UTF-8 byte-order mark
             f.seek(0)
-        for row in json_rows(fid, f, sampler):
+        for row in json_rows(fid, f, sampler, multi):
             batch.append(row)
             if len(batch) >= BATCH_ROWS:
                 w.write_table(pa.Table.from_pylist(batch, CHARGE_SCHEMA))
@@ -513,7 +561,12 @@ def _parse_file(url: str, fid: str, work: Path, tmp: Path, meta: dict) -> None:
     meta["format"] = sniff(plain)
     meta["parser_version"] = PARSER_VERSION.get(meta["format"])
     if meta["format"] == "json":
-        meta["rows"] = parse_json(plain, fid, tmp)
+        try:
+            meta["rows"] = parse_json(plain, fid, tmp)
+        except ijson.JSONError:
+            tmp.unlink(missing_ok=True)
+            meta["rows"] = parse_json(plain, fid, tmp, multi=True)   # many documents in a row, or a stray backslash in a string
+            meta["multi_document_json"] = True
     elif meta["format"] == "csv":
         con = duckdb.connect(config={"threads": DUCKDB_THREADS, "memory_limit": resources.gb(resources.INGEST_SHARE / max(1, int(os.environ.get("PIPELINE_WORKERS", WORKERS))), 0.5),
                                      "temp_directory": str(work / "duckdb_tmp")})

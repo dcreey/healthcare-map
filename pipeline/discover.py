@@ -400,7 +400,9 @@ async def _repair(client, sem, broken: list[dict], by_url: dict) -> list[dict]:
         for x in (b for b in broken if b["source_page_url"] == page):
             for u in links:
                 if by_url.get(u, {}).get("http_status") == 200:
-                    added.append(x | {"mrf_url": u, "domain": x["domain"] + " (repaired)"})
+                    # Found on a page, not listed by the hospital: matched by its own header, never by an override on the page's listing.
+                    added.append(x | {"mrf_url": u, "domain": x["domain"] + " (repaired)",
+                                      "location_name": "" if x["location_name"].startswith("ccn:") else x["location_name"]})
     return added
 
 

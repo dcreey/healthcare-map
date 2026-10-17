@@ -33,7 +33,7 @@ from pathlib import Path
 import duckdb
 import yaml
 
-from . import build, paths, resources
+from . import build, manual, paths, resources
 from .ingest import file_id
 from .metro import closed_ccns
 from .pack import bucket_of
@@ -48,6 +48,8 @@ CHECKS = {
     "STALE_DATA": ("warn", "DQ-17"),
     "NO_SOURCE": ("warn", "DQ-24"),
     "FALLBACK_USED": ("warn", "DQ-18"),
+    "NEEDS_MANUAL_FILE": ("warn", "DQ-24"),
+    "MANUAL_FILE_OLD": ("warn", "DQ-24"),
     "NEGATIVE_AMOUNT": ("error", None),
     "GOLDEN_FAIL": ("error", None),
     "PARSE_MISMATCH": ("error", None),
@@ -518,6 +520,7 @@ def run(seed: bool = False, quiet_samples: bool = False, record: bool = False, c
     flags += f
     flags += check_stale(file_ccns, ccns)
     flags += check_fallback(file_ccns, ccns)
+    flags += [(r["kind"], r["ccn"], r["reason"]) for r in manual.needed() if not ccns or r["ccn"] in ccns]
     anchor_hits, n_golden, diff_note = {}, 0, "skipped (no build in this run)"
     if not staged_only:
         print("anchors ...", flush=True)
