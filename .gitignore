@@ -8,3 +8,7 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 *.tfplan
+
+# Local tooling and Terraform plan files (a plan can embed state; never commit one)
+.rtk/
+infra/terraform/tfplan
