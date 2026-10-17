@@ -35,6 +35,7 @@ import yaml
 
 from . import build, paths, resources
 from .ingest import file_id
+from .metro import closed_ccns
 from .pack import bucket_of
 
 QA = paths.DATA / "qa"
@@ -45,6 +46,8 @@ GOLDEN = paths.ROOT / "tests" / "golden" / "cases.yaml"
 CHECKS = {
     "ZERO_ROWS": ("error", "DQ-17"),
     "STALE_DATA": ("warn", "DQ-17"),
+    "NO_SOURCE": ("warn", "DQ-24"),
+    "FALLBACK_USED": ("warn", "DQ-18"),
     "NEGATIVE_AMOUNT": ("error", None),
     "GOLDEN_FAIL": ("error", None),
     "PARSE_MISMATCH": ("error", None),
@@ -221,7 +224,7 @@ def rule_stats(con, ccns=None, file_ccns=None):
     return rows, cols, (len(stale), len(wanted) - len(stale))
 
 
-def check_rules(rows, cols, hospitals, have_files, ccns=None):
+def check_rules(rows, cols, hospitals, have_files, ccns=None, all_ccns=()):
     flags, table = [], []
     seen = set()
     for row in rows:
@@ -241,6 +244,9 @@ def check_rules(rows, cols, hospitals, have_files, ccns=None):
             flags.append(("RULE_NOTHING_PRICED", r["ccn"], f"{r['n_nothing']:,} rows priced nothing after the rules ({r['n_median_used']:,} fell back to the median)"))
         if n >= 1000 and r["n_no_gross"] / n > 0.5:
             flags.append(("NO_LIST_PRICE", r["ccn"], f"{100 * r['n_no_gross'] / n:.0f}% of rows have no list price"))
+    for ccn in sorted(set(all_ccns) - have_files):
+        if not ccns or ccn in ccns:
+            flags.append(("NO_SOURCE", ccn, "no price file found for this hospital (discovery and the web search came up empty)"))
     for ccn in sorted(have_files):
         if (not ccns or ccn in ccns) and ccn not in seen:
             flags.append(("ZERO_ROWS", ccn, "has price files but no rows survived parsing"))
@@ -354,9 +360,9 @@ def check_parse(file_ccn: dict[str, str], ccns=None):
         files += 1
         bad = []
         for smp in doc["samples"]:
-            if smp.get("truncated"):
-                continue
-            nums = _numbers(smp["raw"])
+            if smp.get("truncated") or (smp.get("nums") is None and isinstance(smp["raw"], dict) and len(smp["raw"]) >= 600):
+                continue   # an older sample cut off at 600 cells: the number may be in a cell that was not kept
+            nums = smp["nums"] if smp.get("nums") is not None else _numbers(smp["raw"])
             for row in smp["parsed"]:
                 rows_checked += 1
                 for f in NUM_FIELDS:
@@ -379,7 +385,19 @@ def check_stale(file_ccns: dict[str, set[str]], ccns=None):
         for ccn in file_ccns.get(m["file_id"], set()):
             if not ccns or ccn in ccns:
                 flags.append(("STALE_DATA", ccn, f"file {m['file_id']}: latest download failed ({m.get('last_error', '')[:60]}); "
-                                                 f"rows are from the earlier ingest ({m.get('last_updated_on')})"))
+                                                 f"rows are from the earlier ingest ({m.get('last_updated_on')}), stale since {m.get('stale_since', 'unknown')}"))
+    return flags
+
+
+def check_fallback(file_ccns: dict[str, set[str]], ccns=None):
+    """Hospitals whose preferred file (the JSON) could not be read, so its other format (the CSV) was used."""
+    flags = []
+    for meta_file in sorted(paths.STAGED.glob("*/charges/*.meta.json")):
+        m = json.loads(meta_file.read_text())
+        if m.get("fallback_used"):
+            for ccn in file_ccns.get(m["file_id"], set()):
+                if not ccns or ccn in ccns:
+                    flags.append(("FALLBACK_USED", ccn, f"file {m['file_id']}: preferred file failed ({m.get('primary_error', '')[:90]}); read its {m.get('format')} copy instead"))
     return flags
 
 
@@ -454,7 +472,8 @@ def sample_lines(rows, cols, names, week, focus: set[str]):
 def staged_universe():
     """Hospital names, and the hospitals that have a price file, from what is staged (not from the last build)."""
     con = duckdb.connect()
-    names = dict(con.execute(f"select distinct on (ccn) ccn, name from read_parquet('{paths.STAGED}/*/hospitals.parquet')").fetchall())
+    closed = closed_ccns()
+    names = {c: n for c, n in con.execute(f"select distinct on (ccn) ccn, name from read_parquet('{paths.STAGED}/*/hospitals.parquet')").fetchall() if c not in closed}
     files = con.execute(f"select distinct mrf_url, ccn from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200").fetchall()
     file_ccn = {file_id(u): c for u, c in files}
     file_ccns: dict[str, set[str]] = {}
@@ -494,10 +513,11 @@ def run(seed: bool = False, quiet_samples: bool = False, record: bool = False, c
     print(f"rules: scanning staged rates for {scope_note} ...", flush=True)
     rows, cols, (n_new, n_cached) = rule_stats(con, ccns, file_ccns)
     print(f"rules: {n_new} rates files scanned, {n_cached} unchanged since the last run (cache: {CACHE_DIR / 'rule_cache.json'})", flush=True)
-    flags, table = check_rules(rows, cols, hospitals, have_files, ccns)
+    flags, table = check_rules(rows, cols, hospitals, have_files, ccns, all_ccns=names)
     f, n_parse_files, n_parse_rows = check_parse(file_ccn, ccns)
     flags += f
     flags += check_stale(file_ccns, ccns)
+    flags += check_fallback(file_ccns, ccns)
     anchor_hits, n_golden, diff_note = {}, 0, "skipped (no build in this run)"
     if not staged_only:
         print("anchors ...", flush=True)

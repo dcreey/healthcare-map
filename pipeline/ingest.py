@@ -37,7 +37,7 @@ from .discover import BROWSER_AGENT, USER_AGENT
 from .metro import Metro
 
 # Bump a format's version when its parser changes; only files of that format are redone.
-PARSER_VERSION = {"csv": 7, "json": 4}  # 7/4: src_row and the raw-row samples for `pipeline qa`
+PARSER_VERSION = {"csv": 7, "json": 4}  # (multi-document JSON files, e.g. SIH, parse since; files that failed on them retry on their own)  # 7/4: src_row and the raw-row samples for `pipeline qa`
 WORKERS = 3
 DUCKDB_THREADS = 2
 BATCH_ROWS = 200_000
@@ -79,7 +79,10 @@ def file_id(url: str) -> str:
 def download(url: str, dest_dir: Path) -> tuple[Path, int]:
     """Stream url to disk and unwrap gzip/zip. Returns (plain file path, bytes downloaded)."""
     raw = dest_dir / "download"
-    with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(60, read=300)) as client:
+    if url.startswith("manual:"):   # downloaded by hand into data/raw/manual/ (see discover.manual_path)
+        shutil.copyfile(paths.RAW / "manual" / url.removeprefix("manual:"), raw)
+    else:
+      with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(60, read=300)) as client:
         # Bot filters differ: some sites reject our honest agent, others reject browser look-alikes.
         for agent in (USER_AGENT, BROWSER_AGENT):
             with client.stream("GET", url, headers={"User-Agent": agent}) as resp:
@@ -340,7 +343,7 @@ def _s(v):
 
 
 def json_rows(fid: str, f, sampler=None):
-    for i, item in enumerate(ijson.items(f, "standard_charge_information.item", use_float=True)):
+    for i, item in enumerate(ijson.items(f, "standard_charge_information.item", use_float=True, multiple_values=True)):
         rows = list(_item_rows(fid, i, item))
         if sampler:
             sampler.see(i, item, rows)
@@ -443,6 +446,16 @@ class JsonSampler:
         dest.write_text(json.dumps({"format": "json", "week": _week(), "samples": samples}, default=str))
 
 
+def _cell_numbers(values) -> list[float]:
+    out = set()
+    for v in values:
+        try:
+            out.add(float(re.sub(r"[$,\s]", "", str(v))))
+        except ValueError:
+            pass
+    return sorted(out)
+
+
 def sample_csv(con, fid: str, parsed: Path, staged: Path) -> None:
     salt = f"{fid}{_week()}"
     r = con.execute(f"""
@@ -459,12 +472,13 @@ def sample_csv(con, fid: str, parsed: Path, staged: Path) -> None:
         if not cells:
             continue
         names = [d[0] for d in con.description]
-        raw = {n: v for n, v in zip(names, cells[0]) if v not in (None, "")}
-        raw = dict(list(raw.items())[:SAMPLE_RAW_CELLS])
+        full = {n: v for n, v in zip(names, cells[0]) if v not in (None, "")}
+        raw = dict(list(full.items())[:SAMPLE_RAW_CELLS])
+        nums = _cell_numbers(full.values())   # every number in the row, however many columns it has (the check needs only these)
         res = con.execute(f"select * from '{parsed}' where src_row = {row_id} limit {SAMPLE_PARSED_ROWS}")
         pnames = [d[0] for d in res.description]
         rows = [dict(zip(pnames, x)) for x in res.fetchall()]
-        samples.append({"kind": kind, "src_row": row_id, "raw": raw, "truncated": False, "parsed": rows})
+        samples.append({"kind": kind, "src_row": row_id, "raw": raw, "nums": nums, "truncated": False, "parsed": rows})
     (qa_dir(parsed.parent) / f"{fid}.json").write_text(json.dumps({"format": "csv", "week": _week(), "samples": samples}, default=str))
 
 
@@ -492,6 +506,26 @@ def parse_json(path: Path, fid: str, out: Path) -> int:
 
 # --- orchestration --------------------------------------------------------------
 
+def _parse_file(url: str, fid: str, work: Path, tmp: Path, meta: dict) -> None:
+    """Download one file and parse it to `tmp`, recording what was learned in `meta`."""
+    plain, meta["download_bytes"] = download(url, work)
+    meta["payload_bytes"] = plain.stat().st_size
+    meta["format"] = sniff(plain)
+    meta["parser_version"] = PARSER_VERSION.get(meta["format"])
+    if meta["format"] == "json":
+        meta["rows"] = parse_json(plain, fid, tmp)
+    elif meta["format"] == "csv":
+        con = duckdb.connect(config={"threads": DUCKDB_THREADS, "memory_limit": resources.gb(resources.INGEST_SHARE / max(1, int(os.environ.get("PIPELINE_WORKERS", WORKERS))), 0.5),
+                                     "temp_directory": str(work / "duckdb_tmp")})
+        con.execute("set enable_progress_bar = false")
+        con.execute("set preserve_insertion_order = false")  # lets COPY stream instead of buffer
+        meta["rows"], meta["reader"] = parse_csv(plain, fid, tmp, con)
+        meta["lines"] = count_lines(plain)  # rows well below lines means dropped rows
+        con.close()
+    else:
+        raise ValueError(f"not a price file ({meta['format']})")
+
+
 def ingest_one(src: dict, charges_dir: str, raw_dir: str, keep_raw: bool) -> dict:
     fid = file_id(src["mrf_url"])
     out = Path(charges_dir) / f"{fid}.parquet"
@@ -500,36 +534,41 @@ def ingest_one(src: dict, charges_dir: str, raw_dir: str, keep_raw: bool) -> dic
             **{k: src[k] for k in ("mrf_url", "etag", "last_modified", "content_length", "last_updated_on")}}
     t0 = time.time()
     tmp = out.with_suffix(".tmp.parquet")
+    meta_file = Path(charges_dir) / f"{fid}.meta.json"
+    old_meta = json.loads(meta_file.read_text()) if meta_file.exists() and out.exists() else None
+    # The preferred file (JSON, when a hospital posts both) first; if it cannot be downloaded or parsed, its other format.
+    urls = [src["mrf_url"]] + ([src["alt_url"]] if src.get("alt_url") else [])
+    errors = []
     try:
-        plain, meta["download_bytes"] = download(src["mrf_url"], work)
-        meta["payload_bytes"] = plain.stat().st_size
-        meta["format"] = sniff(plain)
-        meta["parser_version"] = PARSER_VERSION.get(meta["format"])
-        if meta["format"] == "json":
-            meta["rows"] = parse_json(plain, fid, tmp)
-        elif meta["format"] == "csv":
-            con = duckdb.connect(config={"threads": DUCKDB_THREADS, "memory_limit": resources.gb(resources.INGEST_SHARE / max(1, int(os.environ.get("PIPELINE_WORKERS", WORKERS))), 0.5),
-                                         "temp_directory": str(work / "duckdb_tmp")})
-            con.execute("set enable_progress_bar = false")
-            con.execute("set preserve_insertion_order = false")  # lets COPY stream instead of buffer
-            meta["rows"], meta["reader"] = parse_csv(plain, fid, tmp, con)
-            meta["lines"] = count_lines(plain)  # rows well below lines means dropped rows
-            con.close()
+        for url in urls:
+            try:
+                _parse_file(url, fid, work, tmp, meta)
+            except Exception as e:  # one bad file must not stop the run
+                tmp.unlink(missing_ok=True)
+                tmp.with_suffix(".src.parquet").unlink(missing_ok=True)
+                errors.append(f"{url.rsplit('/', 1)[-1][:60]}: {type(e).__name__}: {e}"[:300])
+                continue
+            tmp.replace(out)
+            meta["parquet_bytes"] = out.stat().st_size
+            meta["error"] = ""
+            if errors:   # `pipeline qa` flags it (FALLBACK_USED)
+                meta |= {"fallback_used": True, "used_url": url, "primary_error": errors[0]}
+            break
         else:
-            raise ValueError(f"not a price file ({meta['format']})")
-        tmp.replace(out)
-        meta["parquet_bytes"] = out.stat().st_size
-        meta["error"] = ""
-    except Exception as e:  # one bad file must not stop the run
-        tmp.unlink(missing_ok=True)
-        tmp.with_suffix(".src.parquet").unlink(missing_ok=True)
-        out.unlink(missing_ok=True)  # never publish data from an older attempt next to a failed one
-        meta["error"] = f"{type(e).__name__}: {e}"[:500]
+            error = " | ".join(errors)[:500]
+            if old_meta and not old_meta.get("error"):
+                # Keep the last good rows rather than drop the hospital: marked stale, so `pipeline qa` flags it (STALE_DATA)
+                # and the next run tries again. Without an earlier good copy there is nothing to keep.
+                meta = old_meta | {"restored_from_backup": True, "last_error": error,
+                                   "stale_since": old_meta.get("stale_since") or time.strftime("%Y-%m-%d")}
+            else:
+                out.unlink(missing_ok=True)
+                meta["error"] = error
     finally:
         if not keep_raw:
             shutil.rmtree(work, ignore_errors=True)
     meta["seconds"] = round(time.time() - t0, 1)
-    (Path(charges_dir) / f"{fid}.meta.json").write_text(json.dumps(meta, indent=1))
+    meta_file.write_text(json.dumps(meta, indent=1))
     return meta
 
 
@@ -537,7 +576,7 @@ def is_current(src: dict, meta_path: Path) -> bool:
     if not meta_path.exists():
         return False
     meta = json.loads(meta_path.read_text())
-    if meta.get("error") or meta.get("parser_version") != PARSER_VERSION.get(meta.get("format")):
+    if meta.get("error") or meta.get("restored_from_backup") or meta.get("parser_version") != PARSER_VERSION.get(meta.get("format")):
         return False
     # Compare whichever validators the server gave us; with none, trust the file's own date.
     keys = [k for k in ("etag", "last_modified", "content_length") if src.get(k)] or ["last_updated_on"]
@@ -549,10 +588,11 @@ def run(metro: Metro, keep_raw: bool = False, force: bool = False, workers: int 
     charges = paths.ensure(staged / "charges")
     raw = paths.ensure(paths.RAW / metro.id / "mrf")
     con = duckdb.connect()
-    sources = [dict(zip(("mrf_url", "etag", "last_modified", "content_length", "last_updated_on"), r))
+    has_alt = "alt_url" in {r[0] for r in con.execute(f"describe select * from '{staged / 'mrf_index.parquet'}'").fetchall()}
+    sources = [dict(zip(("mrf_url", "etag", "last_modified", "content_length", "last_updated_on", "alt_url"), r))
                for r in con.execute(f"""
                    select mrf_url, any_value(etag), any_value(last_modified), any_value(content_length),
-                          any_value(last_updated_on)
+                          any_value(last_updated_on), {'any_value(alt_url)' if has_alt else 'null::varchar'}
                    from '{staged / 'mrf_index.parquet'}' where http_status = 200 group by mrf_url
                    order by any_value(content_length) desc nulls first""").fetchall()]
     todo = [s for s in sources if force or not is_current(s, charges / f"{file_id(s['mrf_url'])}.meta.json")]

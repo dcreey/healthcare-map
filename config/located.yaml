@@ -1,0 +1,133 @@
+# Written by `pipeline discover` (pipeline/locate.py): websites and price-file links found for hospitals the
+# hand-seeded domains in config/metros/*.yaml did not cover. `for` is the CCN each entry was found for;
+# an entry whose hospital still has no matched file after discovery is removed again. Safe to edit.
+domains:
+  chicago:
+    comhs.org:
+    - '150166'
+    pinnaclehealthcare.net:
+    - '150166'
+    portermedical.org:
+    - '150035'
+  illinois:
+    boydhcs.org:
+    - '141300'
+    crawfordmh.org:
+    - '141343'
+    franklinhospital.net:
+    - '141321'
+    genesishcs.org:
+    - '140275'
+    - '141304'
+    hamiltonhealth.com:
+    - '141326'
+    healthcare.ascension.org:
+    - '140155'
+    hillsborohealth.org:
+    - '141332'
+    hmhospital.org:
+    - '141326'
+    marshallbrowninghospital.com:
+    - '141331'
+    mercyone.org:
+    - '140275'
+    - '141304'
+    mhchester.com:
+    - '141338'
+    myhorizonhealth.org:
+    - '141320'
+    olympiafieldshospital.com:
+    - '140172'
+    pvillehosp.org:
+    - '141307'
+    saintjosephmedicalcenter.com:
+    - '140007'
+    saintmaryofnazarethhospital.com:
+    - '140180'
+    salemhealth.org:
+    - '141345'
+    salemtownhosp.com:
+    - '141345'
+    sblfch.org:
+    - '141346'
+    sih.net:
+    - '140011'
+    - '140164'
+    - '141321'
+    - '141334'
+    - '140210'
+    spartahospital.com:
+    - '141349'
+    stauntonhospital.org:
+    - '141306'
+    stmaryshospitalkankakee.org:
+    - '140155'
+    touchette.org:
+    - '140077'
+    vandaliahealth.org:
+    - '141346'
+    warnerhospital.org:
+    - '141303'
+  ohio:
+    acmchealth.org:
+    - '360125'
+    acrmc.com:
+    - '361326'
+    crystalclinic.com:
+    - '360351'
+    fmchealth.org:
+    - '360072'
+    fultoncountyhealthcenter.org:
+    - '361333'
+    glenbeigh.com:
+    - '360245'
+    hdh.org:
+    - '361332'
+    ioshospital.com:
+    - '360263'
+    kch.org:
+    - '360040'
+    kingsdaughtershealth.com:
+    - '360361'
+    madison-health.com:
+    - '360189'
+    madisonhealth.com:
+    - '360189'
+    memorialhealth.com:
+    - '360092'
+    memorialohio.com:
+    - '360092'
+    mercer-health.com:
+    - '360058'
+    mercy.com:
+    - '360374'
+    mhsystem.org:
+    - '360092'
+    ovsurgical.com:
+    - '360355'
+    parkview.com:
+    - '360121'
+    - '361327'
+    somc.org:
+    - '360008'
+    southwoodshealth.com:
+    - '360352'
+    summahealth.org:
+    - '360150'
+mrfs:
+  chicago:
+    '150035': https://www.nwhealthporter.com/Uploads/Public/Documents/charge-masters/charge-masters-2024/208473972_northwest-health-porter_standardcharges.csv
+  illinois:
+    '140043': https://cdn.accureg.net/trans/cgh/363479824_CGH-Medical-Center_standardcharges.csv
+    '140103': https://www.stbh.org/wp-content/uploads/362264414_st-bernard-hospital_standardcharges.csv
+    '140181': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbSSHCHICAGOIL&type=CDMWithoutLabel&fileType=CSV
+    '141305': manual:141305_memorial-hospital_standardcharges.csv
+    '141323': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMMHMETROPOLISIL&type=CDMWithoutLabel&fileType=CSV
+    '141328': https://img1.wsimg.com/blobby/go/236f7919-963e-4efb-96f3-f57d384f3683/downloads/f0401a94-83cc-46d3-999a-ddefddfd638b/HCGH%20Price%20Transparency%202026.csv?ver=1790689955906
+    '141330': https://hopedalemc.com/docs/370808925_hopedale-medical-foundation_standardcharges.csv
+  ohio:
+    '360036': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbWCHWOOSTEROH&type=CDM
+    '360163': https://bmtncl.files.cmp.optimizely.com/download/assets/31-0538525_TheChristHospitalHealthNetwork_StandardCharges.csv/9c55def043e911f19a46868e68cd3a8e
+    '360355': https://www.ovsurgical.com/documents/205882991Ohio-Valley-Surgical-Hospitalstandardcharges.csv
+    '361311': https://wvumedicine.org/wp-content/uploads/2026/08/341571750_Harrison-Community-Hospital-Inc._standardcharges.csv
+    '361321': https://wvumedicine.org/wp-content/uploads/2026/08/340719172_Barnesville-Hospital-Association-Inc._standardcharges.csv

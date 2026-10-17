@@ -74,3 +74,12 @@ mrf_overrides:
   Southwest General Health Center: "360155"
   # Brunswick Medical Center & Emergency Room is Southwest General's satellite ED, same CCN.
   Brunswick Medical Center & Emergency Room: "360155"
+  # The file's ZIP (45050) differs from CMS's (45040) for the same street address.
+  Kings Mills Hospital: "360374"
+  # The file lists the hospital's Fairlawn office (44333); CMS has it in Akron (44310).
+  CRYSTAL CLINIC ORTHOPAEDIC CENTER: "360351"
+
+# Hospitals CMS still lists that have closed: left out of the site (no prices will ever be published).
+closed_hospitals:
+  "360055": "Insight Hospital and Medical Center Trumbull, Warren: stopped admissions in 2025 and returned its license to the state"
+  "360080": "East Ohio Regional Hospital, Martins Ferry: closed March 2025; property went to auction"

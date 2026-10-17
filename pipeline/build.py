@@ -42,6 +42,7 @@ import duckdb
 import yaml
 
 from . import pack, paths, resources, sites
+from .metro import closed_ccns
 from .ingest import file_id
 
 PUBLIC_CODE_TYPES = ("CPT", "HCPCS", "MS-DRG", "APR-DRG")
@@ -262,6 +263,7 @@ def run() -> None:
     con.execute(f"""
         create table hospitals as
         select * from read_parquet('{paths.STAGED}/*/hospitals.parquet')
+        where ccn not in ({",".join(repr(c) for c in closed_ccns()) or "''"})
         qualify row_number() over (partition by ccn order by ccn) = 1""")
     con.execute("create table ccn_zip3 as select ccn, left(zip, 3) as zip3 from hospitals")
 
@@ -421,11 +423,13 @@ def run() -> None:
         linked = file_ccns.get(fid, set())
         for ccn in linked:
             ccn_bytes[ccn] = ccn_bytes.get(ccn, 0) + path.stat().st_size / len(linked)
+    # 0.4 GB of rates per batch needed about 12 GB; the memory limit is a share of RAM now, so the batches shrink with it.
+    batch_cap = 0.4e9 * min(1.0, resources.RAM * resources.BUILD_SHARE / 12e9)
     batches: list[list[str]] = []
     batch_bytes: list[float] = []
     for ccn, nbytes in sorted(ccn_bytes.items(), key=lambda kv: -kv[1]):
         for i, used in enumerate(batch_bytes):
-            if used + nbytes <= 0.4e9:
+            if used + nbytes <= batch_cap and len(batches[i]) < 40:
                 batches[i].append(ccn); batch_bytes[i] += nbytes
                 break
         else:

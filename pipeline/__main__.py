@@ -10,7 +10,7 @@ from .metro import Metro
 # whole staged/out tree, unioned across every region already collected, and don't.
 REGION_STEPS = ["hospitals", "discover", "ingest", "medicare"]
 STEPS = [*REGION_STEPS, "quality", "sites", "build", "basemap"]
-EXTRA = ["estimate", "push", "prune", "pull", "repack", "qa"]
+EXTRA = ["estimate", "push", "prune", "pull", "repack", "qa", "refresh"]
 
 
 def main() -> None:
@@ -22,6 +22,8 @@ def main() -> None:
     parser.add_argument("--no-web", action="store_true", help="push: leave the website itself (web/) unchanged")
     parser.add_argument("--seed-known", action="store_true", help="qa: record every current flag in config/qa_known.yaml (first run, after reading the list)")
     parser.add_argument("--record-new", action="store_true", help="qa: append the NEW flags to config/qa_known.yaml (after reading them)")
+    parser.add_argument("--no-push", action="store_true", help="refresh: stop after build and QA, publish nothing")
+    parser.add_argument("--no-locate", action="store_true", help="discover: do not search the web for hospitals without a price file")
     parser.add_argument("--no-samples", action="store_true", help="qa: do not print the sampled rows")
     parser.add_argument("--workers", type=int, default=ingest.WORKERS)
     args = parser.parse_args()
@@ -34,18 +36,53 @@ def main() -> None:
         metro = Metro.load(args.metro)
 
     ran_build = ran_ingest = False
-    heavy = {"ingest", "build", "qa", "repack"} & set(steps)
+    heavy = {"ingest", "build", "qa", "repack", "refresh"} & set(steps)
     with resources.single_heavy_run(" ".join(steps)) if heavy else contextlib.nullcontext():
         _run_steps(steps, args, metro)
 
 
+def refresh(args) -> None:
+    """The whole pipeline, for every region in config/metros/, then publish: what to run once a month.
+
+    Per region: the CMS hospital list, discovery (configured sites, then a web search for hospitals still without a price
+    file), ingest of the files that changed (twice: the second pass retries downloads that failed), Medicare. Then quality
+    ratings, site classification, build, QA, and, only if QA passes (no NEW flag), publish. A new state is one new
+    config/metros/{state}.yaml. Exits 1 if QA finds something to review; nothing is published then."""
+    import duckdb
+    for metro_id in sorted(p.stem for p in (paths.CONFIG / "metros").glob("*.yaml")):
+        print(f"\n===== {metro_id} =====", flush=True)
+        metro = Metro.load(metro_id)
+        hospitals.run(metro)
+        discover.run(metro, locate_new=not args.no_locate)
+        for attempt in (1, 2):
+            ingest.run(metro, keep_raw=args.keep_raw, force=args.force and attempt == 1, workers=args.workers)
+        medicare.run(metro)
+    quality.run()
+    sites.run()
+    build.run()
+    covered, total = duckdb.connect().execute(
+        f"select (select count(distinct ccn) from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200), "
+        f"(select count(distinct ccn) from read_parquet('{paths.STAGED}/*/hospitals.parquet'))").fetchone()
+    print(f"\nhospitals with a price file: {covered} of {total}")
+    code = qa.run(quiet_samples=True)
+    if code:
+        sys.exit(code)
+    if args.no_push:
+        print("QA passed; --no-push: nothing published")
+    else:
+        storage.push(web=not args.no_web)
+
+
 def _run_steps(steps, args, metro) -> None:
+    if "refresh" in steps:
+        refresh(args)
+        return
     ran_build = ran_ingest = False
     for step in steps:
         if step == "hospitals":
             hospitals.run(metro)
         elif step == "discover":
-            discover.run(metro)
+            discover.run(metro, locate_new=not args.no_locate)
         elif step == "ingest":
             ingest.run(metro, keep_raw=args.keep_raw, force=args.force, workers=args.workers)
             ran_ingest = True
