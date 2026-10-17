@@ -11,6 +11,7 @@ resource "google_project_service" "apis" {
     "iam.googleapis.com",
     "cloudresourcemanager.googleapis.com",
     "run.googleapis.com",
+    "billingbudgets.googleapis.com",
   ])
   service            = each.value
   disable_on_destroy = false
@@ -229,4 +230,37 @@ resource "google_cloud_run_v2_service_iam_member" "web_public" {
   location = google_cloud_run_v2_service.web.location
   role     = "roles/run.invoker"
   member   = "allUsers"
+}
+
+# --- Budget alert -----------------------------------------------------------------
+#
+# Emails the billing account's administrators when a month's spend across every project on the account reaches
+# 50%, 90% and 100% of the budget, and when Google forecasts that it will. It only alerts; it does not stop anything.
+
+resource "google_billing_budget" "monthly" {
+  billing_account = var.billing_account
+  display_name    = "Monthly spend (all projects)"
+
+  amount {
+    specified_amount {
+      currency_code = "USD"
+      units         = tostring(var.budget_usd)
+    }
+  }
+
+  threshold_rules {
+    threshold_percent = 0.5
+  }
+  threshold_rules {
+    threshold_percent = 0.9
+  }
+  threshold_rules {
+    threshold_percent = 1.0
+  }
+  threshold_rules {
+    threshold_percent = 1.0
+    spend_basis       = "FORECASTED_SPEND"
+  }
+
+  depends_on = [google_project_service.apis]
 }

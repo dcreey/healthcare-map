@@ -39,3 +39,15 @@ variable "web_image" {
   type        = string
   default     = "nginx:1.27-alpine"
 }
+
+variable "billing_account" {
+  description = "Billing account that pays for every project (`gcloud billing accounts list`)."
+  type        = string
+  default     = "018BA4-1EA1F0-CFD206"
+}
+
+variable "budget_usd" {
+  description = "Monthly spend, across all projects on the billing account, that triggers alert emails."
+  type        = number
+  default     = 50
+}
