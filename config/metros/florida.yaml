@@ -1,0 +1,67 @@
+# State of Florida: every county.
+id: florida
+name: Florida
+counties:
+  FL: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Florida's large systems and the hospital sites Wikidata lists. Every hospital
+# these do not cover is searched for automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adventhealth.com
+  - ascension.org
+  - baptisthealth.net
+  - baptisthealthcare.org
+  - baptistjax.com
+  - bascompalmer.org
+  - baycare.org
+  - bayfront.com
+  - bethesdahealth.org
+  - browardhealth.org
+  - capitalregionalmedicalcenter.com
+  - clevelandclinic.org
+  - doctorsofsarasota.com
+  - fawcetthospital.com
+  - flaglerhospital.org
+  - halifaxhealth.org
+  - hcafloridahealthcare.com
+  - hcahealthcare.com
+  - health-first.org
+  - healthcare.ascension.org
+  - hf.org
+  - highlandsregional.com
+  - holy-cross.com
+  - jacksonhealth.org
+  - jaxhealth.com
+  - jfkmc.com
+  - jupitermed.com
+  - lakeland.org
+  - larkinhospital.com
+  - leehealth.org
+  - martinhealth.org
+  - mayoclinic.org
+  - mchf.org
+  - memorialhealthcare.org
+  - mhs.net
+  - mylrh.org
+  - nchmd.org
+  - nfrmc.com
+  - nwfhealth.org
+  - orlandohealth.com
+  - parrishmed.com
+  - primehealthcare.com
+  - raulersonhospital.com
+  - smh.com
+  - steward.org
+  - tenethealth.com
+  - tgh.org
+  - tmh.org
+  - ufhealth.org
+
+# Hospitals with no price file to be had, as decided by a person (see pipeline/manual.py).
+unavailable_hospitals:
+  "100365": {status: "missing", reason: "North Walton Doctors Hospital (DeFuniak Springs): nwdhospital.com has no price file or index, and no other site was found"}

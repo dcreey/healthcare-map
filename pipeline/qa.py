@@ -258,9 +258,12 @@ def check_rules(rows, cols, hospitals, have_files, ccns=None, all_ccns=()):
     return flags, table
 
 
-def check_anchors(packs: Packs):
+def check_anchors(packs: Packs, state_of: dict[str, str] | None = None):
     """Per anchor code, setting and kind of bill (roll-up records only): hospitals whose typical price is far from
-    the median of the rest. A hospital is flagged when it is an outlier on at least two anchors."""
+    the median of the hospitals in the same state (prices differ by region: California's run well above Ohio's, so one
+    national median flags a whole state). A state with fewer than MIN_PEERS hospitals for a code falls back to all of them.
+    A hospital is flagged when it is an outlier on at least two anchors."""
+    state_of = state_of or {}
     hits, spread = collections.defaultdict(list), collections.defaultdict(list)
     for code_type, code in ANCHORS:
         groups = collections.defaultdict(list)
@@ -270,13 +273,19 @@ def check_anchors(packs: Packs):
                 spread[r["ccn"]].append(f"{code_type} {code} {r['setting']}: top rate ${r['neg_max']:,.0f} vs typical ${t:,.0f}")
             if t and t > 0:
                 groups[(r["setting"], r.get("billing", "any"))].append((r["ccn"], t))
-        for (setting, billing), vals in groups.items():
-            if len(vals) < MIN_PEERS or (code_type != "MS-DRG" and setting == "inpatient"):
+        for (setting, billing), everyone in groups.items():
+            if len(everyone) < MIN_PEERS or (code_type != "MS-DRG" and setting == "inpatient"):
                 continue  # an outpatient code's "inpatient" row is a different, small population
-            med = statistics.median(v for _, v in vals)
-            for ccn, t in vals:
-                if t > ANCHOR_FACTOR * med or t < med / ANCHOR_FACTOR:
-                    hits[ccn].append((code, max(t / med, med / t), f"{code_type} {code} {setting}: ${t:,.0f} vs median ${med:,.0f} ({t / med:.1f}x)"))
+            by_state = collections.defaultdict(list)
+            for ccn, t in everyone:
+                by_state[state_of.get(ccn)].append((ccn, t))
+            for state, vals in by_state.items():
+                peers, where = (vals, f"{state} ") if state and len(vals) >= MIN_PEERS else (everyone, "")
+                med = statistics.median(v for _, v in peers)
+                for ccn, t in vals:
+                    if t > ANCHOR_FACTOR * med or t < med / ANCHOR_FACTOR:
+                        hits[ccn].append((code, max(t / med, med / t),
+                                          f"{code_type} {code} {setting}: ${t:,.0f} vs {where}median ${med:,.0f} ({t / med:.1f}x)"))
     flagged = []
     for ccn, v in sorted(hits.items()):
         # Two different anchor codes, or one that is off by 20x: a single code at 5x is just a pricey hospital.
@@ -524,7 +533,7 @@ def run(seed: bool = False, quiet_samples: bool = False, record: bool = False, c
     anchor_hits, n_golden, diff_note = {}, 0, "skipped (no build in this run)"
     if not staged_only:
         print("anchors ...", flush=True)
-        f, anchor_hits = check_anchors(packs)
+        f, anchor_hits = check_anchors(packs, {c: h.get("state") for c, h in hospitals.items()})
         flags += f
         f, n_golden = check_golden(packs, hospitals)
         flags += f

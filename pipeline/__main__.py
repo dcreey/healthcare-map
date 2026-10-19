@@ -11,13 +11,13 @@ from .metro import Metro
 # whole staged/out tree, unioned across every region already collected, and don't.
 REGION_STEPS = ["hospitals", "discover", "ingest", "medicare"]
 STEPS = [*REGION_STEPS, "quality", "sites", "build", "basemap"]
-EXTRA = ["estimate", "push", "prune", "pull", "repack", "qa", "refresh", "manual"]
+EXTRA = ["estimate", "push", "prune", "pull", "repack", "qa", "refresh", "manual", "stage-push", "stage-pull"]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="pipeline", description="Medical Cost Map data pipeline")
     parser.add_argument("steps", nargs="+", choices=[*STEPS, *EXTRA, "all"])
-    parser.add_argument("--metro", help="region config for hospitals/discover/ingest/medicare/estimate")
+    parser.add_argument("--metro", help="region config for hospitals/discover/ingest/medicare/estimate/stage-*: an id, several separated by commas (ingest then pipelines them: one region downloads while the previous is parsed), or all")
     parser.add_argument("--keep-raw", action="store_true", help="keep downloaded price files after parsing")
     parser.add_argument("--force", action="store_true", help="redo work even if inputs are unchanged (ingest: re-fetch files; basemap: rebuild tiles)")
     parser.add_argument("--no-web", action="store_true", help="push: leave the website itself (web/) unchanged")
@@ -32,16 +32,21 @@ def main() -> None:
     args = parser.parse_args()
 
     steps = STEPS if "all" in args.steps else args.steps
-    metro = None
-    if any(s in (*REGION_STEPS, "estimate") for s in steps) or (args.metro and "qa" in steps):
+    metro = metros = None
+    if any(s in (*REGION_STEPS, "estimate", "stage-push", "stage-pull") for s in steps) or (args.metro and "qa" in steps):
         if not args.metro:
-            raise SystemExit("--metro is required for hospitals/discover/ingest/medicare/estimate")
-        metro = Metro.load(args.metro)
+            raise SystemExit("--metro is required for hospitals/discover/ingest/medicare/estimate/stage-push/stage-pull")
+        ids = (sorted(p.stem for p in (paths.CONFIG / "metros").glob("*.yaml")) if args.metro == "all"
+               else [m for m in args.metro.split(",") if m])
+        metros = [Metro.load(m) for m in ids]
+        metro = metros[0]
+        if len(metros) > 1 and not set(steps) <= {"hospitals", "discover", "ingest", "medicare", "stage-push", "stage-pull"}:
+            raise SystemExit("several regions in --metro work only with hospitals/discover/ingest/medicare/stage-push/stage-pull")
 
     ran_build = ran_ingest = False
     heavy = {"ingest", "build", "qa", "repack", "refresh"} & set(steps)
     with resources.single_heavy_run(" ".join(steps)) if heavy else contextlib.nullcontext():
-        _run_steps(steps, args, metro)
+        _run_steps(steps, args, metro, metros)
 
 
 def refresh(args) -> None:
@@ -76,7 +81,7 @@ def refresh(args) -> None:
         storage.push(web=not args.no_web)
 
 
-def _run_steps(steps, args, metro) -> None:
+def _run_steps(steps, args, metro, metros) -> None:
     if "manual" in steps:
         if args.ccn and args.file:
             manual_mod.add(args.ccn, Path(args.file).expanduser())
@@ -89,14 +94,20 @@ def _run_steps(steps, args, metro) -> None:
     ran_build = ran_ingest = False
     for step in steps:
         if step == "hospitals":
-            hospitals.run(metro)
+            for m in metros:
+                hospitals.run(m)
         elif step == "discover":
-            discover.run(metro, locate_new=not args.no_locate)
+            for m in metros:
+                discover.run(m, locate_new=not args.no_locate)
         elif step == "ingest":
-            ingest.run(metro, keep_raw=args.keep_raw, force=args.force, workers=args.workers)
+            ingest.run_many(metros, keep_raw=args.keep_raw, force=args.force, workers=args.workers)
             ran_ingest = True
         elif step == "medicare":
-            medicare.run(metro)
+            for m in metros:
+                medicare.run(m)
+        elif step in ("stage-push", "stage-pull"):
+            for m in metros:
+                storage.stage(m.id, push=step == "stage-push")
         elif step == "quality":
             quality.run()
         elif step == "sites":
@@ -127,7 +138,12 @@ def _run_steps(steps, args, metro) -> None:
     # check; an ingest not followed by a build gets the staged-data checks for that metro's hospitals. Failing QA
     # (a NEW flag) makes the command exit 1, and `push` will not publish a build that has not passed.
     if "qa" not in steps and (ran_build or ran_ingest):
-        code = qa.run(quiet_samples=True) if ran_build else qa.run(quiet_samples=True, staged_only=True, ccns=qa.region_ccns(metro.id), region=metro.id)
+        code = 0
+        if ran_build:
+            code = qa.run(quiet_samples=True)
+        else:
+            for m in metros:
+                code = qa.run(quiet_samples=True, staged_only=True, ccns=qa.region_ccns(m.id), region=m.id) or code
         if code:
             sys.exit(code)
 

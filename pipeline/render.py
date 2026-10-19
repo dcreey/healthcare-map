@@ -1,0 +1,54 @@
+"""Render a page in a headless browser, for hospital price pages that build their file links with JavaScript.
+
+Used by `discover.find_files` only after a plain fetch found nothing. It does not try to get past bot protection: it runs
+the browser as it comes (no disguise), and if the answer is a challenge or "access denied" page it reports the page as
+blocked and stops, so the hospital goes on the manual-file list (`python -m pipeline manual`). Runs anywhere Chromium does,
+including a cloud VM with no desktop: `python -m playwright install --with-deps chromium`.
+"""
+
+import asyncio
+import os
+
+ENABLED = os.environ.get("PIPELINE_RENDER", "1") != "0"
+BLOCK_MARKERS = ("just a moment", "access denied", "attention required", "verify you are human", "captcha",
+                 "request unsuccessful", "pardon our interruption", "checking your browser", "enable javascript and cookies")
+_sem = None
+
+
+def available() -> bool:
+    if not ENABLED:
+        return False
+    try:
+        import playwright.async_api  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+async def render(url: str, settle: float = 3.0, timeout: float = 30.0) -> tuple[str, str, list[str], bool]:
+    """(html after scripts ran, final url, every URL the page requested, blocked). Never raises: a failure is `blocked`."""
+    global _sem
+    from playwright.async_api import async_playwright
+    _sem = _sem or asyncio.Semaphore(2)
+    async with _sem:
+        requested: list[str] = []
+        try:
+            async with async_playwright() as p:
+                browser = await p.chromium.launch(headless=True)
+                try:
+                    page = await browser.new_page()
+                    page.on("request", lambda r: requested.append(r.url))
+                    resp = await page.goto(url, wait_until="domcontentloaded", timeout=timeout * 1000)
+                    try:
+                        await page.wait_for_load_state("networkidle", timeout=settle * 1000 + 5000)
+                    except Exception:
+                        pass
+                    await asyncio.sleep(settle)
+                    html = await page.content()
+                    status = resp.status if resp else 0
+                    blocked = status in (401, 403, 429, 503) or any(m in html[:6000].lower() for m in BLOCK_MARKERS)
+                    return html, page.url, requested, blocked
+                finally:
+                    await browser.close()
+        except Exception:
+            return "", url, requested, True

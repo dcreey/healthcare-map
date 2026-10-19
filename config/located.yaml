@@ -2,6 +2,187 @@
 # hand-seeded domains in config/metros/*.yaml did not cover. `for` is the CCN each entry was found for;
 # an entry whose hospital still has no matched file after discovery is removed again. Safe to edit.
 domains:
+  california:
+    anaheimglobalmedicalcenter.com:
+    - '050744'
+    arrowheadregional.org:
+    - '050245'
+    avmc.org:
+    - '050056'
+    bannerhealth.com:
+    - '051320'
+    bartonhealth.org:
+    - '050352'
+    bvchd.com:
+    - '051335'
+    casacolina.org:
+    - 050782
+    catalinaislandhealth.org:
+    - '051307'
+    cchealth.org:
+    - '050276'
+    chapmanglobalmedicalcenter.com:
+    - '050745'
+    chcm.us:
+    - '050543'
+    cmhshealth.org:
+    - '051334'
+    coastplazahospital.com:
+    - '050771'
+    commonspirit.org:
+    - '050232'
+    - '051332'
+    - '050414'
+    - 051319
+    - 050280
+    - '050150'
+    - 050084
+    communityhospitalhp.com:
+    - 050091
+    communitymedical.org:
+    - 050492
+    crmccares.com:
+    - '051323'
+    cvmc.com:
+    - 050586
+    dhs.lacounty.gov:
+    - '050376'
+    - '050040'
+    - '050373'
+    - 050779
+    eladoctorshospital.com:
+    - '050641'
+    emanatehealth.org:
+    - 050597
+    - 050382
+    enloe.org:
+    - 050039
+    - '050030'
+    ephc.org:
+    - '051300'
+    gardengrovehospital.com:
+    - '050230'
+    goodsamhospital.com:
+    - '050257'
+    hazelhawkins.com:
+    - '051337'
+    hbhospital.org:
+    - '050526'
+    healthy.kaiserpermanente.org:
+    - '050723'
+    - 050138
+    - 050609
+    - '050515'
+    - '050076'
+    - 050855
+    - '050677'
+    - 050690
+    - '050152'
+    - '050457'
+    - '050570'
+    henrymayourgentcare.com:
+    - '050624'
+    hoagorthopedicinstitute.com:
+    - 050769
+    hollywoodpresbyterian.com:
+    - '050063'
+    jcf-hospital.com:
+    - '051304'
+    kaweahhealth.org:
+    - '050057'
+    lach-la.com:
+    - '050663'
+    lapalmaintercommunityhospital.com:
+    - 050580
+    losrobleshospital.com:
+    - 050549
+    madriverhospital.com:
+    - 050028
+    marinahospital.com:
+    - '050740'
+    marshallhospital.org:
+    - '050254'
+    mchcares.com:
+    - '051312'
+    mcmedical.org:
+    - '051315'
+    menifeeglobalmedicalcenter.com:
+    - 050684
+    mymarinhealth.org:
+    - '050360'
+    natividad.com:
+    - 050248
+    nih.org:
+    - '051324'
+    oakvalleyhospital.com:
+    - '050067'
+    orangecountyglobalmedicalcenter.com:
+    - '050746'
+    orchardhospital.com:
+    - '051311'
+    pacificahospital.com:
+    - 050378
+    paloverdehospital.org:
+    - 051339
+    paradisevalleyhospital.com:
+    - '050024'
+    patientshospital.com:
+    - 050697
+    pihhealth.org:
+    - '050471'
+    pvhmc.org:
+    - '050231'
+    rchsd.org:
+    - '053303'
+    redlandshospital.org:
+    - '050272'
+    rrh.org:
+    - '051333'
+    ruhealth.org:
+    - 050292
+    salinasvalleyhealth.com:
+    - '050334'
+    samc.com:
+    - 050093
+    sandimashospital.com:
+    - 050588
+    sarh.org:
+    - 050099
+    sch-hollywood.com:
+    - '050135'
+    sgmh.org:
+    - '050054'
+    shastaregional.com:
+    - '050764'
+    shermanoakshospital.org:
+    - '050755'
+    sierra-view.com:
+    - '050261'
+    sihd.org:
+    - '051302'
+    sonomavalleyhospital.org:
+    - 050090
+    strosehospital.org:
+    - '050002'
+    swhranchosprings.com:
+    - '050701'
+    swhtemeculavalley.com:
+    - '050775'
+    tfhd.com:
+    - 051328
+    torrancememorial.org:
+    - '050351'
+    ucsfbenioffchildrens.org:
+    - '053301'
+    vchca.org:
+    - 050394
+    - 050159
+    victorvalleyglobalmedicalcenter.com:
+    - '050517'
+    westanaheimmedctr.com:
+    - '050426'
+    zuckerbergsanfranciscogeneral.org:
+    - 050228
   chicago:
     comhs.org:
     - '150166'
@@ -9,6 +190,72 @@ domains:
     - '150166'
     portermedical.org:
     - '150035'
+  florida:
+    baptisthealth.com:
+    - '100093'
+    calhounlibertyhospital.com:
+    - '101304'
+    coralgableshospital.org:
+    - '100183'
+    doctorsmemorial.com:
+    - '101314'
+    doctorsmemorial.org:
+    - '101307'
+    ebaptisthealthcare.org:
+    - '100266'
+    - '101315'
+    edfraserhospital.com:
+    - '100134'
+    hcdpbc.org:
+    - '100130'
+    hialeahhosp.org:
+    - '100053'
+    hrmc.us:
+    - '101309'
+    jackson-hospital.com:
+    - '100142'
+    lakewoodranchmedicalcenter.com:
+    - '100299'
+    larkinhealth.com:
+    - '100181'
+    lkmc.com:
+    - '100150'
+    manateememorial.com:
+    - '100035'
+    miamijewishhealthsystems.org:
+    - '100277'
+    msmc.com:
+    - '100034'
+    my.clevelandclinic.org:
+    - '100289'
+    - '100044'
+    - '100105'
+    nemours.org:
+    - '103304'
+    nfch.org:
+    - '101308'
+    nicklauschildrens.org:
+    - '103301'
+    northokaloosa.com:
+    - '100122'
+    northshoremc.org:
+    - '100029'
+    palmettogeneral.org:
+    - '100187'
+    parrishhealthcare.com:
+    - '100028'
+    physiciansregional.com:
+    - '100286'
+    srmcfl.com:
+    - '100124'
+    ufhealth.org:
+    - '100113'
+    - '100001'
+    - '100090'
+    ufhealthjax.org:
+    - '100001'
+    wellingtonregional.com:
+    - '100275'
   illinois:
     boydhcs.org:
     - '141300'
@@ -114,9 +361,118 @@ domains:
     - '360352'
     summahealth.org:
     - '360150'
+  pennsylvania:
+    acmh.org:
+    - '390163'
+    endlesscare.org:
+    - '391306'
+    holyredeemerhealth.org:
+    - '390097'
+    lowerbuckshosp.com:
+    - '390070'
+    pah.org:
+    - '390199'
+    pamhealth.com:
+    - '390137'
+    phycarehospital.com:
+    - '390324'
+    rothmanorthohospital.com:
+    - '390322'
+    roxboroughmemorial.com:
+    - '390304'
+    sharonregionalhealthsystem.org:
+    - '390211'
+    titusvillehospital.org:
+    - '391314'
+    vfmc.net:
+    - '390272'
 mrfs:
+  california:
+    '050007': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1043670334_mills-peninsula-medical-center_standardcharges.csv
+    050008: https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1659439834_california-pacific-medical-center-davies-campus_standardcharges.csv
+    '050014': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/941156621-1447494323_sutter-amador-hospital_standardcharges.csv
+    '050025': https://hsfiles.ucsd.edu/patientBilling/UC-San-Diego-Standard-Charges-956006144.json
+    '050043': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1295181477_alta-bates-summit-medical-center-summit-campus_standardcharges.csv
+    '050045': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbElCentro&type=CDMWithoutLabel
+    '050047': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1740348929_california-pacific-medical-center-van-ness-campus_standardcharges.csv
+    '050055': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1730238007_california-pacific-medical-center-mission-bernal-campus_standardcharges.csv
+    '050101': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/941156621-1366686248_sutter-solano-medical-center_standardcharges.csv
+    '050102': https://www.ahmchealth.com/docs/PricingTransparency-Parkview_Community_Hospital_Medical_Center-3286-20260925142433b.csv
+    '050104': https://stfrancismedicalcenter.com/wp-content/uploads/2026/09/930000157_StFrancisMedicalCenter_standardcharges.json
+    050108: https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/941156621-1811946734_sutter-medical-center-sacramento_standardcharges.csv
+    '050110': https://lompocvalleymedicalcenter.pg.revenuemasters.com/cdm-files/956001880_lompoc-valley-medical-center_standardcharges.csv
+    '050122': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbDameron&type=CDMWithoutLabel&fileType=CSV
+    '050127': https://www.commonspirit.org/content/dam/commonspiritorg/en/dhsac/casa/finance/price-transparency/815009488-1922116037_dignity-community-care_standardcharges.json
+    '050131': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1104059153_novato-community-hospital_standardcharges.csv
+    '050132': https://www.ahmchealth.com/docs/PricingTransparency-San_Gabriel_Valley_Medical_Center-3456-20260701000557_07.01.26.csv
+    050194: https://s3.amazonaws.com/ycubaa-production-marlin-1-charge-management-public/facilities/e21d6544-b3b7-44c8-8df0-60cd8284ed13/911894113_WATSONVILLE-COMMUNITY-HOSPITAL_standardcharges.zip
+    '050204': https://uhsfilecdn.eskycity.net/ac/953565954_palmdale-regional-medical-center_standardcharges.csv
+    '050226': https://www.ahmchealth.com/armc/docs/900454894_ahmc-anaheim-regional-medical-center-lp_standardcharges.csv
+    '050243': https://mrfs.hyvehealthcare.com/TenetHealth/752694137_desert-regional-medical-center%2C-inc._standardcharges.json
+    050281: https://www.alhambrahospital.com/docs/PricingTransparency-Alhambra_Hosptial_Medical_Center_-_MediTech-3323-20260326202955.csv
+    050289: https://www.ahmchealth.com/docs/PricingTransparency-Seton_Medical_Center-3332-20260331190057.csv
+    050291: https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1740413798_sutter-santa-rosa-regional-hospital_standardcharges.csv
+    050298: https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbBCHBARSTOWCA&type=CDMWithoutLabel&fileType=CSV
+    '050305': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1639523004_alta-bates-summit-medical-center-alta-bates-campus_standardcharges.csv
+    050309: https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/941156621-1356390264_sutter-roseville-medical-center_standardcharges.csv
+    '050313': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/941156621-1821442864_sutter-tracy-community-hospital_standardcharges.csv
+    050329: https://uhsfilecdn.eskycity.net/ac/432035443_corona-regional-medical-center_standardcharges.csv
+    '050367': https://northbay.org/upload/941458282_northbay-medical-center_standardcharges.csv
+    050390: https://www.hemetglobalmedicalcenter.com/csv/v2/270636387_hemet-global-medical-center_standardcharges.csv
+    '050407': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbCHSANFRANCISCOCA&type=CDMWithoutLabel&fileType=CSV
+    '050417': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/942988520-1457367062_sutter-coast-hospital_standardcharges.csv
+    050438: https://media.huntingtonhealth.org/951644036_HUNTINGTON-HOSPITAL_standardcharges.csv
+    050468: https://sthpiprd.blob.core.windows.net/machine-readable-files/8430/760594558-1194016923_pipeline-health-system-holdings,-llc_standardcharges.csv
+    050488: https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1063812907_eden-medical-center_standardcharges.csv
+    050498: https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/941156621-1194774299_sutter-auburn-faith-hospital_standardcharges.csv
+    '050523': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1467808659_sutter-delta-medical-center_standardcharges.csv
+    050528: https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/941156621-1366896300_memorial-hospital-los-banos_standardcharges.csv
+    '050537': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/941156621-1770532608_sutter-davis-hospital_standardcharges.csv
+    '050557': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/941156621-1699129601_memorial-medical-center_standardcharges.csv
+    '050573': https://eisenhowerhealth.org/sites/emcorg/assets/downloads/956130458_eisenhower-medical-center_standardcharges.csv
+    050668: https://www.sf.gov/documents/61505/946000417_laguna-honda-hospital--rehabilitation-center_standardcharges.csv
+    '050714': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1689035628_sutter-maternity-surgery-center-of-santa-cruz_standardcharges.csv
+    '050717': https://file.lacounty.gov/SDSInter/dhs/1157356_956000927_RanchoLosAmigosNationalRehab.CenterCenter_standardcharges.csv
+    '050735': https://www.ahmchealth.com/docs/510519159_whittier-hospital-medical-center_standardcharges.csv
+    '050736': https://www.ahmchealth.com/mph/docs/930000108_monterey-park-hospital_standardcharges.csv
+    '050737': https://www.ahmchealth.com/docs/510519167_ahmc-garfield-medical-center-dba-garfield-medical-center_standardcharges.csv
+    050738: https://www.ahmchealth.com/docs/PricingTransparency-Greater_El_Monte_Community_Hosp-2026.csv
+    050739: https://centinelamed.com/wp-content/uploads/2026/09/930000027_CentinelaHospitalMedicalCenter_standardcharges.json
+    '050747': https://www.southcoastglobalmedicalcenter.com/csv/v3/550883863_south-coast-global-medical-center_standardcharges.csv
+    050758: https://montclair-hospital.org/wp-content/uploads/2026/09/240000141_MontclairHospitalMedicalCenter_standardcharges.json
+    '050763': https://ladowntownmc.com/downloads/841913047_LA-DOWNTOWN-MEDICAL-CENTER_standardcharges.csv
+    '050766': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/352182617-1336333954_sutter-north-valley-surgical-hospital_standardcharges.csv
+    050780: https://sthpiprd.blob.core.windows.net/machine-readable-files/7918/300804393_alta-newport-hospital%2C-llc_standardcharges.csv
+    050783: https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbCRMCCOLUSACA&type=CDMWithoutLabel&fileType=CSV
+    050856: https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMCHMADERACA&type=CDMWithoutLabel&fileType=CSV
+    '051305': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMMHFALLRIVERMILLSCA&type=CDMWithoutLabel&fileType=CSV
+    051309: https://sohumhealth.org/app/uploads/2026/08/942664285_jerold-phelps-community-hospital_standardcharges.csv
+    '051314': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbKVHDLAKEISABELLACA&type=CDMWithoutLabel&fileType=CSV
+    '051316': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbFMCYREKACA&type=CDMWithoutLabel&fileType=CSV
+    '051326': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbPDHQUINCYCA&type=CDMWithoutLabel&fileType=CSV
+    '051327': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbSDHCHESTERCA&type=CDMWithoutLabel&fileType=CSV
+    051329: https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1952634008_sutter-lakeside-hospital_standardcharges.csv
+    '051330': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMMCALTURASCA&type=CDMWithoutLabel&fileType=CSV
+    '051336': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMeeMemorial&type=CDMWithoutLabel
+    051338: https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbCRMCCOALINGACA&type=CDMWithoutLabel&fileType=CSV
   chicago:
     '150035': https://www.nwhealthporter.com/Uploads/Public/Documents/charge-masters/charge-masters-2024/208473972_northwest-health-porter_standardcharges.csv
+  florida:
+    '100039': https://sthpiprd.blob.core.windows.net/machine-readable-files/10969/596012065_broward-health-medical-center_standardcharges.csv
+    '100086': https://sthpiprd.blob.core.windows.net/machine-readable-files/10970/596012065_broward-health-north_standardcharges.csv
+    '100090': https://ufhealth.pt.panaceainc.com/MRFDownload/ufhealth/uf-stjohns
+    '100176': https://mrfs.hyvehealthcare.com/TenetHealth/591223933_palm-beach-gardens-community-hospital%2C-inc._standardcharges.json
+    '100200': https://sthpiprd.blob.core.windows.net/machine-readable-files/10968/596012065_broward-health-imperial-point_standardcharges.csv
+    '100258': https://mrfs.hyvehealthcare.com/TenetHealth/752922687_delray-medical-center%2C-inc._standardcharges.json
+    '100268': https://mrfs.hyvehealthcare.com/TenetHealth/752922710_west-boca-medical-center%2C-inc._standardcharges.json
+    '100276': https://sthpiprd.blob.core.windows.net/machine-readable-files/10967/596012065_broward-health-coral-springs_standardcharges.csv
+    '100284': https://s3.amazonaws.com/ycubaa-production-marlin-1-charge-management-public/facilities/a54e9bab-c2b3-4f54-b35a-04b9f0b8cff6/591201323_CORAL-WEST-COMMUNITY-HOSPITAL_standardcharges.zip
+    '100287': https://mrfs.hyvehealthcare.com/TenetHealth/752932824_good-samaritan-medical-center%2C-inc._standardcharges.json
+    '100288': https://mrfs.hyvehealthcare.com/TenetHealth/752932830_st.-marys-medical-center%2C-inc_standardcharges.json
+    '101303': https://lakebutlerhospital.com/wp-content/uploads/2026/04/593218382_medlink-management-services-inc.-_standardcharges.csv
+    '101305': https://www.weemsmemorial.com/wp-content/uploads/2026/08/061766026_george-e-weems-memorial-hospital_standardcharges-.csv
+    '101311': https://madisoncounty.pg.quadax.revenuemasters.com/cdm-files/592319288_madison-county-memorial-hospital_standardcharges.csv
+    '103300': manual:103300_590683252_johns-hopkins-all-children-_s-hospital_standardcharges.csv
   illinois:
     '140043': https://cdn.accureg.net/trans/cgh/363479824_CGH-Medical-Center_standardcharges.csv
     '140100': manual:140100_362510771_midwestern-regional-medical-center,-inc._standardcharges.json
@@ -135,3 +491,12 @@ mrfs:
     '360355': https://www.ovsurgical.com/documents/205882991Ohio-Valley-Surgical-Hospitalstandardcharges.csv
     '361311': https://wvumedicine.org/wp-content/uploads/2026/08/341571750_Harrison-Community-Hospital-Inc._standardcharges.csv
     '361321': https://wvumedicine.org/wp-content/uploads/2026/08/340719172_Barnesville-Hospital-Association-Inc._standardcharges.csv
+  pennsylvania:
+    '390041': https://wvumedicine.org/wp-content/uploads/2026/08/250965588_Uniontown-Hospital_standardcharges.csv
+    '390113': https://www.mmchs.org/wp-content/uploads/2026/09/251512436_Meadville-Medical-Center_standardcharges_09.11.26.csv
+    '390125': https://www.wmh.org/wp-content/uploads/2026/09/PricingTransparency-Wayne-Memorial_F-3559-20260916115044.csv
+    '390146': https://pub-dd9ed2ce8da741aba680475ac31af6a3.r2.dev/250965598-1659360220_warren-general-hospital_standardcharges.csv
+    '390173': https://www.irmc.org/clientfiles/getfile/250965404_Indiana-Regional-Medical-Center_standardcharges.csv
+    '390268': https://app-mnmc02saas3n8jpp001.cms.optimizely.com/globalassets/uploads/2026/01/240795682_mount-nittany-health_standardcharges-2.csv
+    '390333': https://mrfs.hyvehealthcare.com/Emerus/852744492_AHN-Emerus-Westmoreland-LLC_standardcharges.csv
+    '391304': https://bucktailmedicalcenter.org/wp-content/uploads/2026/04/240701920_bucktail-medical-center_standardcharges-1.zip

@@ -102,6 +102,19 @@ def push(web: bool = True) -> None:
             _rsync(str(t.local), t.remote, t.push_flags)
 
 
+def stage(metro_id: str, push: bool) -> None:
+    """Share one region's staged data between machines (data/staged/{region} <-> the staged bucket's {region}/ prefix).
+
+    A machine that collected only some regions uses this rather than `push`, whose mirror would delete the other regions from
+    the bucket. The machine that builds runs `pull` first to gather every region, then build, qa and push."""
+    b = yaml.safe_load((paths.CONFIG / "gcp.yaml").read_text())["buckets"]
+    local, remote = paths.ensure(paths.STAGED / metro_id), f"gs://{b['staged']}/{metro_id}"
+    if push:
+        _rsync(str(local), remote, MIRROR)
+    else:
+        _rsync(remote, str(local), ())
+
+
 def prune() -> None:
     """Delete the loose price shards the site used before packs. Run only after the packed site is
     live and checked: a page still running the old app would lose its data."""

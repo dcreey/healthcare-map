@@ -58,6 +58,7 @@ class Packer:
         self.packs: dict[str, dict] = {k: {} for k in KINDS}
         self.locs: dict[str, array] = {}  # meta key -> flat (zip3, part, offset, length) ints
         self.metas: dict[int, dict[str, bytes]] = {}  # bucket -> meta key -> JSON bytes
+        self.by_zip3: dict[str, dict] = {}  # zip3 -> {"packs": {kind: hashes}, "locs": {key: ints}}: what a ZIP3 added, to cache it
 
     def add_zip3(self, kind: str, zip3: str, slices: list[tuple[str, bytes]]) -> None:
         """Write one ZIP3's slices for a kind as one or more parts. `slices` is (meta key, JSON bytes)."""
@@ -82,16 +83,28 @@ class Packer:
                     f.write(body)
                     digest.update(body)
                     self.locs.setdefault(key, array("I")).extend((int(zip3), i, offset, len(body)))
+                    mine = self.by_zip3.setdefault(zip3, {"packs": {}, "locs": {}})["locs"]
+                    mine.setdefault(key, []).extend((int(zip3), i, offset, len(body)))
                     offset += len(body)
             h = digest.hexdigest()[:10]
             os.replace(tmp, folder / f"{zip3}-{i}-{h}.bin")
             hashes.append(h)
         self.packs[kind][zip3] = hashes
+        self.by_zip3.setdefault(zip3, {"packs": {}, "locs": {}})["packs"][kind] = hashes
+
+    def add_cached_zip3(self, zip3: str, packs: dict[str, list[str]], locs: dict[str, list[int]]) -> None:
+        """Take a ZIP3 as an earlier build wrote it (its part files are already in pack/): no slices to re-pack."""
+        for kind, hashes in packs.items():
+            self.packs[kind][zip3] = hashes
+        for key, flat in locs.items():
+            self.locs.setdefault(key, array("I")).extend(flat)
+        self.by_zip3[zip3] = {"packs": packs, "locs": locs}
 
     def z(self, key: str) -> dict[str, list[int]]:
         """Where a key's slices are: {zip3: [part, offset, length]}."""
         flat = self.locs.get(key, ())
-        return {f"{flat[i]:03d}": [flat[i + 1], flat[i + 2], flat[i + 3]] for i in range(0, len(flat), 4)}
+        found = {f"{flat[i]:03d}": [flat[i + 1], flat[i + 2], flat[i + 3]] for i in range(0, len(flat), 4)}
+        return dict(sorted(found.items()))   # the same bytes whichever ZIP3s came from the cache
 
     def add_meta(self, key: str, doc: dict) -> None:
         self.metas.setdefault(bucket_of(key), {})[key] = dumps(doc | {"z": self.z(key)})

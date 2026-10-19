@@ -21,13 +21,14 @@ import duckdb
 import httpx
 import yaml
 
-from . import discover, paths
-from .metro import Metro, closed_ccns
+from . import discover, paths, sources
+from .metro import Metro, closed_ccns, unavailable_ccns
 
 LOCATED = paths.CONFIG / "located.yaml"
 RETRY_DAYS = 28   # hospitals not found are searched for again about monthly (a refresh run is monthly)
 CACHE_FILE = paths.STAGED / "_locate" / "cache.json"   # one cache for every metro (a hospital can be in two); mirrored with staged/
-SEARCH_DELAY = 2.0  # seconds between searches: a polite rate for a keyless search page
+SITE_SECONDS = 45      # most one candidate website may take
+HOSPITAL_SECONDS = 600  # most one hospital's whole search may take (searches are queued behind each other)
 # Sites that describe or price hospitals but are not the hospital's own: never a source of its cms-hpt.txt.
 NOT_A_HOSPITAL_SITE = (
     "facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com", "youtube.com", "yelp.com", "wikipedia.org",
@@ -47,23 +48,102 @@ def tokens(text: str) -> set[str]:
     return set(re.findall(r"[a-z]{3,}", (text or "").lower())) - STOP
 
 
-def search(client: httpx.Client, query: str) -> list[str] | None:
-    """Result URLs for a query from DuckDuckGo's HTML page; None if the search itself failed (blocked, offline)."""
-    try:
-        r = client.post("https://html.duckduckgo.com/html/", data={"q": query}, timeout=25)
-    except httpx.HTTPError:
-        return None
+class Throttled(Exception):
+    """The search engine asked us to slow down (or refused): not the same as a query that found nothing."""
+
+
+def search(client: httpx.Client, query: str) -> list[str]:
+    """Result URLs for a query from DuckDuckGo's HTML page ([] when it found nothing). Raises Throttled when the engine
+    rate-limits or blocks us, and httpx.HTTPError when it cannot be reached."""
+    r = client.post("https://html.duckduckgo.com/html/", data={"q": query}, timeout=25)
+    if r.status_code in (202, 403, 418, 429, 503) or (r.status_code == 200 and re.search(r"anomaly|captcha|unusual traffic", r.text, re.I)):
+        raise Throttled(f"HTTP {r.status_code}")
     if r.status_code != 200:
-        return None
+        raise httpx.HTTPError(f"HTTP {r.status_code}")
     urls = []
     for link in re.findall(r'class="result__a" href="([^"]+)"', r.text):
         m = re.search(r"uddg=([^&]+)", link)
         urls.append(urllib.parse.unquote(m.group(1)) if m else link)
-    return urls or None
+    return urls
+
+
+class Searcher:
+    """One search at a time for the whole run, a polite gap between them, and a pause that grows each time the engine pushes
+    back, before giving up for the rest of the run. The calls are blocking, so they run in a thread: a slow answer must not
+    freeze the other hospitals' lookups (and their time limits)."""
+    GAP = 3.0                  # seconds between searches
+    PAUSES = (30, 60, 120)     # waits after successive pushbacks; a fourth in a row ends the search for this run
+
+    def __init__(self, client: httpx.Client):
+        self.client, self.lock, self.dead, self.strikes = client, asyncio.Lock(), False, 0
+
+    async def __call__(self, query: str) -> list[str] | None:
+        """Result URLs ([] for none), or None once the search is out of action for this run."""
+        async with self.lock:
+            while not self.dead:
+                await asyncio.sleep(self.GAP)
+                try:
+                    urls = await asyncio.to_thread(search, self.client, query)
+                except Throttled:
+                    if self.strikes >= len(self.PAUSES):
+                        self.dead = True
+                        break
+                    await asyncio.sleep(self.PAUSES[self.strikes])
+                    self.strikes += 1
+                    continue
+                except httpx.HTTPError:
+                    return []   # this query failed (a timeout): the next one may not
+                self.strikes = 0
+                return urls
+        return None
 
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 OSM_AGENT = "medical-cost-map/0.1 (public price transparency research)"   # Overpass refuses requests with no named agent
+
+
+OVERTURE_RELEASE = "2026-09-23.1"   # newest release at the time of writing; see s3://overturemaps-us-west-2/release/
+OVERTURE_BOX = {"FL": (-87.7, 24.4, -79.9, 31.1), "IL": (-91.6, 36.9, -87.0, 42.6), "OH": (-84.9, 38.3, -80.5, 42.4),
+                "IN": (-88.2, 37.7, -84.7, 41.8), "WI": (-92.9, 42.4, -86.7, 47.1), "CA": (-124.5, 32.5, -114.1, 42.0), "PA": (-80.6, 39.7, -74.7, 42.3)}
+
+
+def overture_places(state: str) -> list[dict]:
+    """Overture Maps health-related places in a state that list a website, cached as staged/_locate/overture_{state}_broad.parquet.
+    Overture's places (open data: Meta, Microsoft, Foursquare and others) carry a `websites` field that CMS's hospital lists lack.
+    Hospitals are often tagged as clinics or medical centers, and clinics and doctors as hospitals, so any health-related place
+    counts only when it sits next to a CMS hospital and shares a word with its name (see overture_sites)."""
+    cache = CACHE_FILE.parent / f"overture_{state}_broad.parquet"
+    if not cache.exists() and state in OVERTURE_BOX:
+        x0, y0, x1, y1 = OVERTURE_BOX[state]
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        con = duckdb.connect()
+        con.execute("set memory_limit = '3GB'")
+        con.execute("install httpfs; load httpfs; set s3_region = 'us-west-2'")
+        src = f"s3://overturemaps-us-west-2/release/{OVERTURE_RELEASE}/theme=places/type=place/*"
+        con.execute(f"""copy (select names.primary as name, websites[1] as website, (bbox.ymin + bbox.ymax) / 2 as lat, (bbox.xmin + bbox.xmax) / 2 as lon, confidence
+            from read_parquet('{src}', hive_partitioning = 1)
+            where bbox.xmin between {x0} and {x1} and bbox.ymin between {y0} and {y1} and websites is not null
+              and (basic_category in ('hospital', 'medical_center', 'health_and_medical', 'clinic', 'urgent_care_clinic',
+                                      'emergency_room', 'rehabilitation_center', 'nursing_home')
+                   or regexp_matches(lower(names.primary), 'hospital|medical center|health|regional|memorial|community'))) to '{cache}' (format parquet)""")
+    if not cache.exists():
+        return []
+    cols = ["name", "website", "lat", "lon", "confidence"]
+    return [dict(zip(cols, r)) for r in duckdb.connect().execute(f"select * from '{cache}'").fetchall()]
+
+
+def overture_sites(h: dict, places: list[dict]) -> list[str]:
+    """Websites of Overture places within 1.5 km of the hospital whose name shares a word with it, closest first."""
+    if h.get("lat") is None or h.get("lon") is None:
+        return []
+    import math
+    want = tokens(h["name"])
+    out = []
+    for p in places:
+        d = 111_000 * math.hypot(p["lat"] - h["lat"], (p["lon"] - h["lon"]) * math.cos(math.radians(h["lat"])))
+        if d <= 1500 and want & tokens(p["name"] or "") and (host := hospital_site(p["website"])):
+            out.append((d, host))
+    return [host for _, host in sorted(out)]
 
 
 def osm_sites(client: httpx.Client, h: dict) -> list[str]:
@@ -114,19 +194,28 @@ def candidates(urls: list[str], hospital: dict) -> list[tuple[str, list[str]]]:
     return sorted(sites.items(), key=lambda kv: -len(want & tokens(kv[0].replace(".", " "))))[:4]
 
 
-async def check_site(client: httpx.AsyncClient, host: str, pages: list[str], hospital: dict, matcher_hospitals: list[dict]):
+async def check_site(client: httpx.AsyncClient, host: str, pages: list[str], hospital: dict, matcher_hospitals: list[dict], crawl: bool = True):
     """('domain', host) if the site publishes a cms-hpt.txt; ('mrf', url) if one of its pages links straight to a price
     file whose header matches this hospital; else None."""
     _, records, _ = await discover.fetch_hpt(client, host)
+    fallback = None
     if records:
-        return "domain", host
+        # A system's index can exist without listing this hospital (it may have been renamed or added since): accept the
+        # domain at once only if some listed location shares words with the hospital's name, else look at its pages too.
+        want = tokens(hospital["name"])
+        if not crawl or len(want & set().union(*(tokens(r.get("location-name", "")) for r in records))) >= 2 and any(
+                len(want & tokens(r.get("location-name", ""))) >= 2 for r in records):
+            return "domain", host
+        fallback = ("domain", host)
     sem = asyncio.Semaphore(2)
+    if not crawl and not pages:
+        return None   # a guessed domain: its cms-hpt.txt or nothing, no crawling a site that may not even exist
     for page in pages[:3] or [f"https://{host}/"]:
         for url in await discover.find_files(client, page):
             probe = await discover.probe_mrf(client, sem, url)
             if probe.get("http_status") == 200 and any(c == hospital["ccn"] for c, _, _ in discover.match_mrf(probe, matcher_hospitals)):
                 return "mrf", url
-    return None
+    return fallback
 
 
 def uncovered(metro: Metro) -> list[dict]:
@@ -139,7 +228,7 @@ def uncovered(metro: Metro) -> list[dict]:
     cutoff = (datetime.date.today() - datetime.timedelta(days=RETRY_DAYS)).isoformat()
     rows = con.execute(f"select ccn, name, address, city, state, zip, lat, lon from '{paths.STAGED / metro.id / 'hospitals.parquet'}' order by name").fetchall()
     return [dict(zip(("ccn", "name", "address", "city", "state", "zip", "lat", "lon"), r)) for r in rows
-            if r[0] not in covered and r[0] not in closed_ccns() and cache.get(r[0], {}).get("at", "") < cutoff]
+            if r[0] not in covered and r[0] not in closed_ccns() and r[0] not in unavailable_ccns() and cache.get(r[0], {}).get("at", "") < cutoff]
 
 
 def load_located() -> dict:
@@ -154,37 +243,76 @@ def save_located(doc: dict) -> None:
 
 
 async def _locate(todo: list[dict], matcher_hospitals: list[dict], log) -> dict[str, tuple[str, str] | None]:
+    """Find a site for each hospital. Several at a time (the waits are on other people's servers), each with a time limit,
+    so one slow site cannot hold up the rest."""
     found: dict[str, tuple[str, str] | None] = {}
-    search_dead = False   # once the search page throttles us, stop asking it for the rest of the run
+    overture: dict[str, list[dict]] = {}
+    hifld: dict[str, list[dict]] = {}
+    dolthub: dict[str, list[dict]] = {}
+    wikidata = await asyncio.to_thread(sources.wikidata_places)
+    links = sources.tpafs_links()
+    taken: set[str] = set()   # addresses already given to a hospital: one file per hospital here
+    sem = asyncio.Semaphore(6)
+    osm_slots = asyncio.Semaphore(2)   # Overpass is a shared free service
     with httpx.Client(headers={"User-Agent": discover.BROWSER_AGENT}, follow_redirects=True) as sclient:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(20, read=40),
+        searcher = Searcher(sclient)
+        async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(15, read=30),
                                      headers={"User-Agent": discover.USER_AGENT}) as client:
-            for h in todo:
-                result, blocked = None, search_dead
-                # 1. OpenStreetMap's website for the building, 2. a web search, 3. guessed domains
-                for host in osm_sites(sclient, h):
-                    if (result := await check_site(client, host, [], h, matcher_hospitals)):
+
+            async def checked(host: str, pages: list[str], h: dict, **kw):
+                """One site, at most SITE_SECONDS: a slow or dead host must not use up the hospital's whole time."""
+                try:
+                    return await asyncio.wait_for(check_site(client, host, pages, h, matcher_hospitals, **kw), timeout=SITE_SECONDS)
+                except (asyncio.TimeoutError, httpx.HTTPError):
+                    return None
+
+            async def one(h: dict):
+                result = None
+                # 0. A publisher or list with the file's address (no search, no web page to get past)
+                if (url := await sources.known_source(client, h, links, taken, matcher_hospitals)):
+                    taken.add(url)
+                    return ("mrf", url), False
+                # 1. Overture and OpenStreetMap's website for the building, 2. a web search, 3. guessed domains
+                hosts = [*overture_sites(h, overture[h["state"]]), *sources.database_sites(h, hifld[h["state"]], wikidata, dolthub[h["state"]])]
+                if len(hosts) < 2:
+                    async with osm_slots:
+                        hosts += await asyncio.to_thread(osm_sites, sclient, h)
+                for host in list(dict.fromkeys(hosts))[:5]:
+                    if (result := await checked(host, [], h)):
                         break
-                await asyncio.sleep(1.0)
-                for query in () if result or search_dead else (f'"{h["name"].title()}" {h["city"].title()} {h["state"]} price transparency standard charges',
-                              f'{h["name"].title()} {h["city"].title()} {h["state"]} hospital website'):
-                    urls = search(sclient, query)
-                    await asyncio.sleep(SEARCH_DELAY)
-                    if urls is None:   # throttled or blocked: stop searching this run, other sources still run
-                        blocked = search_dead = True
-                        break
-                    for host, pages in candidates(urls, h):
-                        result = await check_site(client, host, pages, h, matcher_hospitals)
+                if not result and not searcher.dead:
+                    for query in (f'"{h["name"].title()}" {h["city"].title()} {h["state"]} price transparency standard charges',
+                                  f'{h["name"].title()} {h["city"].title()} {h["state"]} hospital website'):
+                        urls = await searcher(query)
+                        if urls is None:   # the engine is out of action: other sources still run, and this hospital is retried next run
+                            break
+                        for host, pages in candidates(urls, h):
+                            if (result := await checked(host, pages, h)):
+                                break
                         if result:
                             break
-                    if result:
-                        break
+                blocked = searcher.dead
                 if not result:
                     for host in guessed_sites(h):
-                        if (result := await check_site(client, host, [], h, matcher_hospitals)):
+                        if (result := await checked(host, [], h, crawl=False)):
                             break
-                found[h["ccn"]] = result if result else ("blocked", "") if blocked else None
-                log(f"  {h['ccn']} {h['name'][:38]:38} {h['city'][:14]:14} -> {found[h['ccn']] or 'not found'}")
+                return result, blocked and not result
+
+            async def guarded(h: dict):
+                async with sem:
+                    try:
+                        result, blocked = await asyncio.wait_for(one(h), timeout=HOSPITAL_SECONDS)
+                    except (asyncio.TimeoutError, Exception) as e:
+                        log(f"  ({h['ccn']} not searched to the end: {type(e).__name__} {str(e)[:100]})")
+                        result, blocked = None, True   # not searched to the end: try again next run
+                    found[h["ccn"]] = result if result else ("blocked", "") if blocked else None
+                    log(f"  {h['ccn']} {h['name'][:38]:38} {h['city'][:14]:14} -> {found[h['ccn']] or 'not found'}")
+
+            for st in {h["state"] for h in todo}:   # the places files are read once, off the event loop
+                overture[st] = await asyncio.to_thread(overture_places, st)
+                hifld[st] = await asyncio.to_thread(sources.hifld_places, st)
+                dolthub[st] = await asyncio.to_thread(sources.dolthub_places, st)
+            await asyncio.gather(*(guarded(h) for h in todo))
     return found
 
 

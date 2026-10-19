@@ -33,6 +33,12 @@ def single_heavy_run(name: str):
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         f.seek(0)
+        holder = f.read().strip()
+        if os.environ.get("PIPELINE_ALONGSIDE_INGEST") and ": ingest" in holder:
+            # An ingest waiting on slow downloads uses little memory; its share (INGEST_SHARE) and this step's together fit in RAM.
+            yield
+            return
+        f.seek(0)
         raise SystemExit(f"another memory-heavy pipeline run is in progress ({f.read().strip() or 'unknown'}); "
                          f"wait for it to finish rather than run '{name}' alongside it")
     f.seek(0)

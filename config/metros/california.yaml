@@ -1,0 +1,49 @@
+# State of California: every county.
+id: california
+name: California
+counties:
+  CA: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: California's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adventisthealth.org
+  - alamedahealthsystem.org
+  - cedars-sinai.org
+  - chlaresearch.org
+  - choc.org
+  - cottagehealth.org
+  - dignityhealth.org
+  - elcaminohealth.org
+  - hcahealthcare.com
+  - hoag.org
+  - kaiserpermanente.org
+  - keckmedicine.org
+  - lomalindahealth.org
+  - memorialcare.org
+  - montereypeninsula.org
+  - muirhealth.org
+  - johnmuirhealth.com
+  - palomarhealth.org
+  - primehealthcare.com
+  - providence.org
+  - radyhealth.org
+  - scripps.org
+  - sharp.com
+  - stanfordchildrens.org
+  - stanfordhealthcare.org
+  - sutterhealth.org
+  - tenethealth.com
+  - uchealth.org
+  - uclahealth.org
+  - ucsfhealth.org
+  - ucsdhealth.org
+  - ucihealth.org
+  - health.ucdavis.edu
+  - valleychildrens.org
+  - whhs.com

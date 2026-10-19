@@ -147,6 +147,8 @@ stale after rebrands; the file's own name is used where it clearly refers to the
 ## DQ-17
 **Files we cannot read.** Silver Cross (HTTP 403), Saint Anthony (non-standard column layout), Marianjoy (a 229 MB
 download that hung once). Status: open; see `pipeline ingest` output for the current list.
+Added 2026-10-19: 15 hospitals have a price file we cannot read: Geisinger x6 (Radware captcha page instead of the file), and Cottage x4, PIH x3, Enloe, Torrance Memorial (an "Access Denied" page at `/app/files/public/`; Contra Costa answers 403 from Akamai). They need hand-supplied files (`pipeline manual`). Sharon Regional (a file-name line above the header) and Heritage Valley Sewickley (dropped connection) parse after fixes.
+
 
 ## DQ-18
 **Encoding and format variants.** Ohio State's CSV is not valid UTF-8 (byte 0xA0); headers are written `code | 1` as
@@ -227,6 +229,7 @@ Anderson Hospital's visit codes reach $50,000. The file puts a whole-encounter r
 51 hospitals are off by 5x or more on at least two of 29 anchor codes (or by 20x on one); 15 have a top rate over 50x
 the typical on an anchor (mostly venipuncture, CPT 36415). Some are real (Stroger and Provident are 5 to 10x below peers
 on many codes), so the check flags and a person decides. Status: open; `config/qa_known.yaml` lists them as reviewed-pending.
+Added 2026-10-19: Patients' Hospital of Redding repeats one contracted case rate on every item line (8,068 rows, 17.3%, "Amount indicated represents the case rate contracted with payor"), so a blood typing shows $7,773. Sutter hospitals' outpatient prices for CT and robotic prostatectomy sit 5 to 8 times the California median; their lines are real negotiated charges, not parse errors (checked against raw rows). QA now compares each hospital with the median of its own state: one national median flagged whole regions.
 
 ## DQ-23
 **List price missing on most rows.** 81 hospitals with at least 1,000 public-code rows have no standard charge on more than
@@ -250,6 +253,13 @@ else a strict name match. So a hospital is missed when:
   of 160 KB, not the file; Christ Hospital serves HTML) or the site blocks us.
 - *The download fails* (5: Firelands x2 and Silver Cross answer 403 to a script; Saint Anthony's file has a non-standard layout; the
   rest drop the connection). Four more hospitals show earlier data because their latest download failed (QA flag `STALE_DATA`).
+2026-10-19, Florida, California and Pennsylvania added (QA reviewed, all flags recorded in `config/qa_known.yaml`): price files
+found for 176 of 182 Florida, 283 of 324 California and 132 of 153 Pennsylvania hospitals; 274 and 126 parse to prices in the two
+newest states. What found most of them, beyond the seeded system domains: Kaiser's per-hospital file addresses
+(`pipeline/sources.py`), TPAFS's 2022 link list (kept only where the file's own header names the hospital and it is under 18
+months old), Overture places of any health category within 1.5 km, HIFLD Open's hospital websites, Wikidata's official-website
+property, and DoltHub's 2021 chargemaster URLs. Still missing in California: 41 with no file, 9 whose file answers 403
+(Cottage, PIH, Enloe, Torrance Memorial, Contra Costa; the sites share one access-denied front end).
 Status: open.
 
 ## Verification log

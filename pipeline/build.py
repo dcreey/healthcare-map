@@ -36,9 +36,11 @@ import inspect
 import json
 import re
 import shutil
+import time
 from pathlib import Path
 
 import duckdb
+import pyarrow.parquet as pq
 import yaml
 
 from . import pack, paths, resources, sites
@@ -100,6 +102,12 @@ VARIANT_CODE_OK = "regexp_matches(code, '^[0-9]') and not regexp_matches(code, '
 # Hospitals whose cash column just repeats the list price (cash == list on 95%+ of at least 30 rows). Set in run():
 # that is a field filled in, not a cash price, so it is published as no cash price (list price only).
 CASH_SAME_AS_LIST: set[str] = set()
+# Hospitals whose cash column just repeats the list price: shown as list price only (part of what a slice contains).
+CASH_SAME_SQL = """
+        select ccn from (select ccn, count(*) as n, avg((abs(gross - cash) < 0.005)::int) as same
+                         from code_hosp where gross > 0 and cash > 0 and cash_src is null and variant = '' group by ccn)
+        where n >= 30 and same >= 0.95"""
+HOSP_FP: dict[str, str] = {}   # ccn -> fingerprint of what its code_hosp rows were built from (set by run)
 # Every code any hospital prices is published, CPT and APR-DRG included. Code titles for those two
 # sets are still only ours (catalog labels); otherwise a code is shown by number plus each
 # hospital's own wording for it. See docs/data-licensing.md.
@@ -234,7 +242,9 @@ def stage_rates(con, regions: list[Path]) -> tuple[int, int]:
         for cf in charge_files:
             dest = rates_dir / cf.name
             if dest.exists() and dest.stat().st_size > 0 and dest.stat().st_mtime > cf.stat().st_mtime:
-                continue
+                # Up to date, unless an earlier run left it empty while the charges have rows (a file replaced mid-run).
+                if not (pq.read_metadata(dest).num_rows == 0 < pq.read_metadata(cf).num_rows):
+                    continue
             sql = RATES_SQL
             if "src_row" not in {r[0] for r in con.execute(f"describe select * from '{cf}'").fetchall()}:
                 sql = sql.replace("exclude (codes, src_row)", "exclude (codes)")  # charges ingested before src_row existed
@@ -246,7 +256,19 @@ def stage_rates(con, regions: list[Path]) -> tuple[int, int]:
     return rebuilt, n_regions
 
 
+_T0 = [0.0, 0.0]
+
+
+def lap(what: str) -> None:
+    """Print how long the step just finished took (and the build so far), to see where the time goes."""
+    now = time.time()
+    _T0[0] = _T0[0] or now
+    print(f"  [{what}: {now - (_T0[1] or _T0[0]):,.0f}s, build so far {now - _T0[0]:,.0f}s]", flush=True)
+    _T0[1] = now
+
+
 def run() -> None:
+    _T0[:] = [time.time(), time.time()]
     regions = staged_regions()
     if not regions:
         raise SystemExit("no staged/{region} data found; run hospitals/discover/ingest first")
@@ -269,6 +291,7 @@ def run() -> None:
 
     load_files(con)
     rebuilt, n_regions = stage_rates(con, regions)
+    lap('rates')
 
     # Hospitals are aggregated a few at a time (see code_hosp batches), so each step is small enough
     # to run in parallel; temp spill is capped explicitly instead of defaulting to all free disk.
@@ -425,9 +448,38 @@ def run() -> None:
             ccn_bytes[ccn] = ccn_bytes.get(ccn, 0) + path.stat().st_size / len(linked)
     # 0.4 GB of rates per batch needed about 12 GB; the memory limit is a share of RAM now, so the batches shrink with it.
     batch_cap = 0.4e9 * min(1.0, resources.RAM * resources.BUILD_SHARE / 12e9)
+    # A hospital's rows depend only on its own rate files, the query, the variant rules and the Medicare table, so each hospital's
+    # result is kept (staged/_build/code_hosp/{ccn}.parquet) under a fingerprint of those inputs. A build re-aggregates only the
+    # hospitals whose files changed: a monthly refresh touches a fraction of them, and adding a state touches only its own.
+    cache_dir = paths.ensure(paths.STAGED / "_build" / "code_hosp")
+    medicare_stat = (lambda st: f"{st.st_size}:{st.st_mtime_ns}")(medicare_file.stat()) if medicare_file.exists() else ""
+    query_version = hashlib.sha1((code_hosp_query + repr(VARIANT_DIMS) + medicare_stat).encode()).hexdigest()[:16]
+    ccn_files: dict[str, list[str]] = {}
+    for fid, path in rate_files.items():
+        for ccn in file_ccns.get(fid, set()):
+            ccn_files.setdefault(ccn, []).append(f"{fid}:{path.stat().st_size}:{path.stat().st_mtime_ns}")
+
+    def fingerprint(ccn: str) -> str:
+        return hashlib.sha1((query_version + "|" + "|".join(sorted(ccn_files.get(ccn, [])))).encode()).hexdigest()
+
+    HOSP_FP.clear()
+    HOSP_FP.update({ccn: fingerprint(ccn) for ccn in ccn_bytes})
+
+    stale = []
+    for ccn in ccn_bytes:
+        key_file, data_file = cache_dir / f"{ccn}.key", cache_dir / f"{ccn}.parquet"
+        if not (data_file.exists() and key_file.exists() and key_file.read_text() == fingerprint(ccn)):
+            stale.append(ccn)
+    for old in cache_dir.glob("*.parquet"):   # a hospital no longer in the build
+        if old.stem not in ccn_bytes:
+            old.unlink()
+            (cache_dir / f"{old.stem}.key").unlink(missing_ok=True)
+    print(f"code_hosp: {len(ccn_bytes) - len(stale)} hospitals unchanged since the last build, {len(stale)} to aggregate", flush=True)
+
     batches: list[list[str]] = []
     batch_bytes: list[float] = []
-    for ccn, nbytes in sorted(ccn_bytes.items(), key=lambda kv: -kv[1]):
+    for ccn in sorted(stale, key=lambda c: -ccn_bytes[c]):
+        nbytes = ccn_bytes[ccn]
         for i, used in enumerate(batch_bytes):
             if used + nbytes <= batch_cap and len(batches[i]) < 40:
                 batches[i].append(ccn); batch_bytes[i] += nbytes
@@ -444,9 +496,18 @@ def run() -> None:
         rollup = query.replace("__VARIANT__", "''").replace("__VJOIN__", "").replace("__VWHERE__", "")
         variants = (query.replace("__VARIANT__", label).replace("__VWHERE__", "where variant is not null")
                     .replace("__VJOIN__", "join vg using (ccn, code_type, code, setting_, billing)"))
-        con.execute(("create table code_hosp as " if n == 1 else "insert into code_hosp ") + rollup)
-        con.execute("insert into code_hosp " + variants)
+        con.execute("create or replace table code_hosp_batch as " + rollup)
+        con.execute("insert into code_hosp_batch " + variants)
+        for ccn in ccns:
+            tmp = cache_dir / f"{ccn}.parquet.tmp"
+            con.execute(f"copy (select * from code_hosp_batch where ccn = '{ccn}') to '{tmp}' (format parquet, compression zstd)")
+            tmp.replace(cache_dir / f"{ccn}.parquet")   # data first, then the key that vouches for it
+            (cache_dir / f"{ccn}.key").write_text(fingerprint(ccn))
         print(f"code_hosp: batch {n}/{len(batches)} ({len(ccns)} hospitals)", flush=True)
+    con.execute("drop table if exists code_hosp_batch")
+    cached = ",".join(f"'{cache_dir / f'{ccn}.parquet'}'" for ccn in sorted(ccn_bytes))
+    con.execute(f"create table code_hosp as select * from read_parquet([{cached}], union_by_name = true)")
+    lap('code_hosp')
     # Code labels. CPT descriptions (and APR-DRG titles) are copyrighted by the AMA (and 3M), so for
     # those we show only our own catalog label; MS-DRG titles and HCPCS Level II descriptions are
     # CMS's and public domain. See docs/data-licensing.md.
@@ -458,10 +519,13 @@ def run() -> None:
     con.execute(f"""
         create table code_desc as
         with used as (select code_type, code, count(distinct ccn) as hospitals from code_hosp group by all),
+        -- the most common wording; a tie goes to the alphabetically first, so a rebuild gives the same text
         hosp_text as (
-          select r.code_type, r.code, mode(r.description) as text
-          from read_parquet({rates_sql}) r semi join used using (code_type, code)
-          where r.code_type in ('MS-DRG', 'HCPCS') group by all
+          select code_type, code, description as text from (
+            select r.code_type, r.code, r.description, count(*) as n
+            from read_parquet({rates_sql}) r semi join used using (code_type, code)
+            where r.code_type in ('MS-DRG', 'HCPCS') and r.description is not null group by all)
+          qualify row_number() over (partition by code_type, code order by n desc, description) = 1
         ),
         cms_drg as (select drg as code, any_value(description) as text from medicare group by 1)
         select u.code_type, u.code,
@@ -484,30 +548,35 @@ def run() -> None:
         elif p.exists():
             p.unlink()
     CASH_SAME_AS_LIST.clear()
-    CASH_SAME_AS_LIST.update(ccn for (ccn,) in con.execute("""
-        select ccn from (select ccn, count(*) as n, avg((abs(gross - cash) < 0.005)::int) as same
-                         from code_hosp where gross > 0 and cash > 0 and cash_src is null and variant = '' group by ccn)
-        where n >= 30 and same >= 0.95""").fetchall())
+    CASH_SAME_AS_LIST.update(ccn for (ccn,) in con.execute(CASH_SAME_SQL).fetchall())
     print(f"cash price equals list price on nearly every row at {len(CASH_SAME_AS_LIST)} hospitals: shown as list price only", flush=True)
+    lap('code labels')
     write_hospitals(con, out)
     packer = pack.Packer(paths.OUT)
     # Service slices are staged on disk: each ZIP3's core pack is assembled from them plus the
     # MS-DRG/APR-DRG codes while the code stream is read below.
-    svc_dir = paths.DATA / "tmp" / "svc"
-    shutil.rmtree(svc_dir, ignore_errors=True)
-    n_services, service_metas = write_services(con, out, svc_dir)
-    n_codes = write_codes(con, out, packer, svc_dir)
+    svc_dir = paths.STAGED / "_build" / "svc"   # kept between builds: a ZIP3 whose hospitals did not change keeps its slices
+    n_services, service_metas, zip3_keys = write_services(con, out, svc_dir)
+    lap('services')
+    n_codes = write_codes(con, out, packer, svc_dir, zip3_keys)
+    lap('codes')
     for sid, doc in service_metas.items():
         pack.add_on_locations(doc, packer)
         packer.add_meta(f"svc/{sid}", doc)
     manifest = packer.finish()
-    shutil.rmtree(svc_dir, ignore_errors=True)
+    lap('packs')
     write_zips(con, out)
     write_meta(con, out)
+    lap('zips and meta')
     parts = sum(len(v) for k, v in manifest["packs"].items() if k != "meta" for v in v.values())
     size = sum(p.stat().st_size for p in (paths.OUT / "pack").rglob("*") if p.is_file())
     print(f"published: {n_codes:,} code slices, {n_services} services -> {parts:,} part files + "
           f"{len(manifest['packs']['meta'])} metadata files ({size / 1e6:,.1f} MB, incl. last build's) in {paths.OUT}")
+
+
+def _src_hash(*objs) -> str:
+    """A fingerprint of these functions' source: a cache keyed on it is dropped when any of them is edited."""
+    return hashlib.sha1("".join(inspect.getsource(o) for o in objs).encode()).hexdigest()
 
 
 def _round(v, nd=2):
@@ -610,8 +679,30 @@ def write_hospitals(con, out) -> None:
     con.executemany("insert into hospitals_out values (?, ?, ?, ?, ?)", [(r[0], r[7], r[8], r[9], r[17]) for r in rows])
 
 
-def write_codes(con, out, packer, svc_dir) -> int:
+def write_codes(con, out, packer, svc_dir, zip3_keys) -> int:
+    """Pack each ZIP3's code slices (and its services', from svc_dir). A ZIP3 whose key (its hospitals' price rows, the
+    catalog and this code) is unchanged is taken from the cache: its part files are already in pack/ and only where each
+    slice sits is needed, to rebuild the metadata. Returns the number of code slices."""
     catalog = set(catalog_labels())
+    version = _src_hash(write_codes, _price, _round, pack.dumps, pack.Packer.add_zip3) + str(pack.PART_BYTES) + hashlib.sha1(
+        repr(sorted(catalog)).encode()).hexdigest()
+    keys = {z: hashlib.sha1((version + "|" + k).encode()).hexdigest() for z, k in zip3_keys.items()}
+    cache_dir = paths.ensure(paths.STAGED / "_build" / "zip3")
+    for old in cache_dir.glob("*.json"):
+        if old.stem not in keys:
+            old.unlink()
+    cached: dict[str, dict] = {}
+    for z, key in keys.items():
+        f = cache_dir / f"{z}.json"
+        if f.exists():
+            d = json.loads(f.read_text())
+            if d["key"] == key and all((packer.pack / kind / f"{z}-{i}-{h}.bin").exists()
+                                       for kind, hashes in d["packs"].items() for i, h in enumerate(hashes)):
+                cached[z] = d
+    for z, d in cached.items():
+        packer.add_cached_zip3(z, d["packs"], d["locs"])
+    stale = sorted(z for z in keys if z not in cached)
+    print(f"codes: {len(cached)} ZIP3s unchanged since the last build, {len(stale)} to pack", flush=True)
     descs = {(t, c): (d, src, n)
              for t, c, d, src, n in con.execute("select * from code_desc").fetchall()}
     # [type, code, label or null, hospitals]: codes without a label are found by number.
@@ -633,16 +724,21 @@ def write_codes(con, out, packer, svc_dir) -> int:
     cur = con.execute("""
         select h.*, z.zip3 from code_hosp h
         join ccn_zip3 z on z.ccn = h.ccn
-        order by z.zip3, h.code_type, h.code, h.ccn""")
+        where list_contains(?::varchar[], z.zip3)
+        order by z.zip3, h.code_type, h.code, h.ccn, h.setting, h.billing, h.variant""", [stale])   # every key: a tie sorts differently run to run
     cols = [d[0] for d in cur.description]
     n, key, group, zip3, slices = 0, None, [], None, {k: [] for k in pack.KINDS}
-    done = set()
+    done = set(cached)
+    n += sum(d["n"] for d in cached.values())
 
     def end_zip3():
-        for f in sorted((svc_dir / zip3).glob("*.json")) if (svc_dir / zip3).is_dir() else []:
+        code_slices = sum(len(items) for items in slices.values())
+        for f in sorted((svc_dir / zip3).glob("[!_]*.json")) if (svc_dir / zip3).is_dir() else []:
             slices["core"].append((f"svc/{f.stem}", f.read_bytes()))
         for kind, items in slices.items():
             packer.add_zip3(kind, zip3, items)
+        mine = packer.by_zip3.get(zip3, {"packs": {}, "locs": {}})
+        (cache_dir / f"{zip3}.json").write_text(json.dumps({"key": keys[zip3], "n": code_slices, "packs": mine["packs"], "locs": mine["locs"]}))
         done.add(zip3)
 
     def flush():
@@ -752,21 +848,44 @@ def billing_rule(facility_codes: set, comp: dict) -> tuple[tuple[str, ...], str 
     return (("professional",) if codes & facility_codes else ("professional", "any", "facility")), "professional"
 
 
-def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
+def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict], dict[str, str]]:
+    """Per ZIP3, each service's slice (svc_dir/{zip3}/{service}.json) and the figures the service index needs from that
+    ZIP3 (_pairs.json). A ZIP3 is redone only when one of its hospitals' price rows, the service catalog or this code changed
+    (its `_key`); the rest is read back. Returns the services, their metadata and each ZIP3's key (write_codes builds on it)."""
     catalog = yaml.safe_load((paths.CONFIG / "services.yaml").read_text())["services"]
     hospital_type = dict(con.execute("select ccn, type from hospitals_out").fetchall())
     # Codes that are some service's hospital bill: their professional rows are the doctor's fee, nothing else is.
     facility_codes = {(c["type"], c["code"]) for sv in catalog for co in sv["components"] if co["role"] != "professional"
                       for c in [co["primary"], *co.get("alternates", [])]}
-    index, service_metas = [], {}
+    zip3_ccns: dict[str, list[str]] = {}
+    for ccn, z in con.execute("select ccn, zip3 from ccn_zip3").fetchall():
+        zip3_ccns.setdefault(z, []).append(ccn)
+    version = _src_hash(write_services, billing_rule, _price, _round, pack.dumps) + hashlib.sha1(CASH_SAME_SQL.encode()).hexdigest() + hashlib.sha1(
+        (paths.CONFIG / "services.yaml").read_bytes()).hexdigest()
+    keys = {z: hashlib.sha1((version + "|" + "|".join(f"{c}:{HOSP_FP.get(c, '-')}:{hospital_type.get(c)}" for c in sorted(cs))).encode()).hexdigest()
+            for z, cs in zip3_ccns.items()}
+    svc_dir.mkdir(parents=True, exist_ok=True)
+    for d in svc_dir.iterdir():   # a ZIP3 that no longer has hospitals
+        if d.is_dir() and d.name not in keys:
+            shutil.rmtree(d)
+    stale = []
+    for z, key in sorted(keys.items()):
+        key_file = svc_dir / z / "_key"
+        if not (key_file.exists() and key_file.read_text() == key):
+            shutil.rmtree(svc_dir / z, ignore_errors=True)
+            (svc_dir / z).mkdir(parents=True)
+            stale.append(z)
+    print(f"services: {len(keys) - len(stale)} ZIP3s unchanged since the last build, {len(stale)} to build", flush=True)
+    zp: dict[str, dict] = {z: {} for z in stale}   # zip3 -> service id -> {"n": hospitals, "pairs": [...]}
+    service_metas = {}
     for svc in catalog:
         comp_meta = []  # role/setting/codes only, shared by every ZIP3 shard
         by_zip3: dict[str, list[list[dict]]] = {}  # zip3 -> [hospitals per component, in order]
-        pairs = []  # (cash, typical, insurers) per hospital for the first bill, for cash_comparison
-        total_hospitals = 0
         for i, comp in enumerate(svc["components"]):
             codes = [comp["primary"], *comp.get("alternates", [])]
             comp_meta.append({"role": comp["role"], "setting": comp["setting"], "codes": codes})
+            if not stale:
+                continue
             order = {}
             for j, c in enumerate(codes):
                 order.setdefault((c["type"], c["code"]), j)
@@ -780,8 +899,10 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
                 select h.*, z.zip3 from code_hosp h
                 semi join (select unnest(?::varchar[]) as code_type, unnest(?::varchar[]) as code) w using (code_type, code)
                 join ccn_zip3 z on z.ccn = h.ccn
-                where h.variant = '' and h.billing in ({", ".join(repr(b) for b in allowed)}) {setting_sql}""",
-                [[t for t, _ in order], [c for _, c in order], comp["setting"]]).fetchall()
+                where h.variant = '' and h.billing in ({", ".join(repr(b) for b in allowed)}) {setting_sql}
+                  and list_contains(?::varchar[], z.zip3)
+                order by h.ccn, h.code_type, h.code, h.setting, h.billing""",
+                [[t for t, _ in order], [c for _, c in order], comp["setting"], stale]).fetchall()
             cols = [d[0] for d in con.description]
             # Per hospital: the headline uses the most preferred code the hospital publishes.
             best: dict[str, dict] = {}
@@ -799,11 +920,12 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
             for r in best.values():
                 if hospital_type.get(r["ccn"]) in excluded:
                     continue
+                mine = zp[r["zip3"]].setdefault(svc["id"], {"n": 0, "pairs": []})
                 if i == 0:
-                    pairs.append((None if r["ccn"] in CASH_SAME_AS_LIST else r.get("cash"),
-                                  (r.get("products") or {}).get("commercial") or r.get("neg_median"),
-                                  dict(r.get("insurers") or {})))
-                total_hospitals += 1
+                    mine["pairs"].append([None if r["ccn"] in CASH_SAME_AS_LIST else r.get("cash"),
+                                          (r.get("products") or {}).get("commercial") or r.get("neg_median"),
+                                          dict(r.get("insurers") or {})])
+                mine["n"] += 1
                 bucket = by_zip3.setdefault(r["zip3"], [[] for _ in svc["components"]])
                 bucket[i].append(_price(r) | {"code_type": r["code_type"], "code": r["code"]})
         meta = {k: svc.get(k) for k in ("id", "name", "category", "notes", "not_included", "reviewed")}
@@ -815,17 +937,29 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict]]:
         for zip3, per_comp in by_zip3.items():
             for hs in per_comp:
                 hs.sort(key=lambda h: h["ccn"])
-            (svc_dir / zip3).mkdir(parents=True, exist_ok=True)
             (svc_dir / zip3 / f"{svc['id']}.json").write_bytes(
                 pack.dumps({"components": [{"hospitals": hs} for hs in per_comp]}))
+    for z in stale:   # the key last: a ZIP3 without it is redone
+        (svc_dir / z / "_pairs.json").write_bytes(pack.dumps(zp[z]))
+        (svc_dir / z / "_key").write_text(keys[z])
+    # The index: per service, how many hospitals and how its plans compare with cash, over every ZIP3.
+    figures: dict[str, dict] = {}   # service id -> {"n", "pairs"}
+    for z in keys:
+        for sid, f in json.loads((svc_dir / z / "_pairs.json").read_text()).items():
+            total = figures.setdefault(sid, {"n": 0, "pairs": []})
+            total["n"] += f["n"]
+            total["pairs"] += f["pairs"]
+    index = []
+    for svc in catalog:
+        f = figures.get(svc["id"], {"n": 0, "pairs": []})
         # "TYPE:code" for every code the service covers, so the search box can send someone who
         # types a billing code to the plain-language service that rolls it up.
         codes = [f"{c['type']}:{c['code']}" for comp in svc["components"]
                  for c in [comp["primary"], *comp.get("alternates", [])]]
         index.append({k: svc.get(k) for k in ("id", "name", "synonyms", "category", "reviewed")}
-                     | {"hospitals": total_hospitals, "codes": codes, "cash_cmp": cash_comparison(pairs)})
+                     | {"hospitals": f["n"], "codes": codes, "cash_cmp": cash_comparison([tuple(p) for p in f["pairs"]])})
     _dump(out / "index.json", {"services": index})
-    return len(catalog), service_metas
+    return len(catalog), service_metas, keys
 
 
 ZCTA_GAZETTEER = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip"

@@ -19,7 +19,10 @@ import re
 import shutil
 import time
 import zipfile
-from concurrent.futures import ProcessPoolExecutor, as_completed
+import queue
+import threading
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from urllib.parse import urlparse
 from pathlib import Path
 
 # Each worker process parses one file; cap per-process threads so workers share the CPU.
@@ -40,6 +43,9 @@ from .metro import Metro
 PARSER_VERSION = {"csv": 7, "json": 4}  # (multi-document JSON files, e.g. SIH, parse since; files that failed on them retry on their own)  # 7/4: src_row and the raw-row samples for `pipeline qa`
 WORKERS = 3
 DUCKDB_THREADS = 2
+DOWNLOAD_THREADS = 10   # files downloading at once ...
+DOWNLOADS_PER_HOST = 3  # ... at most this many from one host
+PREFETCH_AHEAD = 14     # downloaded or downloading, waiting for a parser
 BATCH_ROWS = 200_000
 
 CHARGE_SCHEMA = pa.schema([
@@ -77,22 +83,46 @@ def file_id(url: str) -> str:
 # --- download -------------------------------------------------------------------
 
 def download(url: str, dest_dir: Path) -> tuple[Path, int]:
-    """Stream url to disk and unwrap gzip/zip. Returns (plain file path, bytes downloaded)."""
+    """Stream url to disk and unwrap gzip/zip. Returns (plain file path, bytes downloaded).
+
+    Large files from some hosts (HCA's Azure storage) get their connection reset partway. A dropped download resumes
+    from where it stopped (HTTP Range) up to a few times, instead of starting a multi-gigabyte file over."""
     raw = dest_dir / "download"
     if url.startswith("manual:"):   # downloaded by hand into data/raw/manual/ (see discover.manual_path)
         shutil.copyfile(paths.RAW / "manual" / url.removeprefix("manual:"), raw)
     else:
-      with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(60, read=300)) as client:
-        # Bot filters differ: some sites reject our honest agent, others reject browser look-alikes.
-        for agent in (USER_AGENT, BROWSER_AGENT):
-            with client.stream("GET", url, headers={"User-Agent": agent}) as resp:
-                if resp.status_code == 403 and agent != BROWSER_AGENT:
+        raw.unlink(missing_ok=True)
+        agent = USER_AGENT
+        expected = None
+        with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(60, read=300)) as client:
+            for attempt in range(8):
+                have = raw.stat().st_size if raw.exists() else 0
+                headers = {"User-Agent": agent} | ({"Range": f"bytes={have}-"} if have else {})
+                try:
+                    with client.stream("GET", url, headers=headers) as resp:
+                        if resp.status_code == 403 and agent != BROWSER_AGENT:
+                            agent = BROWSER_AGENT   # bot filters differ: some reject our honest agent, others look-alikes
+                            continue
+                        if resp.status_code == 416 and have:   # asked for bytes past the end: already complete
+                            break
+                        resp.raise_for_status()
+                        resumed = resp.status_code == 206 and have > 0
+                        if expected is None and resp.headers.get("content-encoding", "") in ("", "identity"):
+                            if resumed and "/" in resp.headers.get("content-range", ""):
+                                expected = int(resp.headers["content-range"].rsplit("/", 1)[1])
+                            elif not resumed and resp.headers.get("content-length", "").isdigit():
+                                expected = int(resp.headers["content-length"])
+                        with raw.open("ab" if resumed else "wb") as f:   # a server that ignored Range sends it all again
+                            for chunk in resp.iter_bytes(1 << 20):  # decodes HTTP content-encoding
+                                f.write(chunk)
+                except (httpx.ReadError, httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectError) as e:
+                    if attempt == 7:
+                        raise
                     continue
-                resp.raise_for_status()
-                with raw.open("wb") as f:
-                    for chunk in resp.iter_bytes(1 << 20):  # decodes HTTP content-encoding
-                        f.write(chunk)
-                break
+                if expected is None or raw.stat().st_size >= expected:
+                    break
+            else:
+                raise httpx.ReadError(f"download incomplete after 8 attempts ({raw.stat().st_size} of {expected} bytes)")
     n = raw.stat().st_size
     with raw.open("rb") as f:
         magic = f.read(4)
@@ -177,9 +207,13 @@ def csv_to_parquet(path: Path, dest: Path, con: duckdb.DuckDBPyConnection) -> st
     Returns the reader used.
     """
     with path.open("rb") as f:
-        first = f.readline(65536).decode("utf-8", "replace").lower()
+        head = [f.readline(65536).decode("utf-8", "replace").lower() for _ in range(6)]
+    first = head[0]
     # CMS files have two rows of file header before the column names; a plain chargemaster export starts with them.
     lead = 0 if ("charge amount" in first and "hospital_name" not in first) else 2
+    # Some files carry stray lines above the header (Sharon Regional: a file name): the header starts at "hospital_name".
+    junk = next((i for i, line in enumerate(head) if line.lstrip("\ufeff").startswith("hospital_name")), 0)
+    lead += junk
     try:
         pl.scan_csv(path, skip_rows=lead, infer_schema=False, truncate_ragged_lines=True,
                     encoding="utf8-lossy", low_memory=True).sink_parquet(dest, compression="zstd")
@@ -583,9 +617,21 @@ def parse_json(path: Path, fid: str, out: Path, multi: bool = False) -> int:
 
 # --- orchestration --------------------------------------------------------------
 
+def prefetch(url: str, work: Path) -> None:
+    """Download `url` ahead of its turn to be parsed (see run); `_parse_file` picks the result up from `ready.json`."""
+    (work / "ready.json").unlink(missing_ok=True)
+    plain, n = download(url, work)
+    (work / "ready.json").write_text(json.dumps({"url": url, "plain": plain.name, "download_bytes": n}))
+
+
 def _parse_file(url: str, fid: str, work: Path, tmp: Path, meta: dict) -> None:
-    """Download one file and parse it to `tmp`, recording what was learned in `meta`."""
-    plain, meta["download_bytes"] = download(url, work)
+    """Download one file (unless already prefetched) and parse it to `tmp`, recording what was learned in `meta`."""
+    ready = work / "ready.json"
+    got = json.loads(ready.read_text()) if ready.exists() else {}
+    if got.get("url") == url and (work / got["plain"]).exists():
+        plain, meta["download_bytes"] = work / got["plain"], got["download_bytes"]
+    else:
+        plain, meta["download_bytes"] = download(url, work)
     meta["payload_bytes"] = plain.stat().st_size
     meta["format"] = sniff(plain)
     meta["parser_version"] = PARSER_VERSION.get(meta["format"])
@@ -606,6 +652,8 @@ def _parse_file(url: str, fid: str, work: Path, tmp: Path, meta: dict) -> None:
         con.close()
     else:
         raise ValueError(f"not a price file ({meta['format']})")
+    if not meta["rows"]:
+        raise ValueError("no price rows found in the file")
 
 
 def ingest_one(src: dict, charges_dir: str, raw_dir: str, keep_raw: bool) -> dict:
@@ -666,6 +714,10 @@ def is_current(src: dict, meta_path: Path) -> bool:
 
 
 def run(metro: Metro, keep_raw: bool = False, force: bool = False, workers: int = WORKERS) -> None:
+    run_many([metro], keep_raw=keep_raw, force=force, workers=workers)
+
+
+def _todo(metro: Metro, force: bool) -> tuple[list[dict], Path, Path, int]:
     staged = paths.STAGED / metro.id
     charges = paths.ensure(staged / "charges")
     raw = paths.ensure(paths.RAW / metro.id / "mrf")
@@ -678,20 +730,56 @@ def run(metro: Metro, keep_raw: bool = False, force: bool = False, workers: int 
                    from '{staged / 'mrf_index.parquet'}' where http_status = 200 group by mrf_url
                    order by any_value(content_length) desc nulls first""").fetchall()]
     todo = [s for s in sources if force or not is_current(s, charges / f"{file_id(s['mrf_url'])}.meta.json")]
-    print(f"ingest: {len(todo)} of {len(sources)} files need fetching ({len(sources) - len(todo)} unchanged)")
+    return todo, charges, raw, len(sources)
+
+
+def run_many(metros: list[Metro], keep_raw: bool = False, force: bool = False, workers: int = WORKERS) -> None:
+    """Ingest one or more regions as a single pipeline. Downloads go region by region, in the order given, and a file is parsed
+    as soon as it has arrived, so while the second region downloads the first is already being parsed. (Regions can instead
+    run on separate machines: each ingest only writes under data/staged/{region}; see `stage-push` / `stage-pull`.)"""
+    jobs = []   # (metro, source, charges dir, raw dir)
+    for metro in metros:
+        todo, charges, raw, total = _todo(metro, force)
+        print(f"ingest {metro.id}: {len(todo)} of {total} files need fetching ({total - len(todo)} unchanged)")
+        jobs += [(metro, s, charges, raw) for s in todo]
 
     t0 = time.time()
     os.environ["PIPELINE_WORKERS"] = str(workers)  # workers inherit it to split the memory share
-    with ProcessPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(ingest_one, s, str(charges), str(raw), keep_raw) for s in todo]
-        for i, fut in enumerate(as_completed(futures), 1):
+    # Downloads wait on the network, parsing on the CPU: download many files at once (a few per host, so no host is hammered)
+    # and hand each to a parser process as soon as it has arrived. At most PREFETCH_AHEAD files wait on disk for a parser.
+    host_slots: dict[str, threading.Semaphore] = {}
+    ahead = threading.Semaphore(PREFETCH_AHEAD)
+    finished: queue.Queue = queue.Queue()
+
+    def fetch(job: tuple) -> None:
+        metro, s, charges, raw = job
+        host = urlparse(s["mrf_url"]).netloc
+        slot = host_slots.setdefault(host, threading.Semaphore(DOWNLOADS_PER_HOST))
+        ahead.acquire()
+        try:
+            if not s["mrf_url"].startswith("manual:"):
+                with slot:
+                    prefetch(s["mrf_url"], paths.ensure(raw / file_id(s["mrf_url"])))
+        except Exception:
+            pass   # the parser process tries again, and falls back to the other format
+        fut = pool.submit(ingest_one, s, str(charges), str(raw), keep_raw)
+        fut.add_done_callback(lambda f: finished.put((metro, f)))
+
+    with ProcessPoolExecutor(max_workers=workers) as pool, ThreadPoolExecutor(max_workers=DOWNLOAD_THREADS) as fetcher:
+        for job in jobs:
+            fetcher.submit(fetch, job)
+        for i in range(1, len(jobs) + 1):
+            metro, fut = finished.get()
+            ahead.release()
             m = fut.result()
             status = f"ERROR {m['error'][:120]}" if m["error"] else (
                 f"{m['format']:<4} {m['rows']:>11,} rows  {m['download_bytes'] / 1e6:>8.1f} MB -> "
                 f"{m['parquet_bytes'] / 1e6:>7.1f} MB")
-            print(f"  [{i:>3}/{len(todo)}] {m['file_id']} {m['seconds']:>6.1f}s  {status}", flush=True)
+            print(f"  [{i:>3}/{len(jobs)}] {metro.id[:6]} {m['file_id']} {m['seconds']:>6.1f}s  {status}", flush=True)
     print(f"ingest: done in {time.time() - t0:,.0f}s")
-    summarize(charges)
+    for metro in metros:
+        print(f"\n{metro.id}:")
+        summarize(paths.STAGED / metro.id / "charges")
 
 
 def summarize(charges: Path) -> None:

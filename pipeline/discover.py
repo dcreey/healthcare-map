@@ -24,7 +24,7 @@ import duckdb
 import httpx
 from rapidfuzz import fuzz
 
-from . import paths
+from . import paths, render
 from .metro import Metro
 
 USER_AGENT = "Mozilla/5.0 (compatible; medical-cost-map/0.1; +public price transparency research)"
@@ -42,6 +42,8 @@ _STREET_ABBR = {
     "street": "st", "avenue": "ave", "av": "ave", "road": "rd", "drive": "dr", "boulevard": "blvd",
     "parkway": "pkwy", "highway": "hwy", "lane": "ln", "court": "ct", "place": "pl",
     "north": "n", "south": "s", "east": "e", "west": "w", "one": "1",
+    "northeast": "ne", "northwest": "nw", "southeast": "se", "southwest": "sw", "circle": "cir", "trail": "trl",
+    "terrace": "ter", "suite": "ste", "building": "bldg", "medical": "med", "center": "ctr",
 }
 
 
@@ -80,19 +82,21 @@ async def fetch_hpt(client: httpx.AsyncClient, domain: str) -> tuple[str, list[d
     error = ""
     for host in (domain, f"www.{domain}"):
         url = f"https://{host}/cms-hpt.txt"
-        try:
-            resp = await client.get(url)
-            if resp.status_code == 403:
-                resp = await client.get(url, headers={"User-Agent": BROWSER_AGENT})
-        except httpx.HTTPError as e:
-            error = type(e).__name__
-            continue
-        if resp.status_code != 200:
-            error = f"HTTP {resp.status_code}"
-            continue
-        if records := parse_hpt(resp.text):
-            return url, records, ""
-        error = "no mrf-url entries (bot wall or not a cms-hpt.txt)"
+        # Bot filters differ: some sites refuse our honest agent (403), others answer it with a page that is not the file.
+        for agent in (USER_AGENT, BROWSER_AGENT):
+            try:
+                resp = await client.get(url, headers={"User-Agent": agent})
+            except httpx.HTTPError as e:
+                error = type(e).__name__
+                break
+            if resp.status_code != 200:
+                error = f"HTTP {resp.status_code}"
+                if resp.status_code in (403, 429, 503):
+                    continue
+                break
+            if records := parse_hpt(resp.text):
+                return url, records, ""
+            error = "no mrf-url entries (bot wall or not a cms-hpt.txt)"
     return "", [], error
 
 
@@ -195,20 +199,24 @@ async def probe_mrf(client: httpx.AsyncClient, sem: asyncio.Semaphore, url: str)
     if url.startswith("manual:"):
         return probe_manual(url)
     async with sem:
-        try:
-            for agent in (USER_AGENT, BROWSER_AGENT):
-                async with client.stream("GET", url, headers={"User-Agent": agent}) as resp:
-                    head = b""
-                    if resp.status_code == 200:
-                        async for chunk in resp.aiter_raw():
-                            head += chunk
-                            if len(head) >= HEAD_BYTES:
-                                break
-                    h = resp.headers
-                if resp.status_code != 403:
-                    break
-        except (httpx.HTTPError, ValueError) as e:
-            return {"mrf_url": url, "http_status": 0, "error": f"{type(e).__name__}: {e}"[:200]}
+        for attempt in (1, 2):   # a dropped connection is common on the big-file hosts: ask once more before giving up
+            try:
+                for agent in (USER_AGENT, BROWSER_AGENT):
+                    async with client.stream("GET", url, headers={"User-Agent": agent}) as resp:
+                        head = b""
+                        if resp.status_code == 200:
+                            async for chunk in resp.aiter_raw():
+                                head += chunk
+                                if len(head) >= HEAD_BYTES:
+                                    break
+                        h = resp.headers
+                    if resp.status_code != 403:
+                        break
+                break
+            except (httpx.HTTPError, ValueError) as e:
+                if attempt == 2:
+                    return {"mrf_url": url, "http_status": 0, "error": f"{type(e).__name__}: {e}"[:200]}
+                await asyncio.sleep(2)
     probe = {
         "mrf_url": url,
         "http_status": resp.status_code,
@@ -236,6 +244,8 @@ async def probe_mrf(client: httpx.AsyncClient, sem: asyncio.Semaphore, url: str)
 # --- matching -----------------------------------------------------------------
 
 def normalize_name(name: str) -> str:
+    # A parenthetical is usually the former or legal name: "Ascension St. Vincent's Southside (St. Luke's Hospital)".
+    name = re.sub(r"\([^)]*\)", " ", name)
     s = name.lower().replace("&", " and ")
     s = re.sub(r"\bst\.?\s", "saint ", s)
     s = re.sub(r"\bmt\.?\s", "mount ", s)
@@ -256,18 +266,36 @@ def parse_address(addr: str) -> tuple[str, str, str]:
 def match_mrf(probe: dict, hospitals: list[dict]) -> list[tuple[str, str, float]]:
     """Return [(ccn, method, score)] for the metro hospitals an MRF covers."""
     matches = {}
-    for addr in probe.get("addresses") or []:
+    probe_words = {w for n in (probe.get("hospital_name"), *(probe.get("locations") or []), probe.get("location_name")) if n
+                   for w in normalize_name(n).split() if len(w) > 2}
+    raw = probe.get("addresses") or []
+    # Some files split one address across entries ("6535 Nemours Parkway", "Orlando, FL 32827"): try neighbours joined too.
+    for addr in [*raw, *(f"{a}, {b}" for a, b in zip(raw, raw[1:]))]:
         number, street, zip5 = parse_address(addr)
         for h in hospitals:
-            if h["zip5"] != zip5:
-                continue
+            same_town = bool(number and number == h["number"] and h.get("city") and h["city"].lower() in addr.lower())
+            loose = not zip5 or h["zip5"] != zip5   # no ZIP in the file's address, or a ZIP that differs from CMS's
+            if loose and not same_town:
+                continue  # the street number and the city must both agree
+            if loose and not (probe_words & set(h["norm_name"].split())):
+                continue  # and the file must share a word with the hospital's name: a system lists addresses of places that are not its own hospitals
             if number and h["number"] and number != h["number"]:
                 continue  # same street, different building
             score = fuzz.token_set_ratio(street, h["street"])
+            if zip5 and h["zip5"] != zip5 and score < 90:
+                continue  # the file's ZIP differs from CMS's (one of them is wrong): only a very close street will do
             if number and number == h["number"]:
                 score = max(score, 95)
             if score >= STREET_THRESHOLD and score > matches.get(h["ccn"], ("", 0))[1]:
                 matches[h["ccn"]] = ("address", score)
+    if len(matches) > 1:
+        # A file named for one hospital (Nicklaus Children's) lists the addresses of its satellites inside other hospitals
+        # (Broward Health Medical Center): those hospitals have their own files.
+        own = {h["ccn"] for h in hospitals
+               if probe.get("hospital_name") and fuzz.token_set_ratio(normalize_name(probe["hospital_name"]), h["norm_name"]) >= 90}
+        if own & matches.keys():
+            named = {h["ccn"]: h["norm_name"] for h in hospitals}
+            matches = {c: m for c, m in matches.items() if c in own or probe_words & set(named[c].split())}
     if not matches:
         # The file's address didn't match (CMS addresses can be stale) or is missing: fall back to a
         # strict name match, limited to the file's ZIP codes, or to its license state if it has none.
@@ -291,6 +319,7 @@ def match_mrf(probe: dict, hospitals: list[dict]) -> list[tuple[str, str, float]
 FILE_LINK = re.compile(r"""href=["']([^"']*?(?:standard[-_ ]?charges?|machine[-_ ]readable|chargemaster|price[-_ ]?list|\d{9}_)[^"']*?\.(?:csv|json|zip))["']""", re.I)
 
 
+BLOCKED_PAGES: dict[str, str] = {}   # pages that answered with a bot check, for the report
 PARA_PAGE = re.compile(r"https?://apps\.para-hcfs\.com/PTT/FinalLinks/[A-Za-z0-9_]+\.aspx", re.I)
 
 
@@ -309,10 +338,12 @@ async def para_files(client, html: str) -> list[str]:
 
 
 VENDOR_HOSTS = ("accureg.net", "para-hcfs.com", "nthrive.com", "finthrive.com", "hospitalpricedisclosure.com", "cloudfront.net",
-                "wsimg.com", "blob.core.windows.net", "optimizely.com", "sharepoint.com", "amazonaws.com", "zixcentral.com")
-_FILE = re.compile(r"\.(?:csv|json|zip)(?:\?|#|$)", re.I)
+                "wsimg.com", "blob.core.windows.net", "optimizely.com", "sharepoint.com", "amazonaws.com", "zixcentral.com",
+                "panaceainc.com", "hospitalpriceindex.com", "hospitalportal.net", "revenuemasters.com", "yourcareeverywhere.com", "claraprice.net", "hyvehealthcare.com", "eskycity.net", "core.secure.ehc.com")
+_FILE = re.compile(r"\.(?:csv|json|zip)(?:\?|#|$)|/MRFDownload/", re.I)   # Panacea's download links have no extension
 _MRF_HINT = re.compile(r"standard[-_ ]?charge|charge[-_ ]?master|mrf|machine|price|pricing|\d{9}", re.I)
 _NOT_MRF = re.compile(r"shoppable|drg|average|estimat|financial|policy|brochure|sample|template|dictionary", re.I)
+_WEB_APP_DATA = re.compile(r"/_next/data/|/page-data/", re.I)   # a site's own page data (Next.js, Gatsby), not a price file
 _PRICE_PAGE = re.compile(r"price|pricing|transparen|standard[-_ ]?charges|machine[-_ ]readable|charge[-_ ]?master|chargemaster|cost", re.I)
 
 
@@ -374,9 +405,21 @@ async def find_files(client, page: str, depth: int = 2, seen: set | None = None)
     hrefs = [unwrap_link(normalize_url(h, base)) for h in dict.fromkeys(re.findall(r"(?:href|src|data-href|data-url)=[\"']([^\"'#]+)", html, re.I))]
     hrefs += [u for u in dict.fromkeys(re.findall(r"https?:[^\"'\s<>)\\]+", html)) if u not in hrefs]
     files = [u for u in hrefs if _PARA_REPORT.search(u)]
-    files += [u for u in hrefs if _FILE.search(u) and not _NOT_MRF.search(u.rsplit("/", 1)[-1])
+    files += [u for u in hrefs if _FILE.search(u) and not _WEB_APP_DATA.search(u) and not _NOT_MRF.search(u.rsplit("/", 1)[-1])
              and (_MRF_HINT.search(u.rsplit("/", 1)[-1]) or any(v in u for v in VENDOR_HOSTS))]
     files += await para_files(client, html)
+    if not files and render.available():
+        # Nothing in the page as served: let its scripts run (headless browser). A challenge page is reported, never worked around.
+        html2, base2, requested, blocked = await render.render(page)
+        if blocked:
+            BLOCKED_PAGES[page] = "bot check or access denied"
+        else:
+            more = [unwrap_link(normalize_url(h, base2)) for h in dict.fromkeys(re.findall(r"(?:href|src|data-href|data-url)=[\"']([^\"'#]+)", html2, re.I))]
+            hrefs += [u for u in dict.fromkeys(more + requested) if u not in hrefs]
+            files += [u for u in hrefs if _PARA_REPORT.search(u)]
+            files += [u for u in hrefs if _FILE.search(u) and not _WEB_APP_DATA.search(u) and not _NOT_MRF.search(u.rsplit("/", 1)[-1])
+                      and (_MRF_HINT.search(u.rsplit("/", 1)[-1]) or any(v in u for v in VENDOR_HOSTS))]
+            files += await para_files(client, html2)
     if files or depth <= 0:
         return list(dict.fromkeys(files))
     here = _registrable(urlparse(base).netloc)
@@ -438,10 +481,10 @@ async def _discover(metro: Metro) -> tuple[list[dict], list[dict]]:
 def matcher_hospitals(metro: Metro) -> list[dict]:
     hospitals = []
     staged = paths.STAGED / metro.id
-    for ccn, name, address, state, zip_ in duckdb.connect().execute(
-            f"select ccn, name, address, state, zip from '{staged / 'hospitals.parquet'}'").fetchall():
+    for ccn, name, address, state, zip_, city in duckdb.connect().execute(
+            f"select ccn, name, address, state, zip, city from '{staged / 'hospitals.parquet'}'").fetchall():
         number, street, _ = parse_address(address)
-        hospitals.append({"ccn": ccn, "state": state, "zip5": zip_[:5], "number": number, "street": street,
+        hospitals.append({"ccn": ccn, "state": state, "zip5": zip_[:5], "number": number, "street": street, "city": city or "",
                           "norm_name": normalize_name(name)})
     return hospitals
 
@@ -468,15 +511,42 @@ def _run_once(metro: Metro) -> None:
 
     # A site that errors this time (a bot wall, a timeout) keeps the files its last good run listed, rather than
     # dropping its hospitals from the index; the report says which were carried over.
-    previous = staged / "mrf_listing.parquet"
+    # The earlier listing can come from any region (a system's cms-hpt.txt lists every state's hospitals), and is matched to
+    # this region's hospitals again below.
     failed = [d["domain"] for d in domains if not d["hpt_url"]]
     carried: list[dict] = []
-    if failed and previous.exists():
-        res = con.execute(f"select * from '{previous}' where domain in ({','.join('?' * len(failed))}) and http_status = 200", failed)
+    previous = sorted(paths.STAGED.glob("*/mrf_listing.parquet"))
+    if failed and previous:
+        res = con.execute(f"select * from read_parquet({[str(p) for p in previous]}, union_by_name = true) "
+                          f"where domain in ({','.join('?' * len(failed))}) and http_status = 200", failed)
         names = [c[0] for c in res.description]
-        carried = [dict(zip(names, r)) for r in res.fetchall()]
-        for d in sorted({r['domain'] for r in carried}):
-            print(f"  (kept {sum(1 for r in carried if r['domain'] == d)} files of {d} from the previous run: its cms-hpt.txt could not be fetched)")
+        seen_urls: set[str] = set()
+        for r in res.fetchall():
+            d = dict(zip(names, r))
+            if d["mrf_url"] not in seen_urls:
+                seen_urls.add(d["mrf_url"])
+                carried.append(d)
+        for dom in sorted({r['domain'] for r in carried}):
+            print(f"  (kept {sum(1 for r in carried if r['domain'] == dom)} files of {dom} from an earlier run: its cms-hpt.txt could not be fetched)")
+    listings = listings + [c | {"carried": True} for c in carried]
+    carried = []
+    # A file that did not answer this time (a timeout, a dropped connection) keeps what it showed the last time it did.
+    down = {x["mrf_url"] for x in listings if x.get("http_status") != 200 and not x.get("carried")}
+    if down and previous:
+        res = con.execute(f"select * from read_parquet({[str(p) for p in previous]}, union_by_name = true) "
+                          f"where http_status = 200 and mrf_url in ({','.join('?' * len(down))})", sorted(down))
+        names = [c[0] for c in res.description]
+        earlier = {}
+        for r in res.fetchall():
+            d = dict(zip(names, r))
+            earlier.setdefault(d["mrf_url"], d)
+        kept = 0
+        for i, x in enumerate(listings):
+            if x["mrf_url"] in earlier and x.get("http_status") != 200 and not x.get("carried"):
+                listings[i] = earlier[x["mrf_url"]] | {"carried": True, "location_name": x.get("location_name") or earlier[x["mrf_url"]].get("location_name")}
+                kept += 1
+        if kept:
+            print(f"  (kept {kept} files that did not answer this time, as last seen)")
 
     rows = []
     for x in listings:
@@ -521,7 +591,7 @@ def report(con: duckdb.DuckDBPyConnection, domains: list[dict], dest) -> None:
     """))
     print(con.sql("select match_method, count(distinct ccn) as hospitals from mrf where ccn is not null group by 1"))
     covered, total = con.execute(
-        "select count(distinct ccn) filter (where http_status = 200), (select count(*) from hospitals) from mrf"
+        "select count(distinct ccn) filter (where http_status = 200 and ccn in (select ccn from hospitals)), (select count(*) from hospitals) from mrf"
     ).fetchone()
     print(f"hospitals with a reachable price file: {covered}/{total}  -> {dest}")
     print("\nhospitals without one:")

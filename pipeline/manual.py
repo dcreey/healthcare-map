@@ -88,7 +88,7 @@ def add(ccn: str, src: Path) -> Path:
     dest = MANUAL_DIR / name
     shutil.copyfile(src, dest)
     state = hospitals[ccn]["state"]
-    metro = "ohio" if state == "OH" else "chicago" if state in ("IN", "WI") else "illinois"
+    metro = {"OH": "ohio", "FL": "florida", "CA": "california", "PA": "pennsylvania", "IN": "chicago", "WI": "chicago"}.get(state, "illinois")
     doc = locate.load_located()
     doc.setdefault("mrfs", {}).setdefault(metro, {})[ccn] = f"manual:{name}"
     locate.save_located(doc)

@@ -1,0 +1,41 @@
+# Commonwealth of Pennsylvania: every county.
+id: pennsylvania
+name: Pennsylvania
+counties:
+  PA: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Pennsylvania's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - ahn.org
+  - bryn-mawr.org
+  - butlerhealthsystem.org
+  - chop.edu
+  - christianacare.org
+  - conemaugh.org
+  - doylestownhealth.org
+  - excelahealth.com
+  - geisinger.org
+  - guthrie.org
+  - heritagevalley.org
+  - hcahealthcare.com
+  - jeffersonhealth.org
+  - lvhn.org
+  - mainlinehealth.org
+  - pennmedicine.org
+  - pennstatehealth.org
+  - phhealthcare.org
+  - primehealthcare.com
+  - slhn.org
+  - templehealth.org
+  - tenethealth.com
+  - towerhealth.org
+  - trinityhealthma.org
+  - upmc.com
+  - washingtonhealth.org
+  - wellspan.org
