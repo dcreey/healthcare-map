@@ -50,14 +50,7 @@ Anyone who learns the bucket name can also download straight from Google, which 
      - Condition: *Request URL* matches `https://medical-costs.usefulailab.org/` and `https://medical-costs.b-cdn.net/`
      - The bucket has no "index page" setting, so without this rule `/` returns an error.
      - If `/` still errors after the step 7 checks, use a *Redirect* to `/index.html` instead.
-   - **Web app.**
-     - Action: *Override Cache Time* = 300 seconds
-     - Condition: *Request URL* matches `*/`, `*.html`, `*.js` and `*.css`
-     - `push` marks the web files `no-cache`, so without this rule every visit would go back to Google for them. With it, the edge refreshes them every 5 minutes; browsers still check every time.
-   - **Manifest.**
-     - Action: *Override Cache Time* = 0
-     - Condition: *Request URL* matches `*/manifest/*`
-     - The manifest names the current pack files. It must never be stale, or pages look for packs that are gone.
+   - No cache-time rules are needed: `push` sets every file's caching (see "After each `pipeline push`").
 6. **Hostnames:**
    - Add `medical-costs.usefulailab.org`.
    - After the DNS record below resolves, click **Activate SSL** (free certificate) and turn on **Force SSL**.
@@ -80,7 +73,16 @@ Run the second command twice. The second response should show `CDN-Cache: HIT`.
 
 ## After each `pipeline push`
 
-New packs have new names, and the manifest and web app are never cached for more than 5 minutes, so nothing has to be cleared. Only the `data/*.json` files can be up to an hour stale at the edge. If that matters for a release, use **Purge Cache** on the pull zone in the dashboard. A purge is free.
+**Purge the CDN cache.** A purge is free (in Bunny: **Purge Cache** on the pull zone).
+
+`push` sets two kinds of caching (`MAX_FILE`, `FOREVER` and `LONG` in `pipeline/storage.py`; `web/_config/nginx.conf` sets the same for the Cloud Run service):
+
+| Files | Cache-Control | Edge | Browser |
+| --- | --- | --- | --- |
+| Content-named: `pack/`, `basemap/tiles/` | `public, max-age=31536000, immutable` | 1 year | 1 year |
+| Everything else: page, app, `data/`, `manifest/`, `basemap/usa.json`, map fonts and icons | `public, max-age=300, s-maxage=31536000` | 1 year, until purged | 5 minutes |
+
+So the CDN keeps everything until you purge it, and visitors see a new release at most 5 minutes after the purge. Content-named files never need purging: a new build has new names, and the previous build's packs and base map pieces stay for pages still open on it.
 
 ## Costs
 

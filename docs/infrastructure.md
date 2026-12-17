@@ -69,19 +69,17 @@ Measured for Illinois alone: first push 2 min 20 s (2.4 GB), an unchanged re-pus
 
 ## Large files
 
+**No published site file may be over 128 MiB** (`MAX_FILE` in `pipeline/storage.py`; `push` refuses otherwise). CDNs only cache files up to a size (512 MB on Cloudflare's free plan), and a cache miss on a big file is slow and costly. Split anything bigger into content-named pieces, as `basemap.py` does. Caching is described in [cdn.md](cdn.md#after-each-pipeline-push).
+
 Anything too big for git (reference datasets, models, archives) goes in `gs://healthcare-mapping-prod-models`, never in the repo. Record in the repo what each object is and how it was produced.
 
-## Viewing the private website
+## Viewing the website
 
-```sh
-mise exec -- gcloud run services proxy web --region us-central1 --port 8080
-```
-
-then open http://localhost:8080. The proxy signs requests with your gcloud login; the service itself rejects anonymous requests (403). To give someone else access, add `user:their@email` to `web_viewers` and apply.
+The Cloud Run service is public: https://web-a7g4ud6ura-uc.a.run.app
 
 The site is `web/` (plain HTML/CSS/JS, no build step) at the site bucket's root, next to the `data/` and `basemap/` folders. After `pipeline push`, changes can take up to a minute to appear (the bucket mount caches file listings).
 
-The base map is self-hosted: `pipeline basemap` extracts the current hospital coverage's bounding box (continental US once every state is ingested) from Protomaps' daily OpenStreetMap build into one PMTiles archive (about 125 MB per state at zoom 14, so several GB once nationwide — a storage cost only, since a visitor's browser only downloads the tiles it renders, with HTTP range requests) plus fonts and icons, all served from the site bucket. The archive is kept whole in `data/out/_basemap_full/` and published cut into 128 MB pieces, `basemap/usa-{hash}-{nn}.bin`, listed in `basemap/usa.json`; `web/app.js` maps each read onto the pieces. The pieces exist because CDNs only cache files up to a size (512 MB on Cloudflare's free plan), and the hash in their names changes with each build, so a cache never mixes pieces of two builds. Upload the pieces before `usa.json`. No third-party tile service; refresh with `pipeline basemap --force` (monthly is plenty).
+The base map is self-hosted: `pipeline basemap` extracts the current hospital coverage's bounding box (continental US once every state is ingested) from Protomaps' daily OpenStreetMap build into one PMTiles archive (about 125 MB per state at zoom 14, so several GB once nationwide — a storage cost only, since a visitor's browser only downloads the tiles it renders, with HTTP range requests) plus fonts and icons, all served from the site bucket. The archive is kept whole in `data/out/_basemap_full/` and published cut into 128 MB pieces, `basemap/tiles/usa-{hash}-{nn}.bin`, listed in `basemap/usa.json`; `web/app.js` maps each read onto the pieces. The pieces exist because CDNs only cache files up to a size (512 MB on Cloudflare's free plan), and the hash in their names changes with each build, so a cache never mixes pieces of two builds. `push` uploads the pieces before `usa.json`, and the previous build's pieces are kept for pages still open on it. No third-party tile service; refresh with `pipeline basemap --force` (monthly is plenty).
 
 Before a public launch: review `docs/data-licensing.md`, then put the Bunny CDN in front (see [cdn.md](cdn.md)).
 

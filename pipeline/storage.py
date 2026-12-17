@@ -22,6 +22,15 @@ from . import paths
 
 
 MIRROR = ["--delete-unmatched-destination-objects"]  # deletions (stale outputs) propagate too
+# Caching (docs/infrastructure.md, "Caching"). Files with a content hash in their name never change: cached
+# forever everywhere. Everything else is cached for a year by a CDN (s-maxage), which the CDN purge after each
+# push clears, and for 5 minutes by browsers, which can't be purged. web/_config/nginx.conf sets the same
+# headers for the Cloud Run service, which ignores this object metadata.
+FOREVER = ["--cache-control", "public, max-age=31536000, immutable"]
+LONG = ["--cache-control", "public, max-age=300, s-maxage=31536000"]
+# Largest file the site may publish: CDNs only cache files up to a size (512 MB on Cloudflare's free plan),
+# and a cache miss on a big file is slow and costly. Bigger outputs must be split (see basemap.py).
+MAX_FILE = 128 * 1024 * 1024
 
 
 @dataclass
@@ -44,15 +53,19 @@ def trees() -> list[Tree]:
         # Price packs and metadata have content hashes in their names, so they never change once
         # published: cache them forever. The local copy keeps last build's files too (pack.py), so this
         # mirror leaves one previous generation in the bucket for pages still running on it.
-        Tree(paths.OUT / "pack", f"{site}/pack", [*MIRROR, "--cache-control", "public, max-age=31536000, immutable"], pull=False),
+        Tree(paths.OUT / "pack", f"{site}/pack", [*MIRROR, *FOREVER], pull=False),
         # The small shared files (hospitals, services index, ZIP centroids...). Copied, not mirrored.
-        Tree(paths.OUT / "data", f"{site}/data/", ["--cache-control", "public, max-age=3600"], pull=False, files="*.json"),
-        Tree(paths.OUT / "_basemap", f"{site}/basemap", MIRROR, pull=False),
-        # Says which pack files make up the current build: never cached, and after the packs it names.
-        Tree(paths.OUT / "manifest", f"{site}/manifest", [*MIRROR, "--cache-control", "no-store"], pull=False),
+        Tree(paths.OUT / "data", f"{site}/data/", LONG, pull=False, files="*.json"),
+        # Base map: content-named pieces first, then the list naming them (basemap.py keeps the previous
+        # build's pieces for pages still open on it). The whole archive, _basemap_full/, is never published.
+        Tree(paths.OUT / "_basemap" / "tiles", f"{site}/basemap/tiles", [*MIRROR, *FOREVER], pull=False),
+        Tree(paths.OUT / "_basemap" / "assets", f"{site}/basemap/assets", [*MIRROR, *LONG], pull=False),
+        Tree(paths.OUT / "_basemap", f"{site}/basemap/", LONG, pull=False, files="usa.json"),
+        # Says which pack files make up the current build: after the packs it names.
+        Tree(paths.OUT / "manifest", f"{site}/manifest", [*MIRROR, *LONG], pull=False),
         # The web app lives at the site bucket root, last, so the page only changes once everything it
         # reads is there.
-        Tree(paths.ROOT / "web", f"{site}/", ["--cache-control", "no-cache"], pull=False, files="*"),
+        Tree(paths.ROOT / "web", f"{site}/", LONG, pull=False, files="*"),
     ]
 
 
@@ -86,8 +99,22 @@ def qa_gate() -> None:
                          "then fix the cause or record the flag in config/qa_known.yaml and run qa again")
 
 
+def size_gate() -> None:
+    """Refuse to publish a site file over MAX_FILE."""
+    site = yaml.safe_load((paths.CONFIG / "gcp.yaml").read_text())["buckets"]["site"]
+    big = []
+    for t in trees():
+        if not t.remote.startswith(f"gs://{site}") or not t.local.exists():
+            continue
+        files = t.local.glob(t.files) if t.files else t.local.rglob("*")
+        big += [f"{p} ({p.stat().st_size / 2**20:,.0f} MiB)" for p in files if p.is_file() and p.stat().st_size > MAX_FILE]
+    if big:
+        raise SystemExit(f"push refused: site files over {MAX_FILE // 2**20} MiB (split them; see basemap.py):\n  " + "\n  ".join(big))
+
+
 def push(web: bool = True) -> None:
     qa_gate()
+    size_gate()
     for t in trees():
         if not (t.local.exists() and any(t.local.iterdir())):
             continue

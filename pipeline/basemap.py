@@ -1,7 +1,7 @@
 """Self-hosted base map: vector map tiles, fonts and icons for the website.
 
   out/_basemap_full/usa.pmtiles      map tiles nationwide (Protomaps build of OpenStreetMap), not published
-  out/_basemap/usa-{tag}-{nn}.bin    that archive cut into 128 MB pieces, which are published
+  out/_basemap/tiles/usa-{tag}-{nn}.bin  that archive cut into 128 MB pieces, which are published
   out/_basemap/usa.json              build info and the list of pieces, read by the site
   out/_basemap/assets/fonts/...      glyphs for map labels (Protomaps basemaps-assets)
   out/_basemap/assets/sprites/...    map icons
@@ -11,7 +11,8 @@ so there is no tile server and no third-party map service, and a visitor's brows
 downloads the tiles it actually renders regardless of the archive's total size. It is published
 in pieces because CDNs cache files only up to a size (512 MB on Cloudflare's free plan): web/app.js
 maps each byte range onto the pieces. {tag} changes with the archive's content, so a cache never
-mixes pieces from two builds. Tiles don't need rebuilding with every data run; `--force` refreshes
+mixes pieces from two builds, and the pieces can be cached forever. The previous build's pieces are
+kept too, for pages still open on it. Tiles don't need rebuilding with every data run; `--force` refreshes
 them (monthly is plenty).
 """
 
@@ -44,15 +45,17 @@ def latest_build(client: httpx.Client) -> str:
     raise SystemExit("no Protomaps planet build found in the last 10 days")
 
 
-def split(tiles, out, info: dict) -> dict:
-    """Cut the archive into CHUNK-sized pieces named by its content, and drop pieces of earlier builds."""
+def split(tiles, out, info: dict, previous: list[str]) -> dict:
+    """Cut the archive into CHUNK-sized pieces named by its content. Keeps the `previous` build's pieces
+    (pages still open on it) and drops older ones."""
     digest = hashlib.sha256()
     with tiles.open("rb") as f:
         for block in iter(lambda: f.read(1 << 24), b""):
             digest.update(block)
     tag = digest.hexdigest()[:12]
     size = tiles.stat().st_size
-    parts = [f"usa-{tag}-{i:02d}.bin" for i in range((size + CHUNK - 1) // CHUNK)]
+    parts = [f"tiles/usa-{tag}-{i:02d}.bin" for i in range((size + CHUNK - 1) // CHUNK)]
+    paths.ensure(out / "tiles")
     with tiles.open("rb") as f:
         for name in parts:
             data = f.read(CHUNK)
@@ -61,8 +64,9 @@ def split(tiles, out, info: dict) -> dict:
                 tmp = dest.with_suffix(".tmp")
                 tmp.write_bytes(data)
                 tmp.replace(dest)
-    for old in out.glob("usa-*.bin"):
-        if old.name not in parts:
+    keep = set(parts) | set(previous)
+    for old in [*out.glob("usa-*.bin"), *out.glob("tiles/usa-*.bin")]:
+        if old.relative_to(out).as_posix() not in keep:
             old.unlink()
     return {**info, "size": size, "chunk": CHUNK, "parts": parts}
 
@@ -82,6 +86,7 @@ def run(force: bool = False) -> None:
     with httpx.Client(follow_redirects=True, timeout=120) as client:
         if force or not tiles.exists():
             build = latest_build(client)
+            # This archive is a local file (never published), so it may be any size.
             pmtiles = shutil.which("pmtiles")
             if not pmtiles:
                 raise SystemExit("pmtiles CLI not found; run inside `mise exec --`")
@@ -90,8 +95,9 @@ def run(force: bool = False) -> None:
                             f"--bbox={bbox}", f"--maxzoom={MAX_ZOOM}"], check=True)
             tmp.replace(tiles)
             info = {"planet_build": build, "bbox": bbox, "maxzoom": MAX_ZOOM}
-        if force or "parts" not in info or not all((out / p).exists() for p in info["parts"]):
-            info = split(tiles, out, {k: info.get(k) for k in ("planet_build", "bbox", "maxzoom")})
+        if force or not all(p.startswith("tiles/") and (out / p).exists() for p in info.get("parts") or [""]):
+            previous = [p for p in info.get("parts", []) if p.startswith("tiles/")]
+            info = split(tiles, out, {k: info.get(k) for k in ("planet_build", "bbox", "maxzoom")}, previous)
             manifest.write_text(json.dumps(info))
         assets = out / "assets"
         if force or not assets.exists():
