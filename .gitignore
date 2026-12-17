@@ -12,3 +12,9 @@ __pycache__/
 # Local tooling and Terraform plan files (a plan can embed state; never commit one)
 .rtk/
 infra/terraform/tfplan
+
+# Raw price files dropped at the repo root belong in the raw bucket, never in git
+/*.csv
+/*.json.gz
+.DS_Store
+.claude/

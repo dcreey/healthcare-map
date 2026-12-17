@@ -48,7 +48,7 @@ Always review the plan before applying. State lives in `gs://healthcare-mapping-
 | `healthcare-mapping-prod-site` | Static output for the website, unioned nationwide across every ingested region and published under `data/`: `data/index.json`, `codes.json`, `hospitals.json`, `zip3.json`, and the prices as packs: `pack/{cpt,hcpcs,core}/{zip3}-{part}-{hash}.bin` (at most ~64 MB each, read by byte range so the browser only fetches hospitals near what it's looking at), `pack/meta/` and `manifest/packs.json` (see `pipeline/pack.py`). About 3,000 files nationwide, instead of ~17M loose shards. Private until `site_public = true`. |
 | `healthcare-mapping-prod-models` | Large artifacts that don't belong in git (reference datasets, models, archives). Versioned. |
 | `pipeline@healthcare-mapping-prod.iam.gserviceaccount.com` | Identity for future scheduled runs; object admin on the four buckets. No keys are created. |
-| Cloud Run service `web` | The private website: stock `nginx` image with the site bucket mounted read-only. No container build; publishing is `pipeline push`. Only `web_viewers` (default: dcreey@gmail.com) may invoke it. Its identity `web-site@` can only read the site bucket. |
+| Cloud Run service `web` | The website (public, behind Cloudflare): stock `nginx` image with the site bucket mounted read-only. No container build; publishing is `pipeline push`. Only `web_viewers` (default: dcreey@gmail.com) may invoke it. Its identity `web-site@` can only read the site bucket. |
 | APIs | Storage, IAM, Cloud Resource Manager, Cloud Run |
 
 The bucket names are mirrored in [`config/gcp.yaml`](../config/gcp.yaml), which the pipeline reads. Change Terraform first, then that file.

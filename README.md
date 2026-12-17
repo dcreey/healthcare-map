@@ -14,7 +14,7 @@ mise exec -- uv run pipeline estimate --metro chicago  # storage estimate per st
 
 `hospitals`/`discover`/`ingest`/`medicare` collect one region (`--metro`, a `config/metros/*.yaml` config) at a time; `quality`/`build`/`basemap` run nationwide, over every region collected so far (`staged/*/`), so the site is always one unified dataset rather than a picker of separate regions.
 
-The website is in `web/` (static; reads the JSON in `data/out/data/`). A private version runs on Cloud Run: `mise exec -- gcloud run services proxy web --region us-central1 --port 8080`, then open http://localhost:8080.
+The website is in `web/` (static; reads the JSON in `data/out/data/`). It's live at https://medical-costs.usefulailab.org (Cloudflare in front of Cloud Run; see `docs/cdn.md`).
 
 Cloud resources (GCS buckets, Cloud Run, service accounts) are managed with Terraform; see [docs/infrastructure.md](docs/infrastructure.md). What we can publish (CPT codes are AMA-copyrighted) is in [docs/data-licensing.md](docs/data-licensing.md).
 
