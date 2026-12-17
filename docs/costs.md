@@ -1,0 +1,61 @@
+# What it costs to run: all 50 states, one year
+
+An estimate, made December 2026, for running the full site: every state, prices refreshed once a month, with modest traffic, served through the Bunny CDN described in [cdn.md](cdn.md). The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
+
+It covers running costs only. **It does not include anyone's time.**
+
+## Result
+
+| Item | Per month | One year |
+| --- | --- | --- |
+| Monthly price update (cloud machine for about 2 days) | $7 | $84 |
+| Storage (site files, working data, backups) | $3 | $36 |
+| Refilling the CDN after each update | $8 | $96 |
+| Serving visitors through the CDN | $5 | $60 |
+| **Running total** | **$23** | **$276** |
+| First full national run (once) | | $20 |
+| Buffer for failed runs and traffic spikes (about 25%) | | $75 |
+| **Funding goal, one year** | | **about $400** |
+
+## Assumptions and working
+
+**Scale.** The early version covers 5 states (Illinois, Ohio, Florida, California, Pennsylvania), about 30% of the US population. Measured in December 2026: site files 7.9 GB (6.6 GB of price packs, 1.5 GB of base map), working data 6.3 GB. Scaled to the whole country, and in line with `pipeline estimate`: about 30 GB of site files and 55 GB of working data. A full run downloads about 2 TB of hospital files.
+
+**Monthly price update: $7.** One run a month on the pipeline VM ([pipeline-vm.md](pipeline-vm.md)), assumed to take 2 days:
+- e2-standard-8 Spot at about $0.08 an hour × 48 hours = $3.84
+- 400 GB balanced disk at $0.10 per GB-month, for 48 of 730 hours = $2.63
+- Downloads from hospitals and traffic to buckets in the same region are free.
+
+If a full run takes longer, or Spot machines keep being stopped, a standard machine costs about $0.27 an hour, roughly 3× as much. That is the biggest unknown here.
+
+**Storage: $3.** About 140 GB in Standard storage at $0.020 per GB-month:
+- 30 GB of site files
+- 25 GB for the previous build's packs, kept for pages still open on it
+- 55 GB of working data
+- about 30 GB of overwritten versions, which are kept for 14 days
+
+The bucket operations from `push` add only pennies.
+
+**Refilling the CDN: $8.** Most price packs change every month, so after each update Bunny fetches the new files from Google once. Google bills that at internet egress rates, about $0.12/GB. The estimate assumes 30–100 GB a month (one fill per file with Bunny's Origin Shield, more without it), about $8 in the middle. Google's free tier may cover the first 100 GB a month, which would make this close to $0.
+
+**Serving visitors: $5.** "Modest traffic" here means 50,000 visits a month. One visit loads about 10 MB of map tiles and pieces of price files, so 500 GB a month in total. Bunny's Standard network charges $0.01/GB in North America, so about $5.
+- At 10× the traffic, this line becomes about $50 a month.
+- Visitors outside North America and Europe cost 3–6× as much per GB.
+
+**First full national run: $20.** The first run downloads and parses every hospital in all 50 states from scratch. Assumed to take about 5 days on the same machine. Later runs re-read only files that changed.
+
+**Buffer: $75.** About 25% on top, for re-runs after a failed quality check, a month with more visitors, and price changes.
+
+## Not included
+
+- **The domain (usefulailab.org):** about $11 a year, shared by every project on the site.
+- **People's time:** building, reviewing quality flags, and answering corrections.
+- **Wait-time and quality data:** planned from public sources and built in the same monthly run, so very little extra cost is expected. If a source charges for its data, this estimate changes.
+- **Live AI in search:** matching everyday words to billing codes is planned to be worked out during the monthly run, at no cost per visitor. Calling an AI model on every search would be a new cost.
+
+## Prices used
+
+- Google Cloud (us-central1): Spot e2-standard-8, balanced persistent disk, Standard storage, internet egress.
+- Bunny CDN: Standard network pricing.
+
+Check both again before quoting these numbers anywhere. They change.
