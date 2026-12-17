@@ -15,7 +15,10 @@ It covers running costs only. **It does not include anyone's time.**
 | **Running total** | **$23** | **$276** |
 | First full national run (once) | | $20 |
 | Buffer for failed runs and traffic spikes (about 25%) | | $75 |
-| **Funding goal, one year** | | **about $400** |
+| Subtotal | | $371 |
+| Margin for error (25% of the subtotal) | | $93 |
+| **Estimated total** | | **$464** |
+| **Funding goal, one year (rounded up)** | | **$500** |
 
 ## Assumptions and working
 
@@ -44,7 +47,9 @@ The bucket operations from `push` add only pennies.
 
 **First full national run: $20.** The first run downloads and parses every hospital in all 50 states from scratch. Assumed to take about 5 days on the same machine. Later runs re-read only files that changed.
 
-**Buffer: $75.** About 25% on top, for re-runs after a failed quality check, a month with more visitors, and price changes.
+**Buffer: $75.** About 25% of the running total, for re-runs after a failed quality check, a month with more visitors, and price changes.
+
+**Margin for error: $93.** A further 25% on the subtotal, because the whole estimate is scaled up from 5 states and nobody has timed a full national run yet. Together with the buffer, the goal is about 1.8× the running total.
 
 ## Not included
 
