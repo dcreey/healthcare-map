@@ -15,7 +15,7 @@ The lowest cost we found that isn't Cloudflare, with no monthly fee:
 | Firebase Hosting → Cloud Run | none | first 10 GB free, then $0.15 |
 | Serving straight from the bucket | none | ~$0.12 (Cloud Storage internet egress) |
 
-Bunny also fully supports HTTP range requests, which the map depends on (`basemap/usa.pmtiles` and the `pack/*.bin` price files are read in pieces).
+Bunny also fully supports HTTP range requests, which the map depends on (the base map pieces `basemap/usa-*.bin` and the `pack/*.bin` price files are read in small ranges).
 
 Google only bills when Bunny fetches a file it doesn't have yet (a cache fill), at Cloud Storage's internet egress rate. Packs are named by content hash and cached for a year, so each one is fetched about once per Bunny region.
 
@@ -42,7 +42,7 @@ Anyone who learns the bucket name can also download straight from Google, which 
    - Cache expiration time: **Respect origin Cache-Control**. `pipeline push` sets it per file (see `pipeline/storage.py`).
    - **Smart Cache: off.** It never caches JSON, which is most of the data.
    - Browser cache expiration: **match server cache expiration**.
-   - Turn on **Optimize for large object delivery** (labelled "Optimize for video delivery" in some places). It caches `usa.pmtiles` and the price packs in chunks, so a range request doesn't pull the whole file.
+   - Turn on **Optimize for large object delivery** (labelled "Optimize for video delivery" in some places). It caches the base map pieces and the price packs in chunks, so a range request doesn't pull a whole file.
 4. **Caching → Compression:** make sure gzip/Brotli compression is on. The bucket stores files uncompressed, and the JSON shrinks by about 80%.
 5. **Edge rules**
    - **Home page.**
@@ -73,7 +73,7 @@ Anyone who learns the bucket name can also download straight from Google, which 
 ```sh
 curl -sI https://medical-costs.usefulailab.org/ | head -5                    # 200, text/html
 curl -sI https://medical-costs.usefulailab.org/data/index.json | grep -i -E 'cache-control|cdn-cache'
-curl -s -r 0-99 -o /dev/null -w '%{http_code}\n' https://medical-costs.usefulailab.org/basemap/usa.pmtiles   # 206
+curl -s -r 0-99 -o /dev/null -w '%{http_code}\n' https://medical-costs.usefulailab.org/basemap/$(curl -s https://medical-costs.usefulailab.org/basemap/usa.json | jq -r '.parts[0]')   # 206
 ```
 
 Run the second command twice. The second response should show `CDN-Cache: HIT`.

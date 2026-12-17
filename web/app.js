@@ -2237,8 +2237,45 @@ function openCard(ccn) {
 
 // --- map -----------------------------------------------------------------------------
 //
-// Self-hosted base map: vector tiles in basemap/{metro}.pmtiles (read with HTTP range
-// requests), fonts and icons in basemap/assets. Hospitals are one GeoJSON layer.
+// Self-hosted base map: vector tiles in one PMTiles archive, published in pieces (see
+// SplitSource), fonts and icons in basemap/assets. Hospitals are one GeoJSON layer.
+
+/** Reads the base map archive's byte ranges from its pieces. The archive is cut into fixed-size
+ *  pieces (basemap/usa.json lists them; see pipeline/basemap.py) because CDNs only cache files up
+ *  to a size, so each read maps onto one piece, or two when it crosses a boundary, with HTTP
+ *  range requests. Returns no ETag: each piece has its own, and pmtiles would read a different
+ *  one as the archive changing. Piece names change with the archive, so caches can't mix builds.
+ *  Falls back to the single basemap/usa.pmtiles of the earlier layout if usa.json has no pieces. */
+class SplitSource {
+  constructor(base) {
+    this.base = base;
+    this.key = base + "usa.pmtiles";
+    this.manifest = fetch(base + "usa.json", { cache: "no-cache" })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+  }
+  getKey() { return this.key; }
+  async getBytes(offset, length, signal) {
+    const m = await this.manifest;
+    if (!m?.parts) return (this.single ??= new pmtiles.FetchSource(this.key)).getBytes(offset, length, signal);
+    const end = Math.min(offset + length, m.size);
+    const out = new Uint8Array(Math.max(0, end - offset));
+    const reads = [];
+    for (let pos = offset; pos < end;) {
+      const i = Math.floor(pos / m.chunk), start = pos - i * m.chunk;
+      const n = Math.min(end - pos, m.chunk - start), at = pos - offset;
+      reads.push(fetch(this.base + m.parts[i], { headers: { Range: `bytes=${start}-${start + n - 1}` }, signal })
+        .then(async (r) => {
+          if (!r.ok) throw new Error(`base map ${m.parts[i]}: HTTP ${r.status}`);
+          const buf = new Uint8Array(await r.arrayBuffer());
+          out.set(r.status === 206 ? buf : buf.subarray(start, start + n), at); // 200: the server ignored Range
+        }));
+      pos += n;
+    }
+    await Promise.all(reads);
+    return { data: out.buffer };
+  }
+}
 
 const BAND_COLORS = { low: "#1b9e77", mid: "#e6a117", high: "#d95f3b", none: "#9aa4b2" };
 const DEFAULT_VIEW = { center: [-98.5, 39.8], zoom: 3.3 }; // whole US: fallback if there's no data yet
@@ -2283,6 +2320,8 @@ function initMap(initialView) {
   const protocol = new pmtiles.Protocol();
   maplibregl.addProtocol("pmtiles", protocol.tile);
   const base = new URL("basemap/", location.href).href;
+  const tiles = new SplitSource(base);
+  protocol.add(new pmtiles.PMTiles(tiles));
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   const view = initialView || DEFAULT_VIEW;
   state.map = new maplibregl.Map({
@@ -2296,7 +2335,7 @@ function initMap(initialView) {
       sources: {
         protomaps: {
           type: "vector",
-          url: `pmtiles://${base}usa.pmtiles`,
+          url: `pmtiles://${tiles.getKey()}`,
           attribution: '<a href="https://protomaps.com">Protomaps</a> © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
         },
       },
