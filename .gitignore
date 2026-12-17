@@ -18,3 +18,6 @@ infra/terraform/tfplan
 /*.json.gz
 .DS_Store
 .claude/
+
+# Origin secret for Cloudflare (lives only in the site bucket)
+web/_config/origin-auth.conf
