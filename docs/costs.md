@@ -1,8 +1,8 @@
-# What it costs to run: all 50 states, one year
+# What it costs to finish and run: all 50 states, one year
 
 An estimate, made December 2026, for running the full site: every state, prices refreshed once a month, with modest traffic, served through the Bunny CDN described in [cdn.md](cdn.md). The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
 
-It covers running costs and the AI used to build it. **It does not include anyone's time.**
+It covers running costs, plus the one-time cost of finishing the build with AI coding help. **It does not include anyone's time.**
 
 ## Result
 
@@ -12,15 +12,39 @@ It covers running costs and the AI used to build it. **It does not include anyon
 | Storage (site files, working data, backups) | $3 | $36 |
 | Refilling the CDN after each update | $8 | $96 |
 | Serving visitors through the CDN | $5 | $60 |
-| AI help writing the code (Claude Pro plan) | $20 | $240 |
-| **Running total** | **$43** | **$516** |
+| **Running total** | **$23** | **$276** |
 | First full national run (once) | | $20 |
 | AI matching everyday words to billing codes (once) | | $20 |
-| Buffer for failed runs and traffic spikes (about 25%) | | $139 |
-| Subtotal | | $695 |
-| Margin for error (25% of the subtotal) | | $174 |
-| **Estimated total** | | **$869** |
-| **Funding goal, one year (rounded up)** | | **$900** |
+| AI coding help while building the rest: Claude Pro plan for 2 months (once) | | $40 |
+| Buffer for failed runs and traffic spikes (about 25%) | | $89 |
+| Subtotal | | $445 |
+| Margin for error (25% of the subtotal) | | $111 |
+| **Estimated total** | | **$556** |
+| **Funding goal, one year (rounded up)** | | **$600** |
+
+## Building the rest (one time)
+
+Measured from git history and the Claude Code session logs for this repo:
+
+| | So far | Still to build (estimate) |
+| --- | --- | --- |
+| Time | about 50 active hours over 10 working days, Sep 23 to Oct 20, 2026; 67 commits, about 18,000 lines | about 100 hours over 2 months, part-time |
+| AI tokens | about 1.05 billion, 98% of them cached re-reads of the code and conversation (Claude Sonnet 5 and 5.5) | about 2 billion |
+| Value at pay-as-you-go API prices | about $175–200 | about $400 |
+| Actual cost | covered by a Claude Pro plan ($20 a month) | the Pro plan for 2 months, $40 |
+
+**What's left to build:**
+- All 50 states, and reviewing each state's quality flags.
+- Wait-time and quality signals: finding public sources, adding them to the pipeline, and showing them next to prices.
+- Searching in everyday words, in English and Spanish.
+- Testing with 10–15 people.
+- The public CDN setup, and getting ready for launch.
+
+That's roughly twice the work done so far, at about the same pace (about 5 hours a working day).
+
+**How the tokens were counted:** each logged response's token usage, counted once per response. Priced at Claude Sonnet 5.5 rates ($2 per million input tokens, $10 per million output, $2.50–4 per million for cache writes, $0.10 per million for cache reads).
+
+Pro plan limits can stretch the calendar time, not the cost. If the work hits the limits often, the Max plan costs $100 a month.
 
 ## Assumptions and working
 
@@ -49,13 +73,11 @@ The bucket operations from `push` add only pennies.
 
 **First full national run: $20.** The first run downloads and parses every hospital in all 50 states from scratch. Assumed to take about 5 days on the same machine. Later runs re-read only files that changed.
 
-**AI help writing the code: $20 a month.** Claude wrote almost all of the code (66 of 67 changes) on the Claude Pro plan, and that has been enough so far. The plan is shared with the site's other projects, so if more than one project is funded, this line is counted only once.
-
 **Matching everyday words to billing codes: $20, once.** The planned search turns phrases like "having a baby" into billing codes. That matching is worked out ahead of time, during a build, not on every search: about 2,000 common phrases at a few thousand tokens each with a capable Claude model, then kept. New phrases are added in later monthly runs for pennies.
 
-**Buffer: $139.** About 25% of the running total plus the one-time items, for re-runs after a failed quality check, a month with more visitors, and price changes.
+**Buffer: $89.** About 25% of the running total plus the one-time items, for re-runs after a failed quality check, a month with more visitors, and price changes.
 
-**Margin for error: $93.** A further 25% on the subtotal, because the whole estimate is scaled up from 5 states and nobody has timed a full national run yet. Together with the buffer, the goal is about 1.7× the running total.
+**Margin for error: $111.** A further 25% on the subtotal, because the whole estimate is scaled up from 5 states and nobody has timed a full national run yet. 
 
 ## Not included
 
@@ -68,6 +90,6 @@ The bucket operations from `push` add only pennies.
 
 - Google Cloud (us-central1): Spot e2-standard-8, balanced persistent disk, Standard storage, internet egress.
 - Bunny CDN: Standard network pricing.
-- Anthropic: Claude Pro plan at $20 a month; Claude API prices for the one-time matching.
+- Anthropic: Claude Pro plan at $20 a month; Claude Sonnet 5.5 API prices for the token values and the one-time matching.
 
 Check them again before quoting these numbers anywhere. They change.
