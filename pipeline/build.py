@@ -199,29 +199,42 @@ def staged_regions() -> list[Path]:
 def load_files(con) -> None:
     """file_id -> hospital(s) and source info, unioned across regions and deduped by CCN."""
     idx = con.execute(f"""
-        select mrf_url, ccn, any_value(last_updated_on) as last_updated_on, any_value(source_page_url) as source_page_url
+        select mrf_url, ccn, max(last_updated_on) as last_updated_on, max(source_page_url) as source_page_url
         from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200 group by all""").fetchall()
     con.execute("create table files (file_id varchar, ccn varchar, mrf_url varchar, last_updated_on varchar, source_page_url varchar)")
     con.executemany("insert into files values (?, ?, ?, ?, ?)", [(file_id(u), c, u, iso_date(d), s) for u, c, d, s in idx])
 
 
-def stage_rates(con, regions: list[Path]) -> tuple[int, int]:
+def rates_version() -> str:
+    """What the rates files are built with: change the SQL, the date parsing or the payer rules and they are all rebuilt."""
+    return hashlib.sha1((RATES_SQL + inspect.getsource(iso_date) + (paths.CONFIG / "payers.yaml").read_text()).encode()).hexdigest()
+
+
+def charge_identity(charges: Path) -> list:
+    """What a charges file is, from its meta (the server's validators, the parser version and the row count), the same on any
+    machine: a cache keyed on this survives being restored from the bucket, where file modified times do not."""
+    meta_file = charges.with_name(charges.stem + ".meta.json")
+    meta = json.loads(meta_file.read_text()) if meta_file.exists() else {}
+    return [meta.get(k) for k in ("etag", "last_modified", "content_length", "parser_version", "rows", "payload_bytes", "last_updated_on")]
+
+
+def stage_rates(con, regions: list[Path], only: set[str] | None = None) -> tuple[int, int]:
     """Row-level dataset, one Parquet per source file (staged/{region}/rates/), rebuilt from the region's charges
     where they changed. Needs the `files` table. Also used by `pipeline qa` after an ingest with no build.
-    Returns (files rebuilt, regions with charges)."""
-    glob = ",".join(f"'{r}/charges/*.parquet'" for r in regions)
+    `only`: build just these files (ids), the ones whose hospitals changed; None for all. Returns (files rebuilt, regions with
+    charges)."""
+    glob = ",".join(f"'{p}'" for r in regions for p in sorted((r / "charges").glob("*.parquet")) if only is None or p.stem in only) or "''"
     # Payer normalization on distinct names only (~1.5k pairs, not 50M rows).
     insurers, products = load_payer_rules()
-    pairs = con.execute(f"select distinct payer_name, plan_name from read_parquet([{glob}], union_by_name = true) "
-                        "where payer_name is not null").fetchall()
+    pairs = [] if glob == "''" else con.execute(f"select distinct payer_name, plan_name from read_parquet([{glob}], union_by_name = true) "
+                                              "where payer_name is not null").fetchall()
     con.execute("create or replace table payers (payer_name varchar, plan_name varchar, insurer varchar, product varchar)")
     con.executemany("insert into payers values (?, ?, ?, ?)",
                     [(p, q, *classify_payer(p, q, insurers, products)) for p, q in pairs])
 
     # Only files whose charges (or the payer rules) changed are rebuilt. Written per region (that's where
     # `ingest` put the charges), deduped by file_id by the caller since two regions can share a file.
-    version = hashlib.sha1((RATES_SQL + inspect.getsource(iso_date)
-                            + (paths.CONFIG / "payers.yaml").read_text()).encode()).hexdigest()
+    version = rates_version()
     con.execute("set threads = 4")  # per-file sort + zstd 9 is CPU-bound and bounded in memory
     rebuilt, n_regions = 0, 0
     for region in regions:
@@ -240,6 +253,8 @@ def stage_rates(con, regions: list[Path]) -> tuple[int, int]:
             if stale.stem not in live:
                 stale.unlink()
         for cf in charge_files:
+            if only is not None and cf.stem not in only:
+                continue
             dest = rates_dir / cf.name
             if dest.exists() and dest.stat().st_size > 0 and dest.stat().st_mtime > cf.stat().st_mtime:
                 # Up to date, unless an earlier run left it empty while the charges have rows (a file replaced mid-run).
@@ -290,25 +305,23 @@ def run() -> None:
     con.execute("create table ccn_zip3 as select ccn, left(zip, 3) as zip3 from hospitals")
 
     load_files(con)
-    rebuilt, n_regions = stage_rates(con, regions)
-    lap('rates')
-
-    # Hospitals are aggregated a few at a time (see code_hosp batches), so each step is small enough
-    # to run in parallel; temp spill is capped explicitly instead of defaulting to all free disk.
-    con.execute("set threads = 4")
-    con.execute("set max_temp_directory_size = '40GB'")
-    # One rates file per file_id nationwide: a file ingested under two regions is byte-identical
-    # in both, so take the first copy rather than double-count its rows.
-    rate_files: dict[str, Path] = {}
+    # Which hospitals need aggregating again is decided from what their charges files are (portable), before any rates exist:
+    # the rates are derived, and only built, below, for the hospitals that changed.
+    file_ccns: dict[str, set[str]] = {}
+    for fid, ccn in con.execute("select file_id, ccn from files").fetchall():
+        file_ccns.setdefault(fid, set()).add(ccn)
+    # One charges file per file_id nationwide: a file ingested under two regions is byte-identical in both.
+    charge_files: dict[str, Path] = {}
     for region in regions:
-        for p in sorted((region / "rates").glob("*.parquet")):
-            rate_files.setdefault(p.stem, p)
-    rates_sql = "[" + ",".join(f"'{p}'" for p in rate_files.values()) + "]"
-    n_rates = con.execute(f"select count(*) from read_parquet({rates_sql})").fetchone()[0]
-    size = sum(p.stat().st_size for p in rate_files.values())
-    print(f"rates: rebuilt {rebuilt} files across {n_regions} regions; {len(rate_files):,} unique files, "
-          f"{n_rates:,} rows, {size / 1e6:,.0f} MB")
-
+        for p in sorted((region / "charges").glob("*.parquet")):
+            charge_files.setdefault(p.stem, p)
+    ccn_charges: dict[str, list[str]] = {}
+    for fid, path in charge_files.items():
+        for ccn in file_ccns.get(fid, set()):
+            ccn_charges.setdefault(ccn, []).append(f"{fid}:{charge_identity(path)}")
+    rv = rates_version()
+    medicare_file = paths.NATIONAL / "medicare_inpatient.parquet"
+    medicare_id = hashlib.sha1(medicare_file.read_bytes()).hexdigest() if medicare_file.exists() else ""
     # --- per code, per hospital -------------------------------------------------------
     # Only priced public codes; modifiers are kept out of the headline (a modifier changes the service).
     medicare_file = paths.NATIONAL / "medicare_inpatient.parquet"
@@ -395,9 +408,15 @@ def run() -> None:
                  max(rate) filter (priced) as neg_max,
                  median(lo) filter (priced) as neg_lo,
                  median(hi) filter (priced) as neg_hi,
-                 any_value(source_date) as source_date,
-                 mode(description) as hospital_label  -- the hospital's own wording for this code
+                 max(source_date) as source_date
           from rv group by all
+        ),
+        -- The hospital's own wording for this code: its most common, and on a tie the alphabetically first, so a rebuild
+        -- gives the same text (mode() and any_value() pick whichever row a thread meets first).
+        lab as (
+          select ccn, code_type, code, setting_ as setting, billing, variant, description as hospital_label from (
+            select ccn, code_type, code, setting_, billing, variant, description, count(*) as n from rv group by all)
+          qualify row_number() over (partition by ccn, code_type, code, setting_, billing, variant order by n desc, description) = 1
         ),
         by_insurer as (
           select code_type, code, ccn, setting, billing, variant,
@@ -426,9 +445,10 @@ def run() -> None:
         )
         select b.* replace (coalesce(b.cash, b.self_pay_rate) as cash),
                case when b.cash is null and b.self_pay_rate is not null then 'self_pay' end as cash_src,
-               p.products, p.product_range, i.insurers, i.insurer_range, nc.non_contracted,
+               lab.hospital_label, p.products, p.product_range, i.insurers, i.insurer_range, nc.non_contracted,
                m.avg_total_payment as medicare_avg, m.discharges as medicare_n, m.data_year as medicare_year
         from base b
+        left join lab using (code_type, code, ccn, setting, billing, variant)
         left join by_product p using (code_type, code, ccn, setting, billing, variant)
         left join by_insurer i using (code_type, code, ccn, setting, billing, variant)
         left join by_non_contracted nc using (code_type, code, ccn, setting, billing, variant)
@@ -438,48 +458,55 @@ def run() -> None:
     # The aggregation sorts and groups hundreds of millions of rows, spilling tens of GB of temp
     # files when run in one go. Every result row is keyed by hospital, so building a few hospitals
     # at a time gives identical output while spilling only a fraction as much.
-    file_ccns: dict[str, set[str]] = {}
-    for fid, ccn in con.execute("select file_id, ccn from files").fetchall():
-        file_ccns.setdefault(fid, set()).add(ccn)
-    ccn_bytes: dict[str, float] = {}
-    for fid, path in rate_files.items():
-        linked = file_ccns.get(fid, set())
-        for ccn in linked:
-            ccn_bytes[ccn] = ccn_bytes.get(ccn, 0) + path.stat().st_size / len(linked)
     # 0.4 GB of rates per batch needed about 12 GB; the memory limit is a share of RAM now, so the batches shrink with it.
     batch_cap = 0.4e9 * min(1.0, resources.RAM * resources.BUILD_SHARE / 12e9)
-    # A hospital's rows depend only on its own rate files, the query, the variant rules and the Medicare table, so each hospital's
-    # result is kept (staged/_build/code_hosp/{ccn}.parquet) under a fingerprint of those inputs. A build re-aggregates only the
-    # hospitals whose files changed: a monthly refresh touches a fraction of them, and adding a state touches only its own.
+    # A hospital's rows depend only on its own charges files, the query, the variant rules, the payer rules and the Medicare table,
+    # so each hospital's result is kept (staged/_build/code_hosp/{ccn}.parquet) under a fingerprint of those inputs, made of what
+    # the charges files are (not where or when they were written). A build re-aggregates only the hospitals whose files changed: a
+    # monthly refresh touches a fraction of them, and adding a state touches only its own.
     cache_dir = paths.ensure(paths.STAGED / "_build" / "code_hosp")
-    medicare_stat = (lambda st: f"{st.st_size}:{st.st_mtime_ns}")(medicare_file.stat()) if medicare_file.exists() else ""
-    query_version = hashlib.sha1((code_hosp_query + repr(VARIANT_DIMS) + medicare_stat).encode()).hexdigest()[:16]
-    ccn_files: dict[str, list[str]] = {}
-    for fid, path in rate_files.items():
-        for ccn in file_ccns.get(fid, set()):
-            ccn_files.setdefault(ccn, []).append(f"{fid}:{path.stat().st_size}:{path.stat().st_mtime_ns}")
+    query_version = hashlib.sha1((code_hosp_query + repr(VARIANT_DIMS) + medicare_id + rv).encode()).hexdigest()[:16]
 
     def fingerprint(ccn: str) -> str:
-        return hashlib.sha1((query_version + "|" + "|".join(sorted(ccn_files.get(ccn, [])))).encode()).hexdigest()
+        return hashlib.sha1((query_version + "|" + "|".join(sorted(ccn_charges.get(ccn, [])))).encode()).hexdigest()
 
+    all_ccns = set(ccn_charges)
     HOSP_FP.clear()
-    HOSP_FP.update({ccn: fingerprint(ccn) for ccn in ccn_bytes})
+    HOSP_FP.update({ccn: fingerprint(ccn) for ccn in all_ccns})
 
     stale = []
-    for ccn in ccn_bytes:
+    for ccn in sorted(all_ccns):
         key_file, data_file = cache_dir / f"{ccn}.key", cache_dir / f"{ccn}.parquet"
         if not (data_file.exists() and key_file.exists() and key_file.read_text() == fingerprint(ccn)):
             stale.append(ccn)
     for old in cache_dir.glob("*.parquet"):   # a hospital no longer in the build
-        if old.stem not in ccn_bytes:
+        if old.stem not in all_ccns:
             old.unlink()
             (cache_dir / f"{old.stem}.key").unlink(missing_ok=True)
-    print(f"code_hosp: {len(ccn_bytes) - len(stale)} hospitals unchanged since the last build, {len(stale)} to aggregate", flush=True)
+    print(f"code_hosp: {len(all_ccns) - len(stale)} hospitals unchanged since the last build, {len(stale)} to aggregate", flush=True)
+
+    # The rates are derived from the charges and only needed for the hospitals being aggregated: build just those.
+    stale_set = set(stale)
+    stale_fids = {fid for fid in charge_files if file_ccns.get(fid, set()) & stale_set}
+    rebuilt, n_regions = stage_rates(con, regions, only=stale_fids)
+    lap('rates')
+    rate_files: dict[str, Path] = {}
+    for region in regions:
+        for fid in stale_fids:
+            if (region / "rates" / f"{fid}.parquet").exists():
+                rate_files.setdefault(fid, region / "rates" / f"{fid}.parquet")
+    ccn_bytes: dict[str, float] = {}
+    for fid, path in rate_files.items():
+        linked = file_ccns.get(fid, set())
+        for ccn in linked & stale_set:
+            ccn_bytes[ccn] = ccn_bytes.get(ccn, 0) + path.stat().st_size / len(linked)
+    print(f"rates: built {rebuilt} files across {n_regions} regions; {len(rate_files):,} files for {len(stale)} hospitals to aggregate, "
+          f"{sum(p.stat().st_size for p in rate_files.values()) / 1e6:,.0f} MB", flush=True)
 
     batches: list[list[str]] = []
     batch_bytes: list[float] = []
-    for ccn in sorted(stale, key=lambda c: -ccn_bytes[c]):
-        nbytes = ccn_bytes[ccn]
+    for ccn in sorted(stale, key=lambda c: -ccn_bytes.get(c, 0)):
+        nbytes = ccn_bytes.get(ccn, 0)
         for i, used in enumerate(batch_bytes):
             if used + nbytes <= batch_cap and len(batches[i]) < 40:
                 batches[i].append(ccn); batch_bytes[i] += nbytes
@@ -505,7 +532,7 @@ def run() -> None:
             (cache_dir / f"{ccn}.key").write_text(fingerprint(ccn))
         print(f"code_hosp: batch {n}/{len(batches)} ({len(ccns)} hospitals)", flush=True)
     con.execute("drop table if exists code_hosp_batch")
-    cached = ",".join(f"'{cache_dir / f'{ccn}.parquet'}'" for ccn in sorted(ccn_bytes))
+    cached = ",".join(f"'{cache_dir / f'{ccn}.parquet'}'" for ccn in sorted(all_ccns))
     con.execute(f"create table code_hosp as select * from read_parquet([{cached}], union_by_name = true)")
     lap('code_hosp')
     # Code labels. CPT descriptions (and APR-DRG titles) are copyrighted by the AMA (and 3M), so for
@@ -521,13 +548,13 @@ def run() -> None:
         with used as (select code_type, code, count(distinct ccn) as hospitals from code_hosp group by all),
         -- the most common wording; a tie goes to the alphabetically first, so a rebuild gives the same text
         hosp_text as (
-          select code_type, code, description as text from (
-            select r.code_type, r.code, r.description, count(*) as n
-            from read_parquet({rates_sql}) r semi join used using (code_type, code)
-            where r.code_type in ('MS-DRG', 'HCPCS') and r.description is not null group by all)
-          qualify row_number() over (partition by code_type, code order by n desc, description) = 1
+          select code_type, code, hospital_label as text from (
+            select code_type, code, hospital_label, count(*) as n
+            from code_hosp
+            where code_type in ('MS-DRG', 'HCPCS') and variant = '' and hospital_label is not null group by all)
+          qualify row_number() over (partition by code_type, code order by n desc, hospital_label) = 1
         ),
-        cms_drg as (select drg as code, any_value(description) as text from medicare group by 1)
+        cms_drg as (select drg as code, max(description) as text from medicare group by 1)
         select u.code_type, u.code,
                coalesce(o.label,
                         case when u.code_type = 'MS-DRG' then coalesce(d.text, h.text)

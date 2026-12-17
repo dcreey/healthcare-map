@@ -11,7 +11,7 @@ from .metro import Metro
 # whole staged/out tree, unioned across every region already collected, and don't.
 REGION_STEPS = ["hospitals", "discover", "ingest", "medicare"]
 STEPS = [*REGION_STEPS, "quality", "sites", "build", "basemap"]
-EXTRA = ["estimate", "push", "prune", "pull", "repack", "qa", "refresh", "manual", "stage-push", "stage-pull"]
+EXTRA = ["estimate", "push", "prune", "pull", "repack", "qa", "refresh", "manual", "stage-push", "stage-pull", "compact"]
 
 
 def main() -> None:
@@ -33,18 +33,18 @@ def main() -> None:
 
     steps = STEPS if "all" in args.steps else args.steps
     metro = metros = None
-    if any(s in (*REGION_STEPS, "estimate", "stage-push", "stage-pull") for s in steps) or (args.metro and "qa" in steps):
+    if any(s in (*REGION_STEPS, "estimate", "stage-push", "stage-pull", "compact") for s in steps) or (args.metro and "qa" in steps):
         if not args.metro:
             raise SystemExit("--metro is required for hospitals/discover/ingest/medicare/estimate/stage-push/stage-pull")
         ids = (sorted(p.stem for p in (paths.CONFIG / "metros").glob("*.yaml")) if args.metro == "all"
                else [m for m in args.metro.split(",") if m])
         metros = [Metro.load(m) for m in ids]
         metro = metros[0]
-        if len(metros) > 1 and not set(steps) <= {"hospitals", "discover", "ingest", "medicare", "stage-push", "stage-pull"}:
+        if len(metros) > 1 and not set(steps) <= {"hospitals", "discover", "ingest", "medicare", "stage-push", "stage-pull", "compact"}:
             raise SystemExit("several regions in --metro work only with hospitals/discover/ingest/medicare/stage-push/stage-pull")
 
     ran_build = ran_ingest = False
-    heavy = {"ingest", "build", "qa", "repack", "refresh"} & set(steps)
+    heavy = {"ingest", "build", "qa", "repack", "refresh", "compact"} & set(steps)
     with resources.single_heavy_run(" ".join(steps)) if heavy else contextlib.nullcontext():
         _run_steps(steps, args, metro, metros)
 
@@ -105,6 +105,8 @@ def _run_steps(steps, args, metro, metros) -> None:
         elif step == "medicare":
             for m in metros:
                 medicare.run(m)
+        elif step == "compact":
+            ingest.compact_all(metros)
         elif step in ("stage-push", "stage-pull"):
             for m in metros:
                 storage.stage(m.id, push=step == "stage-push")

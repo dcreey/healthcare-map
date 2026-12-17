@@ -31,6 +31,9 @@ LONG = ["--cache-control", "public, max-age=300, s-maxage=31536000"]
 # Largest file the site may publish: CDNs only cache files up to a size (512 MB on Cloudflare's free plan),
 # and a cache miss on a big file is slow and costly. Bigger outputs must be split (see basemap.py).
 MAX_FILE = 128 * 1024 * 1024
+# Staged data that can be rebuilt from the rest: `rates` (derived from charges) and the build's per-ZIP3 and service
+# caches. Syncing them would triple the staged bucket for no gain; the `code_hosp` caches (costly to rebuild) are kept.
+STAGED_DERIVED = (r"(.*/)?([^/]+/rates/.*|_build/(svc|zip3)/.*)",)   # one regex: gcloud keeps only the last --exclude
 
 
 @dataclass
@@ -41,6 +44,7 @@ class Tree:
     pull: bool = True  # raw downloads are disposable: re-fetch rather than pull
     pull_flags: tuple[str, ...] = ()
     files: str | None = None  # glob: copy just these files, no rsync (which would list the whole remote prefix)
+    exclude: tuple[str, ...] = ()  # regexes (gcloud --exclude) for paths under `local` that are not synced
 
 
 def trees() -> list[Tree]:
@@ -48,7 +52,7 @@ def trees() -> list[Tree]:
     b = yaml.safe_load((paths.CONFIG / "gcp.yaml").read_text())["buckets"]
     site = f"gs://{b['site']}"
     return [
-        Tree(paths.STAGED, f"gs://{b['staged']}", MIRROR),
+        Tree(paths.STAGED, f"gs://{b['staged']}", MIRROR, exclude=STAGED_DERIVED),
         Tree(paths.RAW, f"gs://{b['raw']}", [], pull=False),
         # Price packs and metadata have content hashes in their names, so they never change once
         # published: cache them forever. The local copy keeps last build's files too (pack.py), so this
@@ -69,11 +73,11 @@ def trees() -> list[Tree]:
     ]
 
 
-def _rsync(src: str, dst: str, flags: list[str] | tuple[str, ...]) -> None:
+def _rsync(src: str, dst: str, flags: list[str] | tuple[str, ...], exclude: tuple[str, ...] = ()) -> None:
     gcloud = shutil.which("gcloud")
     if not gcloud:
         raise SystemExit("gcloud not found; run inside `mise exec --` (see docs/infrastructure.md)")
-    cmd = [gcloud, "storage", "rsync", "--recursive", "--gzip-in-flight-all", *flags, src, dst]
+    cmd = [gcloud, "storage", "rsync", "--recursive", "--gzip-in-flight-all", *flags, *(f"--exclude={x}" for x in exclude), src, dst]
     print("  gcloud " + " ".join(cmd[1:]), flush=True)
     subprocess.run(cmd, check=True)
 
@@ -126,7 +130,7 @@ def push(web: bool = True) -> None:
             print("  gcloud " + " ".join(cmd[1:3]) + f" ... ({len(files)} files) -> {t.remote}", flush=True)
             subprocess.run(cmd, check=True)
         else:
-            _rsync(str(t.local), t.remote, t.push_flags)
+            _rsync(str(t.local), t.remote, t.push_flags, t.exclude)
 
 
 def stage(metro_id: str, push: bool) -> None:
@@ -136,10 +140,11 @@ def stage(metro_id: str, push: bool) -> None:
     the bucket. The machine that builds runs `pull` first to gather every region, then build, qa and push."""
     b = yaml.safe_load((paths.CONFIG / "gcp.yaml").read_text())["buckets"]
     local, remote = paths.ensure(paths.STAGED / metro_id), f"gs://{b['staged']}/{metro_id}"
+    derived = (r"(.*/)?(rates|_build/svc|_build/zip3)/.*",)   # paths here are relative to the region's folder
     if push:
-        _rsync(str(local), remote, MIRROR)
+        _rsync(str(local), remote, MIRROR, derived)
     else:
-        _rsync(remote, str(local), ())
+        _rsync(remote, str(local), (), derived)
 
 
 def prune() -> None:
@@ -156,4 +161,4 @@ def pull() -> None:
     for t in trees():
         if t.pull:
             paths.ensure(t.local)
-            _rsync(t.remote, str(t.local), t.pull_flags)
+            _rsync(t.remote, str(t.local), t.pull_flags, t.exclude)

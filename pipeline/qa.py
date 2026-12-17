@@ -169,8 +169,8 @@ def file_fingerprint(path: Path) -> str:
     region = path.parent.parent
     meta_file, version_file = region / "charges" / f"{path.stem}.meta.json", region / "rates" / "_version"
     meta = json.loads(meta_file.read_text()) if meta_file.exists() else {}
-    key = [meta.get(k) for k in ("etag", "last_modified", "content_length", "parser_version", "rows", "last_updated_on")]
-    key += [version_file.read_text() if version_file.exists() else "", path.stat().st_size]
+    key = [meta.get(k) for k in ("etag", "last_modified", "content_length", "parser_version", "rows", "payload_bytes", "last_updated_on")]
+    key += [build.rates_version()]   # not the rates file's own size or time: those differ when it is rebuilt on another machine
     return hashlib.sha1(json.dumps(key).encode()).hexdigest()[:16]
 
 
@@ -188,8 +188,16 @@ def rule_stats(con, ccns=None, file_ccns=None):
     if cache.get("rules_version") != version:
         cache = {"rules_version": version, "files": {}}
     entries = cache["files"]
-    wanted = [i for i in ids if not ccns or (file_ccns or {}).get(i, set()) & ccns]
+    # Rates are derived and not kept in the bucket, so a file can have cached stats and no rates file here: its stats stand
+    # while its charges file is unchanged (the fingerprint is made from the charges file's meta, on any machine).
+    charges = {f.stem: f for r in paths.STAGED.iterdir() if r.is_dir() and not r.name.startswith("_") for f in (r / "charges").glob("*.parquet")}
+    for i in entries:
+        if i not in ids and i in charges:
+            fps[i] = file_fingerprint(charges[i].parent.parent / "rates" / f"{i}.parquet")
+    wanted = [i for i in {*ids, *(j for j in entries if j in charges)} if not ccns or (file_ccns or {}).get(i, set()) & ccns]
     stale = [i for i in wanted if entries.get(i, {}).get("fp") != fps[i]]
+    if [i for i in stale if i not in ids]:
+        raise SystemExit("qa: stats for files without a rates file are out of date; run `pipeline build` (it builds the rates it needs)")
     if stale:
         sql = _STATS_SQL.replace("__FILES__", "[" + ",".join(f"'{ids[i]}'" for i in stale) + "]")
         cur = con.execute(sql)
@@ -199,7 +207,7 @@ def rule_stats(con, ccns=None, file_ccns=None):
         for row in cur.fetchall():
             r = dict(zip(cols, row))
             entries[Path(r.pop("filename")).stem]["ccns"][r.pop("ccn")] = r
-    for i in [i for i in entries if i not in ids]:
+    for i in [i for i in entries if i not in ids and i not in charges]:
         del entries[i]
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_file.write_text(json.dumps(cache, default=str))

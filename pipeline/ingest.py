@@ -656,6 +656,49 @@ def _parse_file(url: str, fid: str, work: Path, tmp: Path, meta: dict) -> None:
         raise ValueError("no price rows found in the file")
 
 
+COMPACT_ORDER = "codes[1].code, payer_name, plan_name"   # similar rows side by side: far smaller Parquet
+
+
+def compact(path: Path, tmp_dir: Path, share: float | None = None) -> None:
+    """Rewrite a charges Parquet sorted and compressed harder, without `src_row` (only needed while the raw-row samples are
+    taken). A 310 MB file becomes about 125 MB; the rows are the same."""
+    share = share or resources.INGEST_SHARE / max(1, int(os.environ.get("PIPELINE_WORKERS", WORKERS)))   # a share of RAM, split among workers
+    con = duckdb.connect(config={"threads": 4, "memory_limit": resources.gb(share, 0.5), "temp_directory": str(tmp_dir)})
+    con.execute("set max_temp_directory_size = '60GB'")
+    cols = {r[0] for r in con.execute(f"describe select * from '{path}'").fetchall()}
+    drop = " exclude (src_row)" if "src_row" in cols else ""
+    out = path.with_suffix(".compact.parquet")
+    con.execute(f"copy (select *{drop} from '{path}' order by {COMPACT_ORDER}) to '{out}' "
+                f"(format parquet, compression zstd, compression_level 19, row_group_size 1000000)")
+    con.close()
+    out.replace(path)
+
+
+def compact_all(metros: list[Metro]) -> None:
+    """Compact the charges files already staged (`pipeline compact`). Each file keeps its modified time, so the derived rates
+    and caches built from it stay valid: the rows are unchanged."""
+    todo = []
+    for metro in metros:
+        for meta_file in sorted((paths.STAGED / metro.id / "charges").glob("*.meta.json")):
+            meta = json.loads(meta_file.read_text())
+            pq_file = meta_file.with_name(meta_file.name.removesuffix(".meta.json") + ".parquet")
+            if not meta.get("error") and not meta.get("compact") and pq_file.exists():
+                todo.append((meta_file, pq_file, meta))
+    before = sum(p.stat().st_size for _, p, _ in todo)
+    print(f"compact: {len(todo)} charges files, {before / 1e9:.1f} GB", flush=True)
+    for i, (meta_file, pq_file, meta) in enumerate(todo, 1):
+        st = pq_file.stat()
+        tmp_dir = paths.ensure(paths.DATA / "tmp" / "compact")
+        compact(pq_file, tmp_dir, share=0.5)   # nothing else runs: half the RAM
+        os.utime(pq_file, ns=(st.st_atime_ns, st.st_mtime_ns))
+        meta |= {"compact": True, "parquet_bytes": pq_file.stat().st_size}
+        meta_file.write_text(json.dumps(meta, indent=1))
+        if i % 25 == 0 or i == len(todo):
+            print(f"  [{i}/{len(todo)}] {sum(p.stat().st_size for _, p, _ in todo[:i]) / 1e9:.1f} of {before / 1e9:.1f} GB so far (was)", flush=True)
+    after = sum(p.stat().st_size for _, p, _ in todo)
+    print(f"compact: {before / 1e9:.1f} GB -> {after / 1e9:.1f} GB", flush=True)
+
+
 def ingest_one(src: dict, charges_dir: str, raw_dir: str, keep_raw: bool) -> dict:
     fid = file_id(src["mrf_url"])
     out = Path(charges_dir) / f"{fid}.parquet"
@@ -678,7 +721,9 @@ def ingest_one(src: dict, charges_dir: str, raw_dir: str, keep_raw: bool) -> dic
                 tmp.with_suffix(".src.parquet").unlink(missing_ok=True)
                 errors.append(f"{url.rsplit('/', 1)[-1][:60]}: {type(e).__name__}: {e}"[:300])
                 continue
+            compact(tmp, paths.ensure(Path(raw_dir) / "_tmp"))
             tmp.replace(out)
+            meta["compact"] = True
             meta["parquet_bytes"] = out.stat().st_size
             meta["error"] = ""
             if errors:   # `pipeline qa` flags it (FALLBACK_USED)
