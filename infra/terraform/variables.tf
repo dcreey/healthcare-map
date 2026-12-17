@@ -31,7 +31,7 @@ variable "web_viewers" {
 variable "web_public" {
   description = "Allow unauthenticated access to the website's Cloud Run URL (unlisted, not linked anywhere, but not access-controlled). Leave false normally; flip on to share a link, then back off."
   type        = bool
-  default     = false
+  default     = true # public: the CDN reads it (docs/cdn.md)
 }
 
 variable "web_image" {
@@ -50,4 +50,10 @@ variable "budget_usd" {
   description = "Monthly spend, across all projects on the billing account, that triggers alert emails."
   type        = number
   default     = 50
+}
+
+variable "custom_domain" {
+  description = "Public hostname mapped to the web service, for the CDN (docs/cdn.md). Empty until the domain is verified in Search Console; then medical-costs.usefulailab.org."
+  type        = string
+  default     = ""
 }

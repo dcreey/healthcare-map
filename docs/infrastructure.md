@@ -81,11 +81,11 @@ The site is `web/` (plain HTML/CSS/JS, no build step) at the site bucket's root,
 
 The base map is self-hosted: `pipeline basemap` extracts the current hospital coverage's bounding box (continental US once every state is ingested) from Protomaps' daily OpenStreetMap build into one PMTiles archive (about 125 MB per state at zoom 14, so several GB once nationwide — a storage cost only, since a visitor's browser only downloads the tiles it renders, with HTTP range requests) plus fonts and icons, all served from the site bucket. The archive is kept whole in `data/out/_basemap_full/` and published cut into 128 MB pieces, `basemap/tiles/usa-{hash}-{nn}.bin`, listed in `basemap/usa.json`; `web/app.js` maps each read onto the pieces. The pieces exist because CDNs only cache files up to a size (512 MB on Cloudflare's free plan), and the hash in their names changes with each build, so a cache never mixes pieces of two builds. `push` uploads the pieces before `usa.json`, and the previous build's pieces are kept for pages still open on it. No third-party tile service; refresh with `pipeline basemap --force` (monthly is plenty).
 
-Before a public launch: review `docs/data-licensing.md`, then put the Bunny CDN in front (see [cdn.md](cdn.md)).
+Before a public launch: review `docs/data-licensing.md`, then put Cloudflare in front (see [cdn.md](cdn.md)).
 
 ## Making the site public
 
-Set `site_public = true` (in a `terraform.tfvars` or with `-var`) and apply. This grants `allUsers` read access on the site bucket only. The public address is https://medical-costs.usefulailab.org, served through a Bunny CDN pull zone; the full setup is in [cdn.md](cdn.md).
+The Cloud Run service is public (`web_public = true`); the site bucket stays private (`site_public = false`). The public address is https://medical-costs.usefulailab.org: Cloudflare in front of the Cloud Run service, through a Cloud Run domain mapping (`custom_domain`). The full setup is in [cdn.md](cdn.md).
 
 ## Costs
 
