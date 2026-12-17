@@ -13,3 +13,10 @@ output was clearly expected, contradicting its exit code, or garbled.
 
 - No file published to the site bucket may be over 128 MiB (`MAX_FILE` in `pipeline/storage.py`; `push` refuses). CDNs only cache files up to a size. Split bigger outputs into content-named pieces, as `pipeline/basemap.py` does.
 - Caching: content-named files (`pack/`, `basemap/tiles/`) are cached forever; everything else is `public, max-age=300, s-maxage=31536000` and cleared by purging the CDN after each push. Keep `pipeline/storage.py` and `web/_config/nginx.conf` in step (docs/cdn.md).
+- Hosting: Cloudflare (free plan) → Cloud Run `web` (nginx) → private site bucket. Much of it lives in the Cloudflare dashboard and at Porkbun, not here. Read docs/cdn.md, "Live configuration", before changing nginx, Terraform, DNS, domains or caching, and update it after.
+- After every `pipeline push`, purge Cloudflare's cache, or visitors see old data for up to a year.
+- Origin secret: nginx answers 403 unless Cloudflare's Transform Rule header matches `_config/origin-auth.conf` in the site bucket. That file must exist (nginx won't start without it), must keep `map_hash_bucket_size 128;`, and must never be committed or printed. `/_config/` must never be served. Check the `run.app` URL with the header (docs/cdn.md).
+- Every nginx `location` repeats the security headers and the `$origin_denied` check. Keep the script allow-list in the Content-Security-Policy, and never allow `static.cloudflareinsights.com` (Cloudflare's injected analytics; the site promises no tracking).
+- Keep `web_public = true` and Cloudflare SSL mode Full, not Full (strict). A new hostname needs both Cloudflare rules (cache, origin secret). HSTS covers every subdomain: HTTPS only.
+- nginx changes: upload the config, restart with a `redeploy` label (docs/cdn.md). If the new revision fails, revert the bucket file first: it would also break the old revision's next start.
+- Before turning DNSSEC off or moving DNS off Cloudflare, delete the DS record at Porkbun first. The domain has no email (null MX, SPF and DMARC reject).
