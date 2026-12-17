@@ -55,5 +55,5 @@ variable "budget_usd" {
 variable "custom_domain" {
   description = "Public hostname mapped to the web service, for the CDN (docs/cdn.md). Empty until the domain is verified in Search Console; then medical-costs.usefulailab.org."
   type        = string
-  default     = ""
+  default     = "medical-costs.usefulailab.org"
 }
