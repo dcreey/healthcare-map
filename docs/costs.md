@@ -16,11 +16,10 @@ It covers running costs, plus the one-time cost of finishing the build with AI c
 | First full national run (once) | | $20 |
 | AI matching everyday words to billing codes (once) | | $20 |
 | AI coding help while building the rest: Claude Pro plan for 2 months (once) | | $40 |
-| Buffer for failed runs and traffic spikes (about 25%) | | $89 |
-| Subtotal | | $445 |
-| Margin for error (25% of the subtotal) | | $111 |
-| **Estimated total** | | **$556** |
-| **Funding goal, one year (rounded up)** | | **$600** |
+| Subtotal | | $356 |
+| Margin for error (25%) | | $89 |
+| **Estimated total** | | **$445** |
+| **Funding goal, one year (rounded up)** | | **$450** |
 
 ## Building the rest (one time)
 
@@ -75,9 +74,7 @@ The bucket operations from `push` add only pennies.
 
 **Matching everyday words to billing codes: $20, once.** The planned search turns phrases like "having a baby" into billing codes. That matching is worked out ahead of time, during a build, not on every search: about 2,000 common phrases at a few thousand tokens each with a capable Claude model, then kept. New phrases are added in later monthly runs for pennies.
 
-**Buffer: $89.** About 25% of the running total plus the one-time items, for re-runs after a failed quality check, a month with more visitors, and price changes.
-
-**Margin for error: $111.** A further 25% on the subtotal, because the whole estimate is scaled up from 5 states and nobody has timed a full national run yet. 
+**Margin for error: $89.** 25% on the subtotal. It covers the estimate being off (everything is scaled up from 5 states, and nobody has timed a full national run yet), as well as re-runs after a failed quality check, busy months and price changes.
 
 ## Not included
 
