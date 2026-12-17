@@ -2,7 +2,7 @@
 
 An estimate, made December 2026, for running the full site: every state, prices refreshed once a month, with modest traffic, served through the Bunny CDN described in [cdn.md](cdn.md). The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
 
-It covers running costs only. **It does not include anyone's time.**
+It covers running costs and the AI used to build it. **It does not include anyone's time.**
 
 ## Result
 
@@ -12,13 +12,15 @@ It covers running costs only. **It does not include anyone's time.**
 | Storage (site files, working data, backups) | $3 | $36 |
 | Refilling the CDN after each update | $8 | $96 |
 | Serving visitors through the CDN | $5 | $60 |
-| **Running total** | **$23** | **$276** |
+| AI help writing the code (Claude Pro plan) | $20 | $240 |
+| **Running total** | **$43** | **$516** |
 | First full national run (once) | | $20 |
-| Buffer for failed runs and traffic spikes (about 25%) | | $75 |
-| Subtotal | | $371 |
-| Margin for error (25% of the subtotal) | | $93 |
-| **Estimated total** | | **$464** |
-| **Funding goal, one year (rounded up)** | | **$500** |
+| AI matching everyday words to billing codes (once) | | $20 |
+| Buffer for failed runs and traffic spikes (about 25%) | | $139 |
+| Subtotal | | $695 |
+| Margin for error (25% of the subtotal) | | $174 |
+| **Estimated total** | | **$869** |
+| **Funding goal, one year (rounded up)** | | **$900** |
 
 ## Assumptions and working
 
@@ -47,20 +49,25 @@ The bucket operations from `push` add only pennies.
 
 **First full national run: $20.** The first run downloads and parses every hospital in all 50 states from scratch. Assumed to take about 5 days on the same machine. Later runs re-read only files that changed.
 
-**Buffer: $75.** About 25% of the running total, for re-runs after a failed quality check, a month with more visitors, and price changes.
+**AI help writing the code: $20 a month.** Claude wrote almost all of the code (66 of 67 changes) on the Claude Pro plan, and that has been enough so far. The plan is shared with the site's other projects, so if more than one project is funded, this line is counted only once.
 
-**Margin for error: $93.** A further 25% on the subtotal, because the whole estimate is scaled up from 5 states and nobody has timed a full national run yet. Together with the buffer, the goal is about 1.8× the running total.
+**Matching everyday words to billing codes: $20, once.** The planned search turns phrases like "having a baby" into billing codes. That matching is worked out ahead of time, during a build, not on every search: about 2,000 common phrases at a few thousand tokens each with a capable Claude model, then kept. New phrases are added in later monthly runs for pennies.
+
+**Buffer: $139.** About 25% of the running total plus the one-time items, for re-runs after a failed quality check, a month with more visitors, and price changes.
+
+**Margin for error: $93.** A further 25% on the subtotal, because the whole estimate is scaled up from 5 states and nobody has timed a full national run yet. Together with the buffer, the goal is about 1.7× the running total.
 
 ## Not included
 
 - **The domain (usefulailab.org):** about $11 a year, shared by every project on the site.
 - **People's time:** building, reviewing quality flags, and answering corrections.
 - **Wait-time and quality data:** planned from public sources and built in the same monthly run, so very little extra cost is expected. If a source charges for its data, this estimate changes.
-- **Live AI in search:** matching everyday words to billing codes is planned to be worked out during the monthly run, at no cost per visitor. Calling an AI model on every search would be a new cost.
+- **Live AI in search:** calling an AI model on every search would be a new cost per visitor. The plan avoids that by working matches out ahead of time (above).
 
 ## Prices used
 
 - Google Cloud (us-central1): Spot e2-standard-8, balanced persistent disk, Standard storage, internet egress.
 - Bunny CDN: Standard network pricing.
+- Anthropic: Claude Pro plan at $20 a month; Claude API prices for the one-time matching.
 
-Check both again before quoting these numbers anywhere. They change.
+Check them again before quoting these numbers anywhere. They change.
