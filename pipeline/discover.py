@@ -27,9 +27,9 @@ from rapidfuzz import fuzz
 from . import paths, render
 from .metro import Metro
 
-USER_AGENT = "Mozilla/5.0 (compatible; medical-cost-map/0.1; +public price transparency research)"
-# Some hospital sites sit behind bot filters that reject non-browser agents.
-BROWSER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36"
+# Every request says what it is, including to sites whose bot filters refuse it: we never pose as a browser.
+# A refused file is recorded as an error and can be added by hand (`manual:`).
+USER_AGENT = "Mozilla/5.0 (compatible; medical-cost-map/0.1; +https://medical-costs.usefulailab.org)"
 HEAD_BYTES = 32 * 1024
 NAME_THRESHOLD = 92
 STREET_THRESHOLD = 80
@@ -82,21 +82,17 @@ async def fetch_hpt(client: httpx.AsyncClient, domain: str) -> tuple[str, list[d
     error = ""
     for host in (domain, f"www.{domain}"):
         url = f"https://{host}/cms-hpt.txt"
-        # Bot filters differ: some sites refuse our honest agent (403), others answer it with a page that is not the file.
-        for agent in (USER_AGENT, BROWSER_AGENT):
-            try:
-                resp = await client.get(url, headers={"User-Agent": agent})
-            except httpx.HTTPError as e:
-                error = type(e).__name__
-                break
-            if resp.status_code != 200:
-                error = f"HTTP {resp.status_code}"
-                if resp.status_code in (403, 429, 503):
-                    continue
-                break
-            if records := parse_hpt(resp.text):
-                return url, records, ""
-            error = "no mrf-url entries (bot wall or not a cms-hpt.txt)"
+        try:
+            resp = await client.get(url, headers={"User-Agent": USER_AGENT})
+        except httpx.HTTPError as e:
+            error = type(e).__name__
+            continue
+        if resp.status_code != 200:
+            error = f"HTTP {resp.status_code}"
+            continue
+        if records := parse_hpt(resp.text):
+            return url, records, ""
+        error = "no mrf-url entries (bot wall or not a cms-hpt.txt)"
     return "", [], error
 
 
@@ -201,17 +197,14 @@ async def probe_mrf(client: httpx.AsyncClient, sem: asyncio.Semaphore, url: str)
     async with sem:
         for attempt in (1, 2):   # a dropped connection is common on the big-file hosts: ask once more before giving up
             try:
-                for agent in (USER_AGENT, BROWSER_AGENT):
-                    async with client.stream("GET", url, headers={"User-Agent": agent}) as resp:
-                        head = b""
-                        if resp.status_code == 200:
-                            async for chunk in resp.aiter_raw():
-                                head += chunk
-                                if len(head) >= HEAD_BYTES:
-                                    break
-                        h = resp.headers
-                    if resp.status_code != 403:
-                        break
+                async with client.stream("GET", url, headers={"User-Agent": USER_AGENT}) as resp:
+                    head = b""
+                    if resp.status_code == 200:
+                        async for chunk in resp.aiter_raw():
+                            head += chunk
+                            if len(head) >= HEAD_BYTES:
+                                break
+                    h = resp.headers
                 break
             except (httpx.HTTPError, ValueError) as e:
                 if attempt == 2:
@@ -398,7 +391,7 @@ async def find_files(client, page: str, depth: int = 2, seen: set | None = None)
         return []
     seen.add(page)
     try:
-        resp = await client.get(page, headers={"User-Agent": BROWSER_AGENT})
+        resp = await client.get(page, headers={"User-Agent": USER_AGENT})
     except httpx.HTTPError:
         return []
     html, base = resp.text, str(resp.url)

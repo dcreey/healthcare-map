@@ -254,7 +254,7 @@ async def _locate(todo: list[dict], matcher_hospitals: list[dict], log) -> dict[
     taken: set[str] = set()   # addresses already given to a hospital: one file per hospital here
     sem = asyncio.Semaphore(6)
     osm_slots = asyncio.Semaphore(2)   # Overpass is a shared free service
-    with httpx.Client(headers={"User-Agent": discover.BROWSER_AGENT}, follow_redirects=True) as sclient:
+    with httpx.Client(headers={"User-Agent": discover.USER_AGENT}, follow_redirects=True) as sclient:
         searcher = Searcher(sclient)
         async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(15, read=30),
                                      headers={"User-Agent": discover.USER_AGENT}) as client:

@@ -36,7 +36,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from . import paths, resources
-from .discover import BROWSER_AGENT, USER_AGENT
+from .discover import USER_AGENT
 from .metro import Metro
 
 # Bump a format's version when its parser changes; only files of that format are redone.
@@ -100,9 +100,6 @@ def download(url: str, dest_dir: Path) -> tuple[Path, int]:
                 headers = {"User-Agent": agent} | ({"Range": f"bytes={have}-"} if have else {})
                 try:
                     with client.stream("GET", url, headers=headers) as resp:
-                        if resp.status_code == 403 and agent != BROWSER_AGENT:
-                            agent = BROWSER_AGENT   # bot filters differ: some reject our honest agent, others look-alikes
-                            continue
                         if resp.status_code == 416 and have:   # asked for bytes past the end: already complete
                             break
                         resp.raise_for_status()

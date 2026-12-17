@@ -129,6 +129,8 @@ const STRINGS = {
     ],
     siteSource: (parent) => `Listed as a place covered by ${parent}'s price file.`,
     siteGuess: "We worked out what kind of place this is from its name, so it may be labelled wrongly.",
+    reportMistake: "Report a mistake",
+    reportGeneral: "Spot a mistake? Report it",
     sitePriceCaveat: "These are the hospital file's prices. A clinic or other site may bill differently.",
     dataMetaSites: (n) => ` Plus ${n} other places those files cover.`,
     combinedTitle: "Hospital fee + doctor's fee",
@@ -330,6 +332,8 @@ const STRINGS = {
     ],
     siteSource: (parent) => `Figura como un lugar cubierto por el archivo de precios de ${parent}.`,
     siteGuess: "Deducimos qué tipo de lugar es por su nombre, así que puede estar mal clasificado.",
+    reportMistake: "Informar de un error",
+    reportGeneral: "¿Ve un error? Infórmenos",
     sitePriceCaveat: "Estos son los precios del archivo del hospital. Una clínica u otro sitio puede facturar distinto.",
     dataMetaSites: (n) => ` Más otros ${n} lugares que esos archivos cubren.`,
     combinedTitle: "Tarifa del hospital + tarifa del médico",
@@ -1994,6 +1998,11 @@ function combinedSection(parts, item, pid, el, rangeNode) {
   return wrap;
 }
 
+// "Report a mistake" opens the issue form on GitHub, with what we know filled in.
+const REPORT_URL = "https://github.com/dcreey/healthcare-map/issues/new?template=mistake.yml";
+const reportUrl = (title, place) =>
+  REPORT_URL + "&" + new URLSearchParams({ title: `Mistake: ${title}`, place, page: location.href }).toString();
+
 function openCard(ccn) {
   const S = STRINGS[state.lang], h = state.byCcn.get(ccn), item = state.item;
   const pid = priceId(h);
@@ -2228,6 +2237,15 @@ function openCard(ccn) {
     src.append(a);
   }
   body.append(src);
+  const report = el("a", "report", S.reportMistake);
+  report.rel = "noopener"; report.target = "_blank"; report.href = REPORT_URL;
+  // Filled in on click, so the page link includes this card's address in the URL.
+  report.addEventListener("click", () => {
+    report.href = reportUrl(titleCase(h.name), `${titleCase(h.name)}, ${titleCase(h.address)}, ${titleCase(h.city)}, ${h.state} ${h.zip} (CMS ${h.ccn})`);
+  });
+  const reportP = el("p", "source");
+  reportP.append(report);
+  body.append(reportP);
 
   $("card").showModal();
   state.openCcn = ccn;
