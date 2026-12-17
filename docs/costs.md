@@ -1,6 +1,6 @@
 # What it costs to finish and run: all 50 states, one year
 
-An estimate, made December 2026, for running the full site: every state, prices refreshed once a month, with modest traffic, served through a CDN. **These figures assume Bunny CDN; the site now uses Cloudflare's free plan ([cdn.md](cdn.md)), so the serving and refill lines are due to be redone.** The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
+An estimate, made December 2026, for running the full site: every state, prices refreshed once a month, with modest traffic, served through Cloudflare's free plan in front of the Cloud Run service ([cdn.md](cdn.md)). The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
 
 It covers running costs, plus the one-time cost of finishing the build with AI coding help. **It does not include anyone's time.**
 
@@ -11,15 +11,15 @@ It covers running costs, plus the one-time cost of finishing the build with AI c
 | Monthly price update (cloud machine for about 2 days) | $7 | $84 |
 | Storage (site files, working data, backups) | $3 | $36 |
 | Refilling the CDN after each update | $8 | $96 |
-| Serving visitors through the CDN | $5 | $60 |
-| **Running total** | **$23** | **$276** |
+| Serving visitors through the CDN (Cloudflare free plan) | $0 | $0 |
+| **Running total** | **$18** | **$216** |
 | First full national run (once) | | $20 |
 | AI matching everyday words to billing codes (once) | | $20 |
 | AI coding help while building the rest: Claude Pro plan for 2 months (once) | | $40 |
-| Subtotal | | $356 |
-| Margin for error (25%) | | $89 |
-| **Estimated total** | | **$445** |
-| **Funding goal, one year (rounded up)** | | **$450** |
+| Subtotal | | $296 |
+| Margin for error (25%) | | $74 |
+| **Estimated total** | | **$370** |
+| **Funding goal, one year (rounded up)** | | **$400** |
 
 ## Building the rest (one time)
 
@@ -64,11 +64,10 @@ If a full run takes longer, or Spot machines keep being stopped, a standard mach
 
 The bucket operations from `push` add only pennies.
 
-**Refilling the CDN: $8.** Most price packs change every month, so after each update Bunny fetches the new files from Google once. Google bills that at internet egress rates, about $0.12/GB. The estimate assumes 30–100 GB a month (one fill per file with Bunny's Origin Shield, more without it), about $8 in the middle. Google's free tier may cover the first 100 GB a month, which would make this close to $0.
+**Refilling the CDN: $8.** Most price packs change every month, and the cache is purged after each update, so Cloudflare fetches the new files from Cloud Run again. Google bills that at internet egress rates, about $0.12/GB; Cloud Run's own charges for these requests fall inside its free allowance. The estimate assumes 30–100 GB a month (each file about once, more where Cloudflare drops rarely used files and fetches them again), about $8 in the middle. It could be close to $0: Google's free tier may cover the first 100 GB a month, and traffic to Cloudflare may get Google's lower CDN Interconnect rate (about $0.04/GB). Neither is confirmed for Cloud Run.
 
-**Serving visitors: $5.** "Modest traffic" here means 50,000 visits a month. One visit loads about 10 MB of map tiles and pieces of price files, so 500 GB a month in total. Bunny's Standard network charges $0.01/GB in North America, so about $5.
-- At 10× the traffic, this line becomes about $50 a month.
-- Visitors outside North America and Europe cost 3–6× as much per GB.
+**Serving visitors: $0.** "Modest traffic" here means 50,000 visits a month. One visit loads about 10 MB of map tiles and pieces of price files, so 500 GB a month in total. Cloudflare's free plan doesn't charge for traffic, wherever visitors are.
+- More visitors barely change the cost: the refill depends on how much data changes each month, not on how many people visit.
 
 **First full national run: $20.** The first run downloads and parses every hospital in all 50 states from scratch. Assumed to take about 5 days on the same machine. Later runs re-read only files that changed.
 
@@ -86,7 +85,8 @@ The bucket operations from `push` add only pennies.
 ## Prices used
 
 - Google Cloud (us-central1): Spot e2-standard-8, balanced persistent disk, Standard storage, internet egress.
-- Bunny CDN: Standard network pricing.
+- Cloudflare: free plan (no charge for traffic; caches files up to 512 MB).
+- Cloud Run: free monthly allowance (2 million requests, 180,000 vCPU-seconds).
 - Anthropic: Claude Pro plan at $20 a month; Claude Sonnet 5.5 API prices for the token values and the one-time matching.
 
 Check them again before quoting these numbers anywhere. They change.
