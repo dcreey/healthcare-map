@@ -83,11 +83,11 @@ The site is `web/` (plain HTML/CSS/JS, no build step) at the site bucket's root,
 
 The base map is self-hosted: `pipeline basemap` extracts the current hospital coverage's bounding box (continental US once every state is ingested) from Protomaps' daily OpenStreetMap build into `basemap/usa.pmtiles` (about 125 MB per state at zoom 14, so several GB once nationwide — a storage cost only, since PMTiles serves via HTTP range requests and a visitor's browser only downloads the tiles it renders) plus fonts and icons, all served from the site bucket. No third-party tile service; refresh with `pipeline basemap --force` (monthly is plenty).
 
-Before a public launch: put a CDN in front and review `docs/data-licensing.md`.
+Before a public launch: review `docs/data-licensing.md`, then put the Bunny CDN in front (see [cdn.md](cdn.md)).
 
 ## Making the site public
 
-Set `site_public = true` (in a `terraform.tfvars` or with `-var`) and apply. This grants `allUsers` read access on the site bucket only. Put a CDN (Cloud CDN or Cloudflare) in front before launch.
+Set `site_public = true` (in a `terraform.tfvars` or with `-var`) and apply. This grants `allUsers` read access on the site bucket only. The public address is https://medical-costs.usefulailab.org, served through a Bunny CDN pull zone; the full setup is in [cdn.md](cdn.md).
 
 ## Costs
 
