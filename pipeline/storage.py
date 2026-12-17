@@ -10,9 +10,11 @@ Uses `gcloud storage rsync`: incremental (only changed files move) and parallel.
 Bucket names come from config/gcp.yaml, which mirrors the Terraform outputs.
 """
 
+import hashlib
 import json
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,10 +24,10 @@ from . import paths
 
 
 MIRROR = ["--delete-unmatched-destination-objects"]  # deletions (stale outputs) propagate too
-# Caching (docs/infrastructure.md, "Caching"). Files with a content hash in their name never change: cached
-# forever everywhere. Everything else is cached for a year by a CDN (s-maxage), which the CDN purge after each
-# push clears, and for 5 minutes by browsers, which can't be purged. web/_config/nginx.conf sets the same
-# headers for the Cloud Run service, which ignores this object metadata.
+# Caching (docs/cdn.md, "Caching"). The Cloud Run service ignores this object metadata: web/_config/nginx.conf
+# sets the headers visitors get. There, files with a content hash in their name, and any request with ?v=, are
+# cached forever; map fonts and icons for a year at the CDN; everything else is re-checked every 60 seconds, so a
+# push needs no CDN purge (stamped_web() puts the ?v= on app.js and styles.css).
 FOREVER = ["--cache-control", "public, max-age=31536000, immutable"]
 LONG = ["--cache-control", "public, max-age=300, s-maxage=31536000"]
 # Largest file the site may publish: CDNs only cache files up to a size (512 MB on Cloudflare's free plan),
@@ -124,13 +126,42 @@ def push(web: bool = True) -> None:
             continue
         if not web and t.local == paths.ROOT / "web":
             continue
-        if t.files:
-            files = sorted(str(p) for p in t.local.glob(t.files))  # folders too (web/_config)
-            cmd = [_gcloud(), "storage", "cp", "--recursive", *t.push_flags, *files, t.remote]
-            print("  gcloud " + " ".join(cmd[1:3]) + f" ... ({len(files)} files) -> {t.remote}", flush=True)
-            subprocess.run(cmd, check=True)
+        if t.local == paths.ROOT / "web":
+            # The page goes last, so it never names a stamped script that isn't uploaded yet.
+            web = stamped_web()
+            try:
+                _cp(sorted(str(p) for p in web.iterdir() if p.name != "index.html"), t)  # folders too (web/_config)
+                _cp([str(web / "index.html")], t)
+            finally:
+                shutil.rmtree(web)
+        elif t.files:
+            _cp(sorted(str(p) for p in t.local.glob(t.files)), t)
         else:
             _rsync(str(t.local), t.remote, t.push_flags, t.exclude)
+
+
+def _cp(files: list[str], t: Tree) -> None:
+    cmd = [_gcloud(), "storage", "cp", "--recursive", *t.push_flags, *files, t.remote]
+    print("  gcloud " + " ".join(cmd[1:3]) + f" ... ({len(files)} files) -> {t.remote}", flush=True)
+    subprocess.run(cmd, check=True)
+
+
+def stamped_web() -> Path:
+    """A temporary copy of web/ whose index.html loads `app.js?v=<content hash>` and `styles.css?v=<content hash>`.
+    nginx caches any ?v= request for a year and the page itself for 60 seconds (web/_config/nginx.conf), so a push
+    reaches visitors within a minute without purging the CDN, and a page never runs another version's script.
+    The caller removes the copy."""
+    out = Path(tempfile.mkdtemp(prefix="web-"))
+    shutil.copytree(paths.ROOT / "web", out, dirs_exist_ok=True)
+    page = out / "index.html"
+    html = page.read_text()
+    for name in ("app.js", "styles.css"):
+        digest = hashlib.sha256((out / name).read_bytes()).hexdigest()[:12]
+        if html.count(f'"{name}"') != 1:
+            raise SystemExit(f"push refused: web/index.html must load \"{name}\" exactly once (it is stamped with ?v=)")
+        html = html.replace(f'"{name}"', f'"{name}?v={digest}"')
+    page.write_text(html)
+    return out
 
 
 def stage(metro_id: str, push: bool) -> None:

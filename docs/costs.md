@@ -64,10 +64,11 @@ If a full run takes longer, or Spot machines keep being stopped, a standard mach
 
 The bucket operations from `push` add only pennies.
 
-**Refilling the CDN: $8.** Most price packs change every month, and the cache is purged after each update, so Cloudflare fetches the new files from Cloud Run again. Google bills that at internet egress rates, about $0.12/GB; Cloud Run's own charges for these requests fall inside its free allowance. The estimate assumes 30–100 GB a month (each file about once, more where Cloudflare drops rarely used files and fetches them again), about $8 in the middle. It could be close to $0: Google's free tier may cover the first 100 GB a month, and traffic to Cloudflare may get Google's lower CDN Interconnect rate (about $0.04/GB). Neither is confirmed for Cloud Run.
+**Refilling the CDN: $8.** Most price packs change every month and are published under new names, so Cloudflare fetches the new files from Cloud Run. Google bills that at internet egress rates, about $0.12/GB; Cloud Run's own charges for these requests fall inside its free allowance. The estimate assumes 30–100 GB a month (each file about once, more where Cloudflare drops rarely used files and fetches them again), about $8 in the middle. It could be close to $0: Google's free tier may cover the first 100 GB a month, and traffic to Cloudflare may get Google's lower CDN Interconnect rate (about $0.04/GB). Neither is confirmed for Cloud Run.
 
 **Serving visitors: $0.** "Modest traffic" here means 50,000 visits a month. One visit loads about 10 MB of map tiles and pieces of price files, so 500 GB a month in total. Cloudflare's free plan doesn't charge for traffic, wherever visitors are.
 - More visitors barely change the cost: the refill depends on how much data changes each month, not on how many people visit.
+- The page and small index files are re-checked with Cloud Run every 60 seconds. With Cloudflare's Smart Tiered Caching (free) that is under 0.5 million requests a month at any traffic, inside Cloud Run's free allowance. Without it, millions of visits a month could cost about $40–60 a month.
 
 **First full national run: $20.** The first run downloads and parses every hospital in all 50 states from scratch. Assumed to take about 5 days on the same machine. Later runs re-read only files that changed.
 
