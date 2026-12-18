@@ -1,6 +1,6 @@
 # Medical Cost Map — data pipeline
 
-**Live: [medical-costs.usefulailab.org](https://medical-costs.usefulailab.org)** · Part of [Useful AI Lab](https://usefulailab.org/#medical-cost-map) · [Report a mistake](https://github.com/dcreey/healthcare-map/issues/new?template=mistake.yml)
+**Live: [medical-costs.usefulailab.org](https://medical-costs.usefulailab.org)** · Part of [Useful AI Lab](https://usefulailab.org/projects/medical-cost-map) · [Report a mistake](https://github.com/dcreey/healthcare-map/issues/new?template=mistake.yml)
 
 Turns hospital price transparency files into a static, queryable dataset. See `CONTEXT.md` for the product.
 

@@ -2,3 +2,5 @@
 # including search engines and AI tools.
 User-agent: *
 Allow: /
+
+Sitemap: https://medical-costs.usefulailab.org/sitemap.xml

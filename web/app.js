@@ -10,6 +10,7 @@ const PACK = "pack/";
 const STRINGS = {
   en: {
     title: "Medical Cost Map",
+    docTitle: "Medical Cost Map: compare hospital prices near you",
     searchLabel: "What do you need?",
     searchPlaceholder: "Try “having a baby” or “mammogram”",
     searchButton: "Search",
@@ -213,6 +214,7 @@ const STRINGS = {
   },
   es: {
     title: "Mapa de Costos Médicos",
+    docTitle: "Mapa de Costos Médicos: compare precios de hospitales cerca de usted",
     searchLabel: "¿Qué necesita?",
     searchPlaceholder: "Pruebe “tener un bebé” o “mamografía”",
     searchButton: "Buscar",
@@ -2499,7 +2501,7 @@ function writeHash() {
 function applyLang() {
   const S = STRINGS[state.lang];
   document.documentElement.lang = state.lang;
-  document.title = S.title;
+  document.title = S.docTitle || S.title;
   document.querySelectorAll("[data-i18n]").forEach((e) => { e.textContent = S[e.dataset.i18n]; });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((e) => { e.placeholder = S[e.dataset.i18nPlaceholder]; });
   document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
