@@ -8,7 +8,6 @@ instead of competing with the first.
 
 import fcntl
 import os
-import sys
 from contextlib import contextmanager
 
 from . import paths

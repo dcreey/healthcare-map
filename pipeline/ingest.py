@@ -112,7 +112,7 @@ def download(url: str, dest_dir: Path) -> tuple[Path, int]:
                         with raw.open("ab" if resumed else "wb") as f:   # a server that ignored Range sends it all again
                             for chunk in resp.iter_bytes(1 << 20):  # decodes HTTP content-encoding
                                 f.write(chunk)
-                except (httpx.ReadError, httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectError) as e:
+                except (httpx.ReadError, httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectError):
                     if attempt == 7:
                         raise
                     continue

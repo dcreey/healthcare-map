@@ -43,7 +43,6 @@ def main() -> None:
         if len(metros) > 1 and not set(steps) <= {"hospitals", "discover", "ingest", "medicare", "stage-push", "stage-pull", "compact"}:
             raise SystemExit("several regions in --metro work only with hospitals/discover/ingest/medicare/stage-push/stage-pull")
 
-    ran_build = ran_ingest = False
     heavy = {"ingest", "build", "qa", "repack", "refresh", "compact"} & set(steps)
     with resources.single_heavy_run(" ".join(steps)) if heavy else contextlib.nullcontext():
         _run_steps(steps, args, metro, metros)

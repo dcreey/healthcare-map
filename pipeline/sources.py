@@ -171,7 +171,6 @@ def dolthub_places(state: str) -> list[dict]:
 def database_sites(h: dict, hifld: list[dict], wikidata: list[dict], dolthub: list[dict] = ()) -> list[str]:
     """Websites other open databases give for this hospital: HIFLD by ZIP and name, Wikidata and DoltHub by name and town."""
     from rapidfuzz import fuzz
-    from urllib.parse import urlparse
     from .discover import normalize_name
     from .locate import hospital_site
     name = normalize_name(h["name"])

@@ -543,7 +543,7 @@ def run() -> None:
     con.execute("create table our_labels (code_type varchar, code varchar, label varchar, src varchar)")
     con.executemany("insert into our_labels values (?, ?, ?, ?)",
                     [(t, c, l, "ours") for (t, c), l in labels.items()] + [(t, c, l, "auto") for (t, c), l in auto.items()])
-    con.execute(f"""
+    con.execute("""
         create table code_desc as
         with used as (select code_type, code, count(distinct ccn) as hospitals from code_hosp group by all),
         -- the most common wording; a tie goes to the alphabetically first, so a rebuild gives the same text

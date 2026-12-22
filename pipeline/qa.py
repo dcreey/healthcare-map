@@ -167,7 +167,7 @@ def file_fingerprint(path: Path) -> str:
     """Identifies the content of one rates file without reading it: its charges file's validators, the rates
     version it was built with, and its size."""
     region = path.parent.parent
-    meta_file, version_file = region / "charges" / f"{path.stem}.meta.json", region / "rates" / "_version"
+    meta_file = region / "charges" / f"{path.stem}.meta.json"
     meta = json.loads(meta_file.read_text()) if meta_file.exists() else {}
     key = [meta.get(k) for k in ("etag", "last_modified", "content_length", "parser_version", "rows", "payload_bytes", "last_updated_on")]
     key += [build.rates_version()]   # not the rates file's own size or time: those differ when it is rebuilt on another machine
