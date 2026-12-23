@@ -46,6 +46,7 @@ jobs:
         with:
           persist-credentials: false
       - run: 'git ls-files -z ''web/*.js'' | xargs -0 -n1 node --check'
+      - run: 'node --test tests/ai_copy.test.mjs'
 
   terraform:
     name: 'Terraform: format and validate'

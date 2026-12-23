@@ -418,10 +418,92 @@ const STRINGS = {
   },
 };
 
+// "Copy for AI" (see aiBox): the buttons, and the labels of the text people copy into an AI chat.
+STRINGS.en.ai = {
+  copy: "Copy for AI", copied: "Copied", copiedPaste: "Copied: paste it into the chat", copyFailed: "Couldn't copy: select the text below instead",
+  ask: (n) => `Ask ${n}`,
+  note: "Opens the AI's own site, where its terms apply. Nothing is sent until you send it there.",
+  noteCopyFirst: "This is too long to fit in a link, so those buttons copy it first: paste it into the chat.",
+  see: (n) => `See what's copied (${n.toLocaleString("en-US")} characters)`,
+  short: (url) => `I'm looking at hospital prices on the Medical Cost Map (${url}). I've copied the data and will paste it in my next message. Please wait for it, then help me understand it.`,
+  listLead: (what, code, where, plan, url) => `Medical Cost Map (medical-costs.usefulailab.org): hospital prices for "${what}"${code ? ` (${code})` : ""}${where ? `, ${where}` : ""}. Price shown: ${plan}. Page: ${url}`,
+  cardLead: (what, code, hosp, url) => `Medical Cost Map (medical-costs.usefulailab.org): the price of "${what}"${code ? ` (${code})` : ""} at ${hosp}. Page: ${url}`,
+  nearZip: (zip, d) => (d ? `within ${d} miles of ZIP ${zip}` : `near ZIP ${zip}, any distance`),
+  inState: (s) => `in ${s}`,
+  matching: (q) => `hospitals matching "${q}"`,
+  listCounts: (t, p, u, n, multi) => `Hospitals in this search: ${t} publish ${multi ? "a complete price (every bill)" : "a price"}` +
+    `${p ? `, ${p} a partial price (a bill missing)` : ""}${u ? `, ${u} list it with no dollar price under this filter` : ""}${n ? `, ${n} publish nothing for it` : ""}.`,
+  listStats: (min, lo, med, hi, max, n, complete) => `Across the ${n} ${complete ? "" : "partial "}prices: lowest ${min}, middle (median) ${med}, highest ${max}; the middle half are ${lo}–${hi}.`,
+  listTable: (n, total) => (n < total ? `The ${n} cheapest of ${total} hospitals listed with a price:` : `All ${total} hospitals listed with a price, cheapest first:`),
+  fullList: (url) => `The rest are on the page: ${url}`,
+  fullCard: (url) => `The rest are on the page: ${url}`,
+  colRank: "#", colHospital: "Hospital", colCity: "City", colPrice: "Price", colIncludes: "Bills included", colCash: "Cash price", colInsurer: "Insurer",
+  colMiles: "Miles", colCms: "CMS stars", colExperience: "Patient stars", colId: "CMS ID",
+  colBill: "Bill", colCode: "Code", colRange: "Insurers pay (middle 80%, number of rates)", colMedicare: "Medicare paid, average", colPlanType: "Plan type", colRate: "Rate",
+  estimated: "≈ marks a total that includes a fee we estimated, because the hospital's file leaves it out (doctors often bill separately).",
+  partialCmp: "A + after a figure in the comparison column means the hospital publishes it for only some of the bills, so the full amount is higher.",
+  cardAddress: (addr, ccn) => `Address: ${addr}. CMS ID ${ccn}.`,
+  cardPrice: (plan, v, bills, partial) => `${plan}: ${v}${bills ? ` (${bills})` : ""}${partial ? "; a bill is missing from the hospital's file" : ""}.`,
+  cardSpread: (lo, typ, hi) => `What insurers paid over the past year: best case ${lo}, typical ${typ}, worst case ${hi}.`,
+  quality: (q) => `Quality (CMS Care Compare): ${q}.`,
+  notPublished: "not published",
+  national: "all U.S. hospitals",
+  billsTable: "Bill by bill:",
+  insurersTable: (bill, n, total) => `Rates by insurer${bill ? `, ${bill.toLowerCase()}` : ""} (${n < total ? `the ${n} lowest of ${total}` : `all ${total}`}, lowest first):`,
+  sources: (dates) => `Source: each hospital's own price file, which federal law requires it to publish${dates ? ` (published ${dates})` : ""}; star ratings from CMS Care Compare.`,
+  cardSource: (d, file) => `Source: the hospital's price file, published ${d}.${file ? ` File: ${file}` : ""}`,
+  medicareSource: "Medicare figures: what Medicare paid, from CMS's public data (data.cms.gov).",
+  caveat: "These are prices hospitals publish (list prices, cash prices and rates agreed with insurers), not anyone's bill: what a person pays depends on their deductible, copay or coinsurance, and doctors may bill separately.",
+  typicalCaveat: "\"Typical insurer rate\" is the middle of the rates the hospital has agreed with insurers, not what one particular plan pays.",
+  listQuestion: "Question: Which of these hospitals look like good value, and what should I ask before booking?",
+  cardQuestion: "Question: Is this a reasonable price for this, and what should I ask the hospital before I go?",
+  instruction: "Please answer from this data. If something isn't in it, say so rather than guessing.",
+};
+STRINGS.es.ai = {
+  copy: "Copiar para IA", copied: "Copiado", copiedPaste: "Copiado: péguelo en el chat", copyFailed: "No se pudo copiar: seleccione el texto de abajo",
+  ask: (n) => `Preguntar a ${n}`,
+  note: "Abre el sitio de la IA, donde rigen sus condiciones. No se envía nada hasta que usted lo envíe allí.",
+  noteCopyFirst: "Es demasiado largo para un enlace, así que esos botones lo copian primero: péguelo en el chat.",
+  see: (n) => `Ver lo que se copia (${n.toLocaleString("es-US")} caracteres)`,
+  short: (url) => `Estoy viendo precios de hospitales en el Mapa de Costos Médicos (${url}). Copié los datos y los pegaré en mi próximo mensaje. Espere a recibirlos y luego ayúdeme a entenderlos.`,
+  listLead: (what, code, where, plan, url) => `Mapa de Costos Médicos (medical-costs.usefulailab.org): precios de hospitales para "${what}"${code ? ` (${code})` : ""}${where ? `, ${where}` : ""}. Precio mostrado: ${plan}. Página: ${url}`,
+  cardLead: (what, code, hosp, url) => `Mapa de Costos Médicos (medical-costs.usefulailab.org): el precio de "${what}"${code ? ` (${code})` : ""} en ${hosp}. Página: ${url}`,
+  nearZip: (zip, d) => (d ? `a menos de ${d} millas del código postal ${zip}` : `cerca del código postal ${zip}, a cualquier distancia`),
+  inState: (s) => `en ${s}`,
+  matching: (q) => `hospitales que coinciden con "${q}"`,
+  listCounts: (t, p, u, n, multi) => `Hospitales en esta búsqueda: ${t} publican ${multi ? "un precio completo (todas las facturas)" : "un precio"}` +
+    `${p ? `, ${p} un precio parcial (falta una factura)` : ""}${u ? `, ${u} lo listan sin precio en dólares con este filtro` : ""}${n ? `, ${n} no publican nada para esto` : ""}.`,
+  listStats: (min, lo, med, hi, max, n, complete) => `Entre los ${n} precios${complete ? "" : " parciales"}: el más bajo ${min}, el del medio (mediana) ${med}, el más alto ${max}; la mitad central está entre ${lo} y ${hi}.`,
+  listTable: (n, total) => (n < total ? `Los ${n} más baratos de ${total} hospitales con precio:` : `Los ${total} hospitales con precio, del más barato al más caro:`),
+  fullList: (url) => `El resto está en la página: ${url}`,
+  fullCard: (url) => `El resto está en la página: ${url}`,
+  colRank: "#", colHospital: "Hospital", colCity: "Ciudad", colPrice: "Precio", colIncludes: "Facturas incluidas", colCash: "Precio en efectivo", colInsurer: "Aseguradora",
+  colMiles: "Millas", colCms: "Estrellas CMS", colExperience: "Estrellas pacientes", colId: "ID de CMS",
+  colBill: "Factura", colCode: "Código", colRange: "Pagan las aseguradoras (80% central, número de tarifas)", colMedicare: "Pagó Medicare, promedio", colPlanType: "Tipo de plan", colRate: "Tarifa",
+  estimated: "≈ marca un total que incluye una tarifa que estimamos, porque el archivo del hospital no la incluye (los médicos suelen cobrar aparte).",
+  partialCmp: "Un + después de una cifra en la columna de comparación significa que el hospital la publica solo para algunas de las facturas, así que el monto completo es mayor.",
+  cardAddress: (addr, ccn) => `Dirección: ${addr}. ID de CMS ${ccn}.`,
+  cardPrice: (plan, v, bills, partial) => `${plan}: ${v}${bills ? ` (${bills})` : ""}${partial ? "; falta una factura en el archivo del hospital" : ""}.`,
+  cardSpread: (lo, typ, hi) => `Lo que pagaron las aseguradoras en el último año: mejor caso ${lo}, típico ${typ}, peor caso ${hi}.`,
+  quality: (q) => `Calidad (CMS Care Compare): ${q}.`,
+  notPublished: "no publicado",
+  national: "todos los hospitales de EE. UU.",
+  billsTable: "Factura por factura:",
+  insurersTable: (bill, n, total) => `Tarifas por aseguradora${bill ? `, ${bill.toLowerCase()}` : ""} (${n < total ? `las ${n} más bajas de ${total}` : `las ${total}`}, de menor a mayor):`,
+  sources: (dates) => `Fuente: el archivo de precios de cada hospital, que la ley federal le exige publicar${dates ? ` (publicado ${dates})` : ""}; estrellas de CMS Care Compare.`,
+  cardSource: (d, file) => `Fuente: el archivo de precios del hospital, publicado ${d}.${file ? ` Archivo: ${file}` : ""}`,
+  medicareSource: "Cifras de Medicare: lo que pagó Medicare, de los datos públicos de CMS (data.cms.gov).",
+  caveat: "Son precios que publican los hospitales (precios de lista, en efectivo y tarifas acordadas con aseguradoras), no la factura de nadie: lo que paga una persona depende de su deducible, copago o coseguro, y los médicos pueden cobrar aparte.",
+  typicalCaveat: "\"Tarifa típica de seguro\" es el valor central de las tarifas que el hospital acordó con las aseguradoras, no lo que paga un plan en particular.",
+  listQuestion: "Pregunta: ¿Cuáles de estos hospitales parecen buena opción por su precio, y qué debo preguntar antes de reservar?",
+  cardQuestion: "Pregunta: ¿Es un precio razonable para esto, y qué debo preguntar al hospital antes de ir?",
+  instruction: "Responda con estos datos. Si algo no está en ellos, dígalo en lugar de adivinar.",
+};
+
 const KINDS = ["hospital", "emergency", "urgent", "clinic", "diagnostic", "surgery", "behavioral", "rehab", "other"];
 
 const state = {
-  lang: localGet("lang") || ((navigator.language || "en").startsWith("es") ? "es" : "en"),
+  lang: localGet("lang") || ((globalThis.navigator?.language || "en").startsWith("es") ? "es" : "en"),
   services: [], codes: null, hospitals: [], byCcn: new Map(), zips: null, meta: null,
   item: null,          // the selected service or code, in service shape
   insurance: "typical",
@@ -1464,6 +1546,8 @@ function render() {
   $("sort").value = state.sort;
   list.innerHTML = "";
   summary.innerHTML = "";
+  $("ai-list").innerHTML = "";
+  $("ai-list").hidden = true;
   if (!state.item) { drawMarkers([]); return; }
 
   // Prices, colours and the summary are judged against every hospital in range; the Hospital box
@@ -1715,6 +1799,12 @@ function render() {
       list.appendChild(h3);
     }
     for (const r of sec.rows) list.appendChild(listItem(r, bestValueCcn));
+  }
+  // Copy for AI: only once something has a price (the text is the cheapest hospitals and the summary's numbers).
+  if (sorted.length && inView(real(priced)).length) {
+    $("ai-list").hidden = false;
+    $("ai-list").append(aiBox(aiListView({ own: real(universe), priced: real(priced), basisKind,
+      stats: { n: sorted.length, min: sorted[0], lo, med, hi, max: sorted.at(-1) } })));
   }
   drawMarkers(sections.flatMap((sec) => sec.rows));
 }
@@ -2232,6 +2322,7 @@ function openCard(ccn) {
   }
   if (item.notes) body.append(el("div", "note", item.notes));
   body.append(el("div", "note", S.notYourBill));
+  if (parts.some((p) => p.rec)) body.append(aiBox(aiCardView(h, parts)));
   const src = el("p", "source", S.source(date(first?.rec.source_date || h.source_date)) + " ");
   if (h.price_files?.[0]) {
     const a = el("a", null, S.sourceLink);
@@ -2253,6 +2344,265 @@ function openCard(ccn) {
   state.openCcn = ccn;
   writeHash();
   highlight(ccn);
+}
+
+// --- Copy for AI -----------------------------------------------------------------------
+//
+// A "Copy for AI" row under the list and in each hospital card: the numbers on screen as plain text, to paste into
+// the AI chat of the person's choice, plus links that open Claude, ChatGPT, Grok or Perplexity with it. Built only
+// from what the page has already loaded (no request, nothing sent anywhere by the site). The page has no personal
+// inputs (no income, usage or copay), and the ZIP, procedure and insurer are already in the link by design, so
+// there is no "include my numbers" choice. docs/ai-copy.md has the views and the limits.
+
+// Link formats tested December 2026 (the lab site's AI_CHATS); Gemini and Copilot ignore prompts in links.
+const AI_CHATS = [
+  { name: "Claude", url: "https://claude.ai/new?q=" },
+  { name: "ChatGPT", url: "https://chatgpt.com/?prompt=" },
+  { name: "Grok", url: "https://grok.com/?q=" },
+  { name: "Perplexity", url: "https://www.perplexity.ai/?q=" },
+];
+const AI_URL_MAX = 6000;     // an Ask link carries the data itself only up to this length; else it copies first
+const AI_TEXT_MAX = 20000;   // the longest text copied: tables are cut to fit
+const AI_LIST_ROWS = 25;     // hospitals copied from a list (the cheapest)
+const AI_INSURER_ROWS = 40;  // rates by insurer copied per bill (the lowest)
+
+/** Dollars as the copied text writes them, the same rounding as the page: whole dollars, cents under $10. */
+function aiMoney(v) {
+  if (v == null || !Number.isFinite(v)) return "—";
+  const digits = Math.abs(v) < 10 ? 2 : 0;
+  return "$" + v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+const aiCell = (v) => String(v ?? "").replace(/\|/g, "/").replace(/\s+/g, " ").trim() || "—";
+/** A small Markdown table. */
+function aiTable(head, rows) {
+  return [head, head.map(() => "---"), ...rows].map((r) => `| ${r.map(aiCell).join(" | ")} |`).join("\n");
+}
+
+/** The copied text. view = { lead, facts: [lines], tables: [{ title(shown, total), head, rows, total?, limit?, more? }],
+ *  notes: [lines] }. A table keeps its first rows (the caller orders them, cheapest first) up to its limit, and drops
+ *  more from the end until the whole text fits in `max` characters; its title says how many of how many it shows. */
+function aiText(view, max = AI_TEXT_MAX) {
+  const tables = view.tables || [];
+  const compose = (keep) => {
+    const out = [view.lead, ""];
+    if (view.facts?.length) out.push(...view.facts, "");
+    tables.forEach((tb, i) => {
+      if (!keep[i]) return;
+      const total = tb.total ?? tb.rows.length;
+      out.push(tb.title(keep[i], total), aiTable(tb.head, tb.rows.slice(0, keep[i])));
+      if (keep[i] < total && tb.more) out.push(tb.more);
+      out.push("");
+    });
+    if (view.notes?.length) out.push(...view.notes);
+    return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  };
+  const keep = tables.map((tb) => Math.min(tb.rows.length, tb.limit ?? Infinity));
+  let text = compose(keep);
+  while (text.length > max && keep.some((k) => k > 0)) {
+    const i = keep.indexOf(Math.max(...keep));
+    keep[i] = Math.max(0, keep[i] - Math.max(1, Math.ceil(keep[i] / 10)));
+    text = compose(keep);
+  }
+  return text.length > max ? text.slice(0, max - 16) + "\n[cut to fit]\n" : text;
+}
+
+/** The Ask links. The data rides in the link only if every link stays under AI_URL_MAX characters; otherwise each link
+ *  carries `short` (which says the data comes next) and clicking it copies the data first. */
+function aiLinks(text, short) {
+  const fits = AI_CHATS.every((c) => (c.url + encodeURIComponent(text)).length <= AI_URL_MAX);
+  return AI_CHATS.map((c) => ({ name: c.name, href: c.url + encodeURIComponent(fits ? text : short), copyFirst: !fits }));
+}
+
+/** The page's own address for this view (the hash holds the search; see writeHash). */
+function aiPageUrl(card) {
+  const p = hashParams();
+  p.delete("pick"); p.delete("q");
+  p.delete("map");   // the ZIP or state places the map; a saved position can be stale by the time it's copied
+  if (card) p.set("card", card); else p.delete("card");
+  return `${location.origin}${location.pathname}#${p.toString()}`;
+}
+function aiPlanLabel() {
+  const S = STRINGS[state.lang];
+  const plan = state.insurance === "typical" ? S.headline.typical : state.insurance === "cash" ? S.headline.cash
+    : `${S.headline.plan}: ${$("insurance").selectedOptions[0]?.textContent || state.insurance}`;
+  return plan + (state.scenario === "typical" ? "" : ` (${state.scenario === "best" ? S.caseBest : S.caseWorst})`);
+}
+function aiWhere() {
+  const A = STRINGS[state.lang].ai;
+  const bits = [];
+  if (state.zip && state.zips?.[state.zip]) bits.push(A.nearZip(state.zip, state.distance));
+  else if (state.stateSel) bits.push(A.inState(STATE_NAMES[state.stateSel] || state.stateSel));
+  if (state.hospQuery) bits.push(A.matching(state.hospQuery));
+  return bits.join(", ");
+}
+function aiSourceDates(recs) {
+  const ds = recs.map((r) => r?.source_date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "")).sort();
+  return ds.length ? (ds[0] === ds.at(-1) ? ds[0] : `${ds[0]} – ${ds.at(-1)}`) : null;
+}
+/** "CPT 70551" for a code search (its id is "CPT:70551"), else null: a service's codes are in its bills. */
+const aiCodeOf = (item) => (item.kind === "code" ? item.id.replace(":", " ") : null);
+const aiStars = (n) => (n == null ? "—" : `${n}/5`);
+const aiBillsName = (parts) => parts.filter((p) => p.price != null).map((p) => shortName(p.comp).toLowerCase() + (p.est ? ` (${STRINGS[state.lang].estShort})` : "")).join(" + ");
+
+/** The list's text: the procedure across the hospitals listed (not the map's viewport, which depends on screen size;
+ *  the list is what the link restores). Counts and statistics match the summary above the list; the table is the
+ *  cheapest AI_LIST_ROWS of the hospitals listed with a price. */
+function aiListView({ own, priced, basisKind, stats }) {
+  const S = STRINGS[state.lang], A = S.ai, item = state.item;
+  const url = aiPageUrl(null);
+  const count = (k) => own.filter((r) => r.kind === k).length;
+  const shown = priced.filter((r) => matchesHospital(r.h)).sort((a, b) => a.price - b.price);
+  const multi = item.components.length > 1, zip = !!(state.zip && state.zips?.[state.zip]);
+  const cmpHead = state.insurance === "cash" ? S.headline.typical : A.colCash;
+  const head = [A.colRank, A.colHospital, A.colCity, A.colPrice, ...(multi ? [A.colIncludes] : []), cmpHead,
+    ...(zip ? [A.colMiles] : []), A.colCms, A.colExperience, A.colId];
+  const rows = shown.map((r, i) => [
+    i + 1, titleCase(r.h.name), `${titleCase(r.h.city)}, ${r.h.state}`, (r.estimated ? "≈" : "") + aiMoney(r.price),
+    ...(multi ? [aiBillsName(r.parts)] : []),
+    r.cmp ? (r.cmp.est ? "≈" : "") + aiMoney(r.cmp.value) + (r.cmp.partial ? "+" : "") : "—",
+    ...(zip ? [r.dist.toFixed(1)] : []), aiStars(r.h.cms_star_rating), aiStars(r.h.hcahps_star), r.h.ccn,
+  ]);
+  const facts = [
+    A.listCounts(count("total"), count("partial"), count("unpriced"), count("none"), multi),
+    ...(stats ? [A.listStats(aiMoney(stats.min), aiMoney(stats.lo), aiMoney(stats.med), aiMoney(stats.hi), aiMoney(stats.max), stats.n, basisKind === "total" || !multi)] : []),
+  ];
+  if (own.some((r) => r.estimated)) facts.push(A.estimated);
+  if (shown.slice(0, AI_LIST_ROWS).some((r) => r.cmp?.partial)) facts.push(A.partialCmp);
+  const notes = [
+    A.sources(aiSourceDates(own.flatMap((r) => r.parts.map((p) => p.rec)))),
+    A.caveat, ...(state.insurance === "typical" ? [A.typicalCaveat] : []),
+    "", A.listQuestion, A.instruction,
+  ];
+  const view = {
+    lead: A.listLead(name(item.name), aiCodeOf(item), aiWhere(), aiPlanLabel(), url),
+    facts,
+    tables: [{ title: (n, total) => A.listTable(n, total), head, rows, limit: AI_LIST_ROWS, more: A.fullList(url) }],
+    notes,
+  };
+  return { text: aiText(view), short: A.short(url) };
+}
+
+/** One hospital's text, for the selected procedure: the card's numbers, bill by bill, with the rates by insurer. */
+function aiCardView(h, parts) {
+  const S = STRINGS[state.lang], A = S.ai, item = state.item;
+  const url = aiPageUrl(h.ccn);
+  const priced = parts.filter((p) => p.price != null);
+  const total = priced.length ? priced.reduce((t, p) => t + p.price, 0) : null;
+  const facts = [A.cardAddress(`${titleCase(h.address)}, ${titleCase(h.city)}, ${h.state} ${h.zip}`, h.ccn)];
+  if (h.isSite) facts.push(S.siteNote(titleCase(state.byCcn.get(h.parentCcn)?.name || "")));
+  facts.push(A.cardPrice(aiPlanLabel(), total == null ? A.notPublished : aiMoney(total),
+    parts.length > 1 && priced.length ? aiBillsName(parts) : null, priced.length < parts.length && priced.length > 0));
+  if (total != null) {
+    const sum = (key) => priced.reduce((t, p) => t + (p[key] ?? p.typ), 0);
+    if (sum("hi") > sum("lo")) facts.push(A.cardSpread(aiMoney(sum("lo")), aiMoney(sum("typ")), aiMoney(sum("hi"))));
+  }
+  if (parts.some((p) => p.est)) facts.push(A.estimated);
+  const quality = [
+    h.cms_star_rating != null && `${S.qualityOverall} ${aiStars(h.cms_star_rating)}`,
+    h.hcahps_star != null && `${S.qualityExperience} ${aiStars(h.hcahps_star)}`,
+    h.psi90_compare && `${S.qualitySafety}: ${S.compare[h.psi90_compare]}`,
+    h.hipknee_compare && `${S.qualityHipKnee}: ${S.compare[h.hipknee_compare]}`,
+  ].filter(Boolean);
+  if (quality.length) facts.push(A.quality(quality.join("; ")));
+  if (item.not_included?.length) facts.push(`${S.notIncluded}: ${item.not_included.join(", ")}`);
+
+  const withRec = parts.filter((p) => p.rec);
+  const billRows = withRec.map((p) => {
+    const rec = p.rec, comp = p.comp;
+    const code = comp.codes.find((c) => c.type === rec.code_type && (c.code === rec.code || `${c.code}-1` === rec.code)) || comp.codes[0];
+    const medicare = rec.medicare ? `${aiMoney(rec.medicare.avg_paid)} (${rec.medicare.year})`
+      : item.medicareNational ? `${aiMoney(item.medicareNational.avg_paid)} (${A.national}, ${item.medicareNational.year})` : "—";
+    return [
+      comp.role ? S.rolesShort[comp.role] || name(comp.name) : name(item.name),
+      `${code?.label ? code.label + ", " : ""}${rec.code_type || code?.type || ""} ${rec.code || code?.code || ""}`,
+      aiMoney(rec.products?.commercial ?? rec.neg_median),
+      rec.neg_min != null && rec.n_rates > 1 ? `${aiMoney(rec.neg_p10 ?? rec.neg_p25 ?? rec.neg_min)}–${aiMoney(rec.neg_p90 ?? rec.neg_p75 ?? rec.neg_max)} (${rec.n_rates})` : "—",
+      rec.cash != null ? aiMoney(rec.cash) : p.cashEst ? "≈" + aiMoney(p.cash) : "—",
+      aiMoney(rec.gross), medicare,
+    ];
+  });
+  for (const p of withRec) {
+    const bill = parts.length > 1 ? `${shortName(p.comp)}: ` : "";
+    if (p.rec.n_per_diem) facts.push(bill + S.perDiem(p.rec.n_per_diem));
+    if (p.rec.n_estimated) facts.push(bill + S.estimatedNote(p.rec.n_estimated, p.rec.n_rates));
+  }
+  const tables = [{ title: () => A.billsTable, head: [A.colBill, A.colCode, S.headline.typical, A.colRange, S.cashPrice, S.listPrice, A.colMedicare], rows: billRows }];
+  for (const p of withRec) {
+    const ins = Object.entries(p.rec.insurers || {}).filter(([k]) => !k.startsWith("Other|")).sort((a, b) => a[1] - b[1]);
+    if (!ins.length) continue;
+    const bill = parts.length > 1 ? shortName(p.comp) : null;
+    tables.push({
+      title: (n, total) => A.insurersTable(bill, n, total), head: [A.colInsurer, A.colPlanType, A.colRate],
+      rows: ins.map(([k, v]) => { const [insurer, product] = k.split("|"); return [insurer, S.products[product] || product, aiMoney(v)]; }),
+      limit: AI_INSURER_ROWS, more: A.fullCard(url),
+    });
+  }
+  const notes = [
+    A.cardSource(aiSourceDates(withRec.map((p) => p.rec)) || h.source_date || "?", h.price_files?.[0] || null),
+    ...(withRec.some((p) => p.rec.medicare) || item.medicareNational ? [A.medicareSource] : []),
+    ...(quality.length ? [S.qualitySource] : []),
+    A.caveat, ...(state.insurance === "typical" ? [A.typicalCaveat] : []),
+    "", A.cardQuestion, A.instruction,
+  ];
+  const view = {
+    lead: A.cardLead(name(item.name), aiCodeOf(item), titleCase(h.name), url),
+    facts, tables, notes,
+  };
+  return { text: aiText(view), short: A.short(url) };
+}
+
+/** Copies text: the Clipboard API, else a hidden textarea and execCommand (older browsers, or no clipboard permission). */
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back */ }
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", ""); ta.className = "offscreen";
+  document.body.append(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { /* not allowed */ }
+  ta.remove();
+  return ok;
+}
+
+/** The row itself: Copy for AI, the Ask links, a note, and "See what's copied" with the exact text. */
+function aiBox({ text, short }) {
+  const A = STRINGS[state.lang].ai;
+  const box = document.createElement("div");
+  box.className = "ai-copy";
+  const row = document.createElement("div");
+  row.className = "ai-row";
+  const status = document.createElement("span");
+  status.className = "ai-status";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  let timer;
+  const say = (msg) => { status.textContent = msg; clearTimeout(timer); timer = setTimeout(() => { status.textContent = ""; }, 2000); };
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "ai-btn";
+  btn.textContent = A.copy;
+  btn.addEventListener("click", async () => say((await copyText(text)) ? A.copied : A.copyFailed));
+  row.append(btn);
+  const links = aiLinks(text, short);
+  for (const l of links) {
+    const a = document.createElement("a");
+    a.href = l.href; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.textContent = A.ask(l.name) + " ↗";
+    if (l.copyFirst) a.addEventListener("click", async () => say((await copyText(text)) ? A.copiedPaste : A.copyFailed));
+    row.append(a);
+  }
+  row.append(status);
+  const note = document.createElement("p");
+  note.className = "source ai-note";
+  note.textContent = A.note + (links[0].copyFirst ? " " + A.noteCopyFirst : "");
+  const det = document.createElement("details");
+  det.className = "ai-see";
+  const sum = document.createElement("summary");
+  sum.textContent = A.see(text.length);
+  const pre = document.createElement("pre");
+  pre.textContent = text;
+  det.append(sum, pre);
+  box.append(row, note, det);
+  return box;
 }
 
 // --- map -----------------------------------------------------------------------------
@@ -2470,7 +2820,8 @@ function fitToHospitalMatches() {
     { padding: 60, maxZoom: 13, duration: 400 });
 }
 
-function writeHash() {
+/** Everything the page is showing, as the URL hash keeps it (writeHash), so a reload or a shared link restores it. */
+function hashParams() {
   const p = new URLSearchParams();
   if (state.item) {
     const it = state.item, code = it.kind === "code";
@@ -2495,7 +2846,10 @@ function writeHash() {
     const c = state.map.getCenter();
     p.set("map", `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${state.map.getZoom().toFixed(1)}`);
   }
-  history.replaceState(null, "", "#" + p.toString());
+  return p;
+}
+function writeHash() {
+  history.replaceState(null, "", "#" + hashParams().toString());
 }
 
 function applyLang() {
@@ -2610,7 +2964,12 @@ function bindUI() {
   $("faq").addEventListener("click", (e) => { if (e.target === $("faq")) $("faq").close(); });
 }
 
-init().catch((err) => {
-  console.error(err);
-  $("summary").textContent = "Could not load data. " + err.message;
-});
+if (typeof document !== "undefined") {
+  init().catch((err) => {
+    console.error(err);
+    $("summary").textContent = "Could not load data. " + err.message;
+  });
+} else if (typeof module !== "undefined") {
+  // Under Node, for tests/ai_copy.test.mjs: the text builders, which use no page.
+  module.exports = { STRINGS, AI_CHATS, AI_URL_MAX, AI_TEXT_MAX, aiMoney, aiTable, aiText, aiLinks };
+}
