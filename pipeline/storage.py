@@ -235,6 +235,10 @@ def push(web: bool = True) -> None:
             continue
         if not web and t.local == paths.ROOT / "web":
             continue
+        if t.local == paths.RAW:
+            # Lab rule 30: no cloud copy of data that can be fetched again from its source. The hospitals' files
+            # are re-downloaded by ingest, so publishing no longer uploads them (5+ GB, and the uploads that stalled).
+            continue
         if t.local == paths.ROOT / "web":
             # The page goes last, so it never names a stamped script that isn't uploaded yet.
             web = stamped_web()
