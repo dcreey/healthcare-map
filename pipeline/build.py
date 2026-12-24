@@ -229,8 +229,9 @@ def stage_rates(con, regions: list[Path], only: set[str] | None = None) -> tuple
     pairs = [] if glob == "''" else con.execute(f"select distinct payer_name, plan_name from read_parquet([{glob}], union_by_name = true) "
                                               "where payer_name is not null").fetchall()
     con.execute("create or replace table payers (payer_name varchar, plan_name varchar, insurer varchar, product varchar)")
-    con.executemany("insert into payers values (?, ?, ?, ?)",
-                    [(p, q, *classify_payer(p, q, insurers, products)) for p, q in pairs])
+    if pairs:   # duckdb's executemany rejects an empty list (nothing changed since the last build)
+        con.executemany("insert into payers values (?, ?, ?, ?)",
+                        [(p, q, *classify_payer(p, q, insurers, products)) for p, q in pairs])
 
     # Only files whose charges (or the payer rules) changed are rebuilt. Written per region (that's where
     # `ingest` put the charges), deduped by file_id by the caller since two regions can share a file.

@@ -387,12 +387,12 @@ async def find_files(client, page: str, depth: int = 2, seen: set | None = None)
     or a vendor's, AccuReg, nThrive, ...), up to `depth` hops. What it returns is only a candidate: the caller reads
     each file's header and keeps the ones that belong to the hospital."""
     seen = set() if seen is None else seen
-    if page in seen:
+    if page in seen or not re.match(r"^https?://", page, re.I):   # a link we couldn't resolve: skip it, never crash the run
         return []
     seen.add(page)
     try:
         resp = await client.get(page, headers={"User-Agent": USER_AGENT})
-    except httpx.HTTPError:
+    except (httpx.HTTPError, ValueError):   # httpx's cookie jar raises ValueError for some malformed URLs
         return []
     html, base = resp.text, str(resp.url)
     hrefs = [unwrap_link(normalize_url(h, base)) for h in dict.fromkeys(re.findall(r"(?:href|src|data-href|data-url)=[\"']([^\"'#]+)", html, re.I))]
@@ -455,7 +455,7 @@ async def _discover(metro: Metro) -> tuple[list[dict], list[dict]]:
                     "domain": domain,
                     "hpt_url": hpt_url,
                     "location_name": rec.get("location-name", ""),
-                    "source_page_url": rec.get("source-page-url", ""),
+                    "source_page_url": normalize_url(rec["source-page-url"], hpt_url) if rec.get("source-page-url") else "",
                     "mrf_url": normalize_url(rec["mrf-url"], hpt_url),
                     "contact_email": rec.get("contact-email", ""),
                 })

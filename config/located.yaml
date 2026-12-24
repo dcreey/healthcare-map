@@ -479,7 +479,7 @@ mrfs:
     '140103': https://www.stbh.org/wp-content/uploads/362264414_st-bernard-hospital_standardcharges.csv
     '140181': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbSSHCHICAGOIL&type=CDMWithoutLabel&fileType=CSV
     '140213': manual:140213_36-2174832_Silver-Cross-Hospital_standardcharges_033026.csv
-    '141305': manual:141305_memorial-hospital_standardcharges.csv
+    '141305': https://mhtlc.slicedhealth.io/pricer/000000000-1730139031_memorial-hospital_standardcharges.csv
     '141323': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMMHMETROPOLISIL&type=CDMWithoutLabel&fileType=CSV
     '141328': https://img1.wsimg.com/blobby/go/236f7919-963e-4efb-96f3-f57d384f3683/downloads/f0401a94-83cc-46d3-999a-ddefddfd638b/HCGH%20Price%20Transparency%202026.csv?ver=1790689955906
     '141330': https://hopedalemc.com/docs/370808925_hopedale-medical-foundation_standardcharges.csv
