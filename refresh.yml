@@ -1,0 +1,38 @@
+# Manual refreshes for Medical Cost Map (lab rule 35). Read weekly by tools/refreshes.mjs in useful-ai-lab.
+# CMS quality data, the CMS hospital list and Medicare payments aren't listed: `pipeline refresh` fetches them itself.
+
+- id: price-update
+  what: "Price update: run the pipeline over every state, review QA flags, publish"
+  why_manual: "A full run takes hours to days and costs money (CDN refill), so a person starts it, reviews QA's NEW flags and approves the cost"
+  note: "Quarterly while in beta; refresh monthly once the project is funded."
+  schedule: { months: [1, 4, 7, 10], day: 5 }
+  lead_days: 14
+  who: owner+agent
+  agent_prompt: "In ~/dev/healthcare-map, on the owner's Mac (not the cloud VM): first estimate the run's cloud cost per lab rule 27 (bytes pushed, objects written, CDN refill at about $0.12/GB, see docs/costs.md) and stop to ask the owner if it is over $1. Then run `mise exec -- uv run pipeline manual` and list any hand-saved files that are missing or older than 35 days for the owner. Run `mise exec -- uv run pipeline refresh` (every region, QA, then publish only if QA has no NEW flag). If QA stops it, read data/qa/report.md, fix the cause or record each reviewed flag with its DQ entry via `pipeline qa --record-new`, run the tests (`mise exec -- uv run pytest`), and rerun push only with the owner's go-ahead. Quarterly while in beta; refresh monthly once the project is funded. Commit, don't push."
+  steps:
+    - "Quarterly while in beta; refresh monthly once the project is funded."
+    - "Estimate the cost (rule 27); owner approves above $1"
+    - "Re-save hand-kept hospital files first (item manual-hospital-files)"
+    - "mise exec -- uv run pipeline refresh (on the owner's Mac)"
+    - "Review data/qa/report.md; record reviewed flags in config/qa_known.yaml with their DQ entries"
+    - "mise exec -- uv run pipeline push once QA is clean"
+  done_when: { path: config/qa_known.yaml }
+  est_time: "1-2 days of machine time, 1-2 h of a person's"
+  est_cost: "about $8 a run (CDN refill billed by Google); no VM when run on the Mac; owner approves (rule 27)"
+  confirm: "done_when uses config/qa_known.yaml, which changes when a run's QA flags are reviewed; a run with no new flags leaves no trace, so close the refresh issue by hand then"
+
+- id: manual-hospital-files
+  what: Re-save the hospital price files that scripts can't download (data/raw/manual)
+  why_manual: "These hospitals' sites block scripts or start the download only from their own page JavaScript, so a person saves each file in a browser"
+  schedule: { months: [1, 4, 7, 10], day: 1 }
+  lead_days: 10
+  who: owner
+  agent_prompt: "In ~/dev/healthcare-map, run `mise exec -- uv run pipeline manual` and give the owner the list of hospitals whose price file must be saved by hand (with each hospital's page). After the owner saves each file, register it with `mise exec -- uv run pipeline manual --ccn <CCN> --file <path>`, then run `pipeline discover --metro <region>` and `ingest` for that region. Commit config/located.yaml if it changed; don't push."
+  steps:
+    - "mise exec -- uv run pipeline manual (lists what is needed)"
+    - "Save each file in a browser from the hospital's own site"
+    - "mise exec -- uv run pipeline manual --ccn <CCN> --file <path>"
+  done_when: { path: config/located.yaml, match: 'manual:' }
+  est_time: 30m
+  est_cost: $0
+  confirm: "pipeline/manual.py flags a hand-saved file as MANUAL_FILE_OLD after 35 days, so it expects a fresh copy before every run, not every 6 months. Re-saving a file under the same name doesn't change config/located.yaml, so close the refresh issue by hand then"
