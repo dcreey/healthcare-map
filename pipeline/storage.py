@@ -20,7 +20,7 @@ from pathlib import Path
 
 import yaml
 
-from . import paths
+from . import paths, sitemap
 
 
 MIRROR = ["--delete-unmatched-destination-objects"]  # deletions (stale outputs) propagate too
@@ -161,6 +161,7 @@ def stamped_web() -> Path:
             raise SystemExit(f"push refused: web/index.html must load \"{name}\" exactly once (it is stamped with ?v=)")
         html = html.replace(f'"{name}"', f'"{name}?v={digest}"')
     page.write_text(html)
+    sitemap.write(out / "sitemap.xml")  # lastmod = the data's build date (meta.json), whatever the committed copy says
     return out
 
 

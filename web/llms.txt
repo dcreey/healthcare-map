@@ -1,0 +1,24 @@
+# Medical Cost Map
+
+> Shop for medical care on a map: compare hospitals near you, see what a procedure should cost (insurer rates, cash price, your plan's rate), how hospitals score on Medicare's quality ratings, and whether using your insurance beats paying cash. Built from prices hospitals are required to publish and public Medicare data. Early version for a few states, not updated regularly.
+
+Medical Cost Map is part of the [Useful AI Lab](https://usefulailab.org): free and open source, no ads or tracking, and it publishes checked, sourced data instead of relying on AI to look things up. Anything a person types about themselves stays in their browser. Its page on the lab's site: https://usefulailab.org/projects/medical-cost-map. Source: https://github.com/dcreey/healthcare-map
+
+## Pages
+
+- [Medical Cost Map](https://medical-costs.usefulailab.org/): the whole site, one page. Search a procedure in everyday words, pick an insurer, and see prices by state, city and hospital. The view (search, insurer, state or ZIP, open hospital card, map position) is kept after the # in the address, so a link brings back the same view.
+
+## Using it with an AI
+
+Every view has a "Copy for AI" button and Ask Claude / ChatGPT / Grok / Perplexity links, which carry what's on screen with its sources.
+
+## Keep in mind
+
+- Prices come from files hospitals publish, which vary in quality; some hospitals are missing or out of date. Estimates are marked as estimates.
+- Not medical, legal or financial advice. Check a price with the hospital before you rely on it.
+
+## The lab
+
+- [Useful AI Lab](https://usefulailab.org): every project, its principles and costs
+- [Principles](https://usefulailab.org/principles)
+- [All lab sites, for AI tools](https://usefulailab.org/llms.txt)
