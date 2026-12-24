@@ -42,6 +42,8 @@ MAX_FILE = 128 * 1024 * 1024
 # caches. Syncing them would triple the staged bucket for no gain; the `code_hosp` caches (costly to rebuild) are kept.
 STAGED_DERIVED = (r"(.*/)?([^/]+/rates/.*|_build/(svc|zip3)/.*)",)   # one regex: gcloud keeps only the last --exclude
 
+RAW_SCRATCH = (rf"(.*/)?((duckdb_tmp|_tmp)/.*|[^/]*\{files.TMP_SUFFIX}$)",)   # one regex, as above
+
 
 @dataclass
 class Tree:
@@ -62,8 +64,9 @@ def trees() -> list[Tree]:
         Tree(paths.STAGED, f"gs://{b['staged']}", MIRROR, exclude=STAGED_DERIVED),
         # No --checksums-only: rsync's size + mtime check is enough because every write under data/raw keeps the
         # mtime of a file whose bytes didn't change (files.py). Checksums would hash all ~5 GB locally on every push
-        # to save uploads that no longer happen. Leftover temporary files from a crash are not uploaded.
-        Tree(paths.RAW, f"gs://{b['raw']}", [], pull=False, exclude=(rf".*\{files.TMP_SUFFIX}$",)),
+        # to save uploads that no longer happen. Not uploaded: temporary files a crash left behind (files.py) and
+        # DuckDB's spill folders (ingest.py: work/duckdb_tmp, mrf/_tmp).
+        Tree(paths.RAW, f"gs://{b['raw']}", [], pull=False, exclude=RAW_SCRATCH),
         # Price packs and metadata have content hashes in their names, so they never change once
         # published: cache them forever. The local copy keeps last build's files too (pack.py), so this
         # mirror leaves one previous generation in the bucket for pages still running on it.

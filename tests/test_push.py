@@ -121,6 +121,14 @@ sleep 60
             self.run_watched(self.script(f"echo x >> {tries}; exit 3\n"), stall=5, tries=3)
         self.assertEqual(len(tries.read_text().split()), 1)
 
+    def test_raw_scratch_is_not_uploaded(self):
+        import re
+        pattern = re.compile(storage.RAW_SCRATCH[0])
+        for path in ("illinois/mrf/abc/.payload.x1.part", "illinois/mrf/abc/duckdb_tmp/t.tmp", "illinois/mrf/_tmp/a"):
+            self.assertTrue(pattern.match(path), path)
+        for path in ("illinois/mrf/abc/payload", "illinois/mrf/abc/ready.json", "manual/1_x.csv", "cms/a.partial.csv"):
+            self.assertFalse(pattern.match(path), path)
+
     def test_group_cpu_reads_ps(self):
         self.assertGreaterEqual(storage._group_cpu(os.getpgid(0)), 0.0)
 
