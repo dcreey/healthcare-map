@@ -21,6 +21,10 @@ It covers running costs, plus the one-time cost of finishing the build with AI c
 | **Estimated total** | | **$370** |
 | **Funding goal, one year (rounded up)** | | **$400** |
 
+## While in beta (until funded)
+
+Prices are refreshed **4 times a year** (January, April, July, October), on the owner's Mac rather than the cloud machine. That costs about **$15 a year**: storage about $11, CDN refills about $3, upload requests under $1. The table above is the funded plan, with monthly refreshes; switch to it once the project is funded. The reminder is the `price-update` item in `refresh.yml`.
+
 ## Building the rest (one time)
 
 Measured from git history and the Claude Code session logs for this repo:
