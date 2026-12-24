@@ -13,12 +13,11 @@ run reminds a person to save a new copy.
 
 import datetime
 import json
-import shutil
 from pathlib import Path
 
 import duckdb
 
-from . import locate, paths
+from . import files, locate, paths
 from .ingest import file_id
 from .metro import closed_ccns, unavailable_ccns
 
@@ -86,7 +85,7 @@ def add(ccn: str, src: Path) -> Path:
     MANUAL_DIR.mkdir(parents=True, exist_ok=True)
     name = f"{ccn}_{src.name}".replace(" ", "_")
     dest = MANUAL_DIR / name
-    shutil.copyfile(src, dest)
+    files.copy(src, dest)   # an unchanged copy keeps its mtime, so `push` doesn't upload it again
     state = hospitals[ccn]["state"]
     metro = {"OH": "ohio", "FL": "florida", "CA": "california", "PA": "pennsylvania", "IN": "chicago", "WI": "chicago"}.get(state, "illinois")
     doc = locate.load_located()

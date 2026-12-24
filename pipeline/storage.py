@@ -12,15 +12,20 @@ Bucket names come from config/gcp.yaml, which mirrors the Terraform outputs.
 
 import hashlib
 import json
+import os
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
-from . import paths, sitemap
+from . import files, paths, sitemap
 
 
 MIRROR = ["--delete-unmatched-destination-objects"]  # deletions (stale outputs) propagate too
@@ -55,7 +60,10 @@ def trees() -> list[Tree]:
     site = f"gs://{b['site']}"
     return [
         Tree(paths.STAGED, f"gs://{b['staged']}", MIRROR, exclude=STAGED_DERIVED),
-        Tree(paths.RAW, f"gs://{b['raw']}", [], pull=False),
+        # No --checksums-only: rsync's size + mtime check is enough because every write under data/raw keeps the
+        # mtime of a file whose bytes didn't change (files.py). Checksums would hash all ~5 GB locally on every push
+        # to save uploads that no longer happen. Leftover temporary files from a crash are not uploaded.
+        Tree(paths.RAW, f"gs://{b['raw']}", [], pull=False, exclude=(rf".*\{files.TMP_SUFFIX}$",)),
         # Price packs and metadata have content hashes in their names, so they never change once
         # published: cache them forever. The local copy keeps last build's files too (pack.py), so this
         # mirror leaves one previous generation in the bucket for pages still running on it.
@@ -81,7 +89,105 @@ def _rsync(src: str, dst: str, flags: list[str] | tuple[str, ...], exclude: tupl
         raise SystemExit("gcloud not found; run inside `mise exec --` (see docs/infrastructure.md)")
     cmd = [gcloud, "storage", "rsync", "--recursive", "--gzip-in-flight-all", *flags, *(f"--exclude={x}" for x in exclude), src, dst]
     print("  gcloud " + " ".join(cmd[1:]), flush=True)
-    subprocess.run(cmd, check=True)
+    run_watched(cmd)
+
+
+# A gcloud upload can hang for good, for example after the Mac's network address changes: 0% CPU, connections in
+# CLOSE_WAIT, no bytes moving. If gcloud neither prints anything new nor uses CPU (it compresses, hashes and encrypts
+# while bytes move) for STALL_SECONDS, its whole process group (gcloud starts worker processes) is killed and the command
+# run again, up to TRIES times. rsync and cp are safe to repeat: rsync skips what already arrived.
+STALL_SECONDS = 5 * 60
+TRIES = 3
+MIN_CPU_SECONDS = 0.5   # CPU the process group must use in a quiet stretch to count as working (idle threads use less)
+
+
+def run_watched(cmd: list[str], stall: float = STALL_SECONDS, tries: int = TRIES) -> None:
+    """subprocess.run(cmd, check=True), but a run that makes no progress for `stall` seconds is killed and retried."""
+    for attempt in range(1, tries + 1):
+        if _run_once(cmd, stall):
+            return
+        more = "trying again" if attempt < tries else "giving up"
+        print(f"  gcloud made no progress for {stall / 60:g} minutes (attempt {attempt} of {tries}); killed it, {more}",
+              flush=True)
+    raise SystemExit(f"push stopped: gcloud stalled {tries} times (network down or changed?). Nothing after this step was "
+                     f"uploaded; run the same command again when the network is back: {' '.join(cmd[1:4])} ...")
+
+
+def _run_once(cmd: list[str], stall: float) -> bool:
+    """Run cmd in its own process group, passing its output through. False if it stalled and was killed."""
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    last = [time.monotonic()]   # when output last changed (written by the reader thread)
+
+    def pump() -> None:
+        prev = b""
+        while chunk := proc.stdout.read1(1 << 16):
+            sys.stdout.buffer.write(chunk)
+            sys.stdout.flush()
+            if chunk != prev:   # a progress line redrawn unchanged is not progress
+                last[0] = time.monotonic()
+            prev = chunk
+
+    reader = threading.Thread(target=pump, daemon=True)
+    reader.start()
+    tick = min(1.0, stall / 4)
+    seen, cpu = last[0], _group_cpu(proc.pid)
+    try:
+        while True:
+            try:
+                proc.wait(timeout=tick)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            if last[0] != seen:
+                seen, cpu = last[0], _group_cpu(proc.pid)
+            elif time.monotonic() - seen >= stall:
+                now_cpu = _group_cpu(proc.pid)
+                if now_cpu - cpu >= MIN_CPU_SECONDS:
+                    seen, cpu = time.monotonic(), now_cpu
+                else:
+                    _kill_group(proc)
+                    return False
+    except BaseException:   # Ctrl-C doesn't reach a process in its own session: stop it here
+        _kill_group(proc)
+        raise
+    finally:
+        reader.join(5)
+        proc.stdout.close()
+    if proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, cmd)
+    return True
+
+
+def _group_cpu(pgid: int) -> float:
+    """CPU seconds used so far by the processes in a group (`ps`, on macOS and Linux). 0 if it can't be read."""
+    try:
+        out = subprocess.run(["ps", "-A", "-o", "pgid=", "-o", "time="], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0.0
+    total = 0.0
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] == str(pgid):
+            days, _, clock = parts[1].rpartition("-")   # [[dd-]hh:]mm:ss[.cc]
+            secs = 0.0
+            for p in clock.split(":"):
+                secs = secs * 60 + float(p)
+            total += secs + int(days or 0) * 86400
+    return total
+
+
+def _kill_group(proc: subprocess.Popen) -> None:
+    """SIGTERM the whole group, then SIGKILL whatever is left (workers too, even if gcloud itself has exited)."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
+            break
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+    proc.wait()
 
 
 def _gcloud() -> str:
@@ -140,10 +246,10 @@ def push(web: bool = True) -> None:
             _rsync(str(t.local), t.remote, t.push_flags, t.exclude)
 
 
-def _cp(files: list[str], t: Tree) -> None:
-    cmd = [_gcloud(), "storage", "cp", "--recursive", *t.push_flags, *files, t.remote]
-    print("  gcloud " + " ".join(cmd[1:3]) + f" ... ({len(files)} files) -> {t.remote}", flush=True)
-    subprocess.run(cmd, check=True)
+def _cp(srcs: list[str], t: Tree) -> None:
+    cmd = [_gcloud(), "storage", "cp", "--recursive", *t.push_flags, *srcs, t.remote]
+    print("  gcloud " + " ".join(cmd[1:3]) + f" ... ({len(srcs)} files) -> {t.remote}", flush=True)
+    run_watched(cmd)   # raises unless it finished, so push() uploads index.html only after the rest
 
 
 def stamped_web() -> Path:

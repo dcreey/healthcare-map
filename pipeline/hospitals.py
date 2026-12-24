@@ -10,7 +10,7 @@ import time
 import duckdb
 import httpx
 
-from . import paths
+from . import files, paths
 from .metro import Metro
 
 CMS_DATASET = "https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/xubh-q36u"
@@ -25,7 +25,7 @@ def fetch_cms_list(client: httpx.Client) -> str:
     dest = paths.ensure(paths.RAW / "cms") / f"hospital_general_information_{meta['modified']}.csv"
     if not dest.exists():
         url = meta["distribution"][0]["downloadURL"]
-        dest.write_bytes(client.get(url).raise_for_status().content)
+        files.write_bytes(dest, client.get(url).raise_for_status().content)   # atomic: never a half-written cache
     return str(dest)
 
 

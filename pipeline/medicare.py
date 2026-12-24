@@ -10,7 +10,7 @@ Output: staged/_national/medicare_inpatient.parquet (national; the build step jo
 import duckdb
 import httpx
 
-from . import paths
+from . import files, paths
 from .metro import Metro
 
 CATALOG = "https://data.cms.gov/data.json"
@@ -31,7 +31,7 @@ def run(metro: Metro) -> None:
         url, year = latest_csv(client)
         raw = paths.ensure(paths.RAW / "cms") / f"medicare_inpatient_{year}.csv"
         if not raw.exists():
-            with client.stream("GET", url) as resp, raw.open("wb") as f:
+            with client.stream("GET", url) as resp, files.atomic_open(raw) as f:   # never a half-written cache
                 resp.raise_for_status()
                 for chunk in resp.iter_bytes(1 << 20):
                     f.write(chunk)

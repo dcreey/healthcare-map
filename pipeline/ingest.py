@@ -35,7 +35,7 @@ import ijson
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from . import paths, resources
+from . import files, paths, resources
 from .discover import USER_AGENT
 from .metro import Metro
 
@@ -88,15 +88,24 @@ def download(url: str, dest_dir: Path) -> tuple[Path, int]:
     Large files from some hosts (HCA's Azure storage) get their connection reset partway. A dropped download resumes
     from where it stopped (HTTP Range) up to a few times, instead of starting a multi-gigabyte file over."""
     raw = dest_dir / "download"
+    # Fetch into a temporary file; the kept files are replaced only if their bytes changed (files.py), so `push`
+    # doesn't upload an unchanged re-download again.
+    part = files.tmp_path(raw)
+    try:
+        return _fetch_and_unwrap(url, dest_dir, raw, part)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def _fetch_and_unwrap(url: str, dest_dir: Path, raw: Path, part: Path) -> tuple[Path, int]:
     if url.startswith("manual:"):   # downloaded by hand into data/raw/manual/ (see discover.manual_path)
-        shutil.copyfile(paths.RAW / "manual" / url.removeprefix("manual:"), raw)
+        shutil.copyfile(paths.RAW / "manual" / url.removeprefix("manual:"), part)
     else:
-        raw.unlink(missing_ok=True)
         agent = USER_AGENT
         expected = None
         with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(60, read=300)) as client:
             for attempt in range(8):
-                have = raw.stat().st_size if raw.exists() else 0
+                have = part.stat().st_size
                 headers = {"User-Agent": agent} | ({"Range": f"bytes={have}-"} if have else {})
                 try:
                     with client.stream("GET", url, headers=headers) as resp:
@@ -109,34 +118,35 @@ def download(url: str, dest_dir: Path) -> tuple[Path, int]:
                                 expected = int(resp.headers["content-range"].rsplit("/", 1)[1])
                             elif not resumed and resp.headers.get("content-length", "").isdigit():
                                 expected = int(resp.headers["content-length"])
-                        with raw.open("ab" if resumed else "wb") as f:   # a server that ignored Range sends it all again
+                        with part.open("ab" if resumed else "wb") as f:   # a server that ignored Range sends it all again
                             for chunk in resp.iter_bytes(1 << 20):  # decodes HTTP content-encoding
                                 f.write(chunk)
                 except (httpx.ReadError, httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectError):
                     if attempt == 7:
                         raise
                     continue
-                if expected is None or raw.stat().st_size >= expected:
+                if expected is None or part.stat().st_size >= expected:
                     break
             else:
-                raise httpx.ReadError(f"download incomplete after 8 attempts ({raw.stat().st_size} of {expected} bytes)")
-    n = raw.stat().st_size
-    with raw.open("rb") as f:
+                raise httpx.ReadError(f"download incomplete after 8 attempts ({part.stat().st_size} of {expected} bytes)")
+    n = part.stat().st_size
+    with part.open("rb") as f:
         magic = f.read(4)
     if magic[:2] == b"\x1f\x8b":
         plain = dest_dir / "payload"
-        with gzip.open(raw) as src, plain.open("wb") as dst:
+        with gzip.open(part) as src, files.atomic_open(plain) as dst:
             shutil.copyfileobj(src, dst, 1 << 20)
-        raw.unlink()
+        raw.unlink(missing_ok=True)   # only the unwrapped file is kept
         return plain, n
     if magic == b"PK\x03\x04":
-        with zipfile.ZipFile(raw) as z:
+        with zipfile.ZipFile(part) as z:
             member = max((i for i in z.infolist() if not i.is_dir()), key=lambda i: i.file_size)
             plain = dest_dir / "payload"
-            with z.open(member) as src, plain.open("wb") as dst:
+            with z.open(member) as src, files.atomic_open(plain) as dst:
                 shutil.copyfileobj(src, dst, 1 << 20)
-        raw.unlink()
+        raw.unlink(missing_ok=True)
         return plain, n
+    files.replace_if_changed(part, raw)
     return raw, n
 
 

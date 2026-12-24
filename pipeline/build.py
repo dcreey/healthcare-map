@@ -43,7 +43,7 @@ import duckdb
 import pyarrow.parquet as pq
 import yaml
 
-from . import pack, paths, resources, sites
+from . import files, pack, paths, resources, sites
 from .metro import closed_ccns
 from .ingest import file_id
 
@@ -1006,7 +1006,7 @@ def write_zips(con, out) -> None:
     if not cached.exists():
         data = httpx.get(ZCTA_GAZETTEER, follow_redirects=True, timeout=120).raise_for_status().content
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            cached.write_bytes(z.read(next(n for n in z.namelist() if n.endswith(".txt"))))
+            files.write_bytes(cached, z.read(next(n for n in z.namelist() if n.endswith(".txt"))))   # atomic
     rows = con.execute(f"""
         select trim(GEOID), round(INTPTLAT, 4), round(trim(INTPTLONG)::double, 4)
         from read_csv('{cached}', delim = '\t', header = true, types = {{'GEOID': 'VARCHAR'}})""").fetchall()

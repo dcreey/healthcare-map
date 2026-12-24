@@ -17,7 +17,7 @@ Output: staged/_national/quality.parquet (the build step joins by CCN).
 import duckdb
 import httpx
 
-from . import paths
+from . import files, paths
 
 HCAHPS_META = "https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/dgck-syfz"
 COMPLICATIONS_META = "https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/ynj2-r877"
@@ -29,7 +29,7 @@ def _fetch(client: httpx.Client, meta_url: str, name: str) -> str:
     dest = paths.ensure(paths.RAW / "cms") / f"{name}_{meta['modified']}.csv"
     if not dest.exists():
         url = meta["distribution"][0]["downloadURL"]
-        dest.write_bytes(client.get(url, timeout=120).raise_for_status().content)
+        files.write_bytes(dest, client.get(url, timeout=120).raise_for_status().content)   # atomic: never a half-written cache
     return str(dest)
 
 
