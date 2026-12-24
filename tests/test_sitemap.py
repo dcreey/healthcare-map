@@ -2,7 +2,6 @@
 The sitemap lists every public page with a lastmod, robots.txt points to it, llms.txt names the same pages, and
 `push` uploads all three (web/ is uploaded whole by storage.push)."""
 
-import re
 import tempfile
 import shutil
 import unittest
