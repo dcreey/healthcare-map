@@ -26,7 +26,7 @@ def latest_csv(client: httpx.Client) -> tuple[str, str]:
     return newest["downloadURL"], newest.get("temporal", "")[:4]
 
 
-def run(metro: Metro) -> None:
+def run(metro: Metro | None = None) -> None:
     with httpx.Client(follow_redirects=True, timeout=300) as client:
         url, year = latest_csv(client)
         raw = paths.ensure(paths.RAW / "cms") / f"medicare_inpatient_{year}.csv"

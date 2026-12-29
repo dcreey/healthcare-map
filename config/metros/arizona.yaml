@@ -1,0 +1,41 @@
+# State of Arizona: every county.
+id: arizona
+name: Arizona
+counties:
+  AZ: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Arizona's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - abrazohealth.com
+  - azkrmc.com
+  - azspineandjoint.com
+  - bannerhealth.com
+  - canyonvistamedicalcenter.com
+  - carondelet.org
+  - cityofhope.org
+  - commonspirit.org
+  - cqch.org
+  - cvrmc.org
+  - dignityhealth.org
+  - ehc24.com
+  - havasuregional.com
+  - healthiertucson.com
+  - honorhealth.com
+  - mayoclinic.org
+  - mtgraham.org
+  - nahealth.com
+  - onvidahealth.org
+  - phoenixchildrens.org
+  - summithealthcare.net
+  - tenethealth.com
+  - tmcaz.com
+  - valleyviewmedicalcenter.net
+  - valleywisehealth.org
+  - wickhosp.com
+  - wmrmc.com

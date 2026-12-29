@@ -1,0 +1,35 @@
+# State of Montana: every county.
+id: montana
+name: Montana
+counties:
+  MT: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Montana's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - barretthospital.org
+  - beartoothbillingsclinic.org
+  - benefis.org
+  - billingsclinic.org
+  - bitterroothealth.org
+  - bozemanhealth.org
+  - cmmc.health
+  - communitymed.org
+  - fmdh.org
+  - gfclinic.com
+  - gmc.org
+  - intermountainhealth.org
+  - lifepointhealth.net
+  - livingstonhealthcare.org
+  - logan.org
+  - mvmedcenter.org
+  - nmhcare.org
+  - providence.org
+  - sidneyhealth.org
+  - sphealth.org
+  - stillwaterbillingsclinic.org

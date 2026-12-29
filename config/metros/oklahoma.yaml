@@ -1,0 +1,43 @@
+# State of Oklahoma: every county.
+id: oklahoma
+name: Oklahoma
+counties:
+  OK: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Oklahoma's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - alliancehealthdurant.com
+  - baileymedicalcenter.com
+  - bethanychildrens.org
+  - ccmhhealth.com
+  - communityhospitalokc.com
+  - duncanregional.com
+  - gprmc-ok.com
+  - gradymem.org
+  - healthcare.ascension.org
+  - hillcrest.com
+  - integrishealth.org
+  - jcmh.com
+  - lakeside-wh.com
+  - mcboh.com
+  - mercy.net
+  - mrhcok.com
+  - normanregional.com
+  - nwsurgicalokc.com
+  - ocomhospital.com
+  - okheart.com
+  - oklahomaspine.com
+  - oklahomasurgicalhospital.com
+  - onecorehealth.com
+  - ouhealth.com
+  - saintfrancis.com
+  - ssmhealth.com
+  - stillwater-medical.org
+  - stmarysregional.com
+  - tulsaspinehospital.com

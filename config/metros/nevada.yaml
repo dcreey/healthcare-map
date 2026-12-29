@@ -1,0 +1,38 @@
+# State of Nevada: every county.
+id: nevada
+name: Nevada
+counties:
+  NV: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Nevada's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - bannerhealth.com
+  - bmgh.org
+  - carsontahoe.com
+  - carsonvalleyhealth.org
+  - commonspirit.org
+  - desertviewhospital.com
+  - dignityhealth.org
+  - gcdmc.org
+  - hcahealthcare.com
+  - hghospital.org
+  - mesaviewhospital.com
+  - mountainview-hospital.com
+  - nnmc.com
+  - nnrhospital.com
+  - northvistahospital.com
+  - primehealthcare.com
+  - renown.org
+  - saintmarysreno.com
+  - slmcnv.org
+  - southernhillshospital.com
+  - sunrisehospital.com
+  - tfhd.com
+  - umcsn.com
+  - valleyhealthsystemlv.com

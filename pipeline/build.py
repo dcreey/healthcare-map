@@ -43,7 +43,8 @@ import duckdb
 import pyarrow.parquet as pq
 import yaml
 
-from . import files, pack, paths, resources, sites
+from . import pack, paths, resources, sites
+from .hospitals import fetch_zcta_gazetteer
 from .metro import closed_ccns
 from .ingest import file_id
 
@@ -52,7 +53,7 @@ PUBLIC_CODE_TYPES = ("CPT", "HCPCS", "MS-DRG", "APR-DRG")
 # price. Listed in the same file as negotiated rates, but it is not one, so it stays out of the
 # negotiated statistics (it dragged "typical" up to the list price). It is not discarded: it is
 # published separately, per insurer, as `non_contracted`.
-NON_CONTRACTED_RE = "(?i)non.?contract|out.?of.?network|uninsured|self.?pay"
+NON_CONTRACTED_RE = "(?i)non.?contract|non.?negotiat|out.?of.?network|uninsured|self.?pay"
 # A payer line that is just "Self Pay" / "Uninsured" is the hospital's cash price, not what a plan with no
 # contract is charged. Where the cash column is empty it stands in for it (MacNeal publishes cash only this way).
 SELF_PAY_RE = "(?i)^\\s*(self.?pay|uninsured)\\s*$"
@@ -300,9 +301,11 @@ def run() -> None:
     # one region config (e.g. Rush University is in both `chicago` and `illinois`).
     con.execute(f"""
         create table hospitals as
-        select * from read_parquet('{paths.STAGED}/*/hospitals.parquet')
-        where ccn not in ({",".join(repr(c) for c in closed_ccns()) or "''"})
-        qualify row_number() over (partition by ccn order by ccn) = 1""")
+        select * exclude (filename) from (
+          select * from read_parquet('{paths.STAGED}/*/hospitals.parquet', filename = true)
+          where ccn not in ({",".join(repr(c) for c in closed_ccns()) or "''"})
+          qualify row_number() over (partition by ccn order by filename) = 1
+        )""")
     con.execute("create table ccn_zip3 as select ccn, left(zip, 3) as zip3 from hospitals")
 
     load_files(con)
@@ -990,23 +993,11 @@ def write_services(con, out, svc_dir) -> tuple[int, dict[str, dict], dict[str, s
     return len(catalog), service_metas, keys
 
 
-ZCTA_GAZETTEER = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip"
-
-
 def write_zips(con, out) -> None:
     """Every US ZIP code center (Census ZCTA gazetteer), for 'distance from ZIP', plus a ZIP3
     (3-digit prefix) centroid table the frontend uses to decide which nearby service/code
     shards to fetch for the hospitals currently in view."""
-    import io
-    import zipfile
-
-    import httpx
-
-    cached = paths.ensure(paths.RAW / "census") / "zcta_gazetteer.txt"
-    if not cached.exists():
-        data = httpx.get(ZCTA_GAZETTEER, follow_redirects=True, timeout=120).raise_for_status().content
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            files.write_bytes(cached, z.read(next(n for n in z.namelist() if n.endswith(".txt"))))   # atomic
+    cached = fetch_zcta_gazetteer()
     rows = con.execute(f"""
         select trim(GEOID), round(INTPTLAT, 4), round(trim(INTPTLONG)::double, 4)
         from read_csv('{cached}', delim = '\t', header = true, types = {{'GEOID': 'VARCHAR'}})""").fetchall()

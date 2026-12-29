@@ -1,0 +1,50 @@
+# State of Tennessee: every county.
+id: tennessee
+name: Tennessee
+counties:
+  TN: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Tennessee's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - balladhealth.org
+  - baptistonline.org
+  - cmchealthcare.org
+  - commonspirit.org
+  - covenanthealth.com
+  - crmchealth.org
+  - erlanger.org
+  - etch.com
+  - hardinmedicalcenter.org
+  - hcahealthcare.com
+  - healthcare.ascension.org
+  - highpointhealthsystem.com
+  - lincolnhealthsystem.com
+  - maconcommunityhospital.com
+  - mauryregional.com
+  - methodisthealth.org
+  - nashvillegeneral.org
+  - parkridgehealth.com
+  - prismahealth.org
+  - regionalonehealth.org
+  - rheamedical.org
+  - saintfrancishosp.com
+  - southerntnlawrenceburg.com
+  - southerntnpulaski.com
+  - starrregional.com
+  - stjude.org
+  - sweetwaterhospital.org
+  - tenethealth.com
+  - tennova.com
+  - tennovanorthknoxville.com
+  - tennovaturkeycreek.com
+  - tristarhealth.com
+  - utmedicalcenter.org
+  - vumc.org
+  - williamsonhealth.org
+  - wth.org

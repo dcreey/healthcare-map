@@ -1,0 +1,51 @@
+# State of Louisiana: every county.
+id: louisiana
+name: Louisiana
+counties:
+  LA: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Louisiana's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - abbevillegeneral.com
+  - acadianmedicalcenter.com
+  - avala.com
+  - beauregard.org
+  - brgeneral.org
+  - byrdregional.com
+  - chnola.org
+  - christushealth.org
+  - ejgh.org
+  - fmolhealth.org
+  - fmolhs.org
+  - hcahealthcare.com
+  - iberiamedicalcenter.com
+  - lakeviewregional.com
+  - lanermc.org
+  - lcmchealth.org
+  - lcmh.com
+  - mindenmedicalcenter.com
+  - noehospital.org
+  - northernlouisianamedicalcenter.com
+  - northoaks.org
+  - ochsner.org
+  - ochsnerlsuhs.org
+  - opelousasgeneral.com
+  - rapidesregional.com
+  - slidellmemorial.org
+  - sttammany.health
+  - tghealthsystem.com
+  - tgmc.com
+  - thibodaux.com
+  - touro.com
+  - tulanehealthcare.com
+  - umcno.org
+  - wcch.com
+  - wjmc.org
+  - wkhs.com
+  - womans.org

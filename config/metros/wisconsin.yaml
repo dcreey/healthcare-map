@@ -1,0 +1,50 @@
+# State of Wisconsin: every county.
+id: wisconsin
+name: Wisconsin
+counties:
+  WI: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Wisconsin's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - advocatehealth.com
+  - aspirus.org
+  - aurorahealthcare.org
+  - bellin.org
+  - beloithealthsystem.org
+  - childrenswi.org
+  - essentiahealth.org
+  - forthealthcare.com
+  - froedtert.com
+  - froedtertsouth.com
+  - gundersenhealth.org
+  - healthcare.ascension.org
+  - healthpartners.com
+  - hfmhealth.org
+  - hshs.org
+  - marshfieldclinic.org
+  - mayoclinic.org
+  - mayoclinichealthsystem.org
+  - mercyhealthsystem.org
+  - milebluff.com
+  - mymosh.com
+  - oakleafsurgical.com
+  - prohealthcare.org
+  - saukprairiehealthcare.org
+  - ssmhealth.com
+  - thedacare.org
+  - unitypoint.org
+  - uwhealth.org
+  - watertownregional.com
+
+# cms-hpt.txt location-name -> CCN, for files whose own header can't be matched.
+mrf_overrides:
+  # File header has the wrong ZIP (53027 instead of 53142).
+  Aurora Medical Center Kenosha: "520189"
+  # Froedtert South (CCN 520021) publishes one file under its Pleasant Prairie campus name.
+  Froedtert Pleasant Prairie Hospital: "520021"

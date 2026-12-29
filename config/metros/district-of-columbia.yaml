@@ -1,0 +1,20 @@
+# District of Columbia: every county.
+id: district-of-columbia
+name: District of Columbia
+counties:
+  DC: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: District of Columbia's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - cedarhillregional.com
+  - childrensnational.org
+  - gwhospital.com
+  - hopkinsmedicine.org
+  - huhealthcare.com
+  - medstarhealth.org

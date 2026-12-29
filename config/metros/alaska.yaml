@@ -1,0 +1,29 @@
+# State of Alaska: every county.
+id: alaska
+name: Alaska
+counties:
+  AK: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Alaska's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - alaskaregional.com
+  - anmc.org
+  - bartletthospital.org
+  - cdvcmc.com
+  - cpgh.org
+  - foundationhealth.org
+  - hcahealthcare.com
+  - maniilaq.org
+  - matsuregional.com
+  - nortonsoundhealth.org
+  - peacehealth.org
+  - providence.org
+  - searhc.org
+  - sphosp.org
+  - ykhc.org

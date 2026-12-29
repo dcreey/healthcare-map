@@ -1,0 +1,44 @@
+# State of Oregon: every county.
+id: oregon
+name: Oregon
+counties:
+  OR: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Oregon's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adventisthealth.org
+  - asante.org
+  - bayareahospital.org
+  - bluemountainhospital.org
+  - chimercyhealth.com
+  - columbiamemorial.org
+  - commonspirit.org
+  - curryhealthnetwork.com
+  - cvhospital.org
+  - grh.org
+  - gshealth.org
+  - kaiserpermanente.org
+  - lakehealthdistrict.org
+  - legacyhealth.org
+  - lowerumpquahospital.org
+  - mckweb.com
+  - ohsu.edu
+  - peacehealth.org
+  - providence.org
+  - sahpendleton.org
+  - saintalphonsus.org
+  - salemhealth.org
+  - samhealth.org
+  - santiamhospital.org
+  - shrinerschildrens.org
+  - skylakes.org
+  - southerncoos.org
+  - stcharleshealthcare.org
+  - tuality.org
+  - willamettevalleymedical.com

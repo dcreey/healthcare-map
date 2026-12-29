@@ -1,0 +1,34 @@
+# State of Connecticut: every county.
+id: connecticut
+name: Connecticut
+counties:
+  CT: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Connecticut's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - backushospital.org
+  - bristolhealth.org
+  - charlottehungerford.org
+  - connecticutchildrens.org
+  - daykimball.org
+  - echn.org
+  - griffinhealth.org
+  - hartfordhospital.org
+  - health.uconn.edu
+  - hospice.com
+  - middlesexhealth.org
+  - midstatemedical.org
+  - northwell.edu
+  - stamfordhealth.org
+  - stvincents.org
+  - thocc.org
+  - trinityhealthofne.org
+  - waterburyhospital.org
+  - windhamhospital.org
+  - ynhhs.org

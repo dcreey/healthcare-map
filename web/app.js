@@ -54,8 +54,8 @@ const STRINGS = {
     cashInline: (v) => `cash ${v}`, insurerInline: (v) => `insurer ${v}`,
     typicalPlan: "The typical insurer rate",
     vsCashSummary: (plan, b, t) => `${plan} beats cash at ${b} of ${t} hospitals here`,
-    vsCashRegion: (pct, n) => ` · across Illinois, Ohio, Florida, California and Pennsylvania: ${pct}% of ${n} hospitals`,
-    faqLegend: "✅ the plan you picked usually beats the cash price · ⚖️ about the same as cash · ⚠️ cash is often as cheap or cheaper. Based on hospitals in Illinois, Ohio, Florida, California and Pennsylvania.",
+    vsCashRegion: (pct, n) => ` · across all hospitals in our data: ${pct}% of ${n} hospitals`,
+    faqLegend: "✅ the plan you picked usually beats the cash price · ⚖️ about the same as cash · ⚠️ cash is often as cheap or cheaper. Based on all hospitals in our data.",
     flagBetter: "Better than cash", flagSame: "About the same as cash", flagWorse: "Costs more than cash",
     flagSameNote: (d) => `This price is within about 5% of this hospital's cash price (${d} apart), so the two are about the same. If you haven't met your deductible, ask the hospital for its cash (self-pay) price and compare. Once your deductible is met, insurance usually costs you less than either number.`,
     flagBetterNote: (d) => `This price is ${d} lower than this hospital's cash price, so using this plan beats paying cash. Your own bill still depends on your deductible and coinsurance.`,
@@ -168,9 +168,15 @@ const STRINGS = {
     source: (d) => `From the hospital's price file, published ${d}.`,
     sourceLink: "Price file",
     dataMeta: (n, states, a, b) => `Data from ${n} hospital price files (${states}) published ${a} to ${b}. Medicare data: CMS.`,
-    coverageBadge: "Illinois, Ohio, Florida, California & Pennsylvania data",
-    coverageNote: "We currently have hospital price data for Illinois, Ohio, Florida, California and Pennsylvania only. More states are on the way — search or scroll the map to explore any of them.",
-    outOfCoverage: "This ZIP is outside Illinois, Ohio, Florida, California and Pennsylvania, the only states we have data for right now.",
+    coverageBadge: (states) => (states ? `Data for ${states}` : "U.S. hospital price data"),
+    coverageNote: (states, all) => (all
+      ? "Includes hospital price data across all 50 states and D.C., from files hospitals are required by law to publish. Search by procedure and ZIP or state, or explore the map."
+      : states
+        ? `Currently includes hospital price data for ${states}. More states are on the way — search or scroll the map to explore.`
+        : "Search or scroll the map to explore published hospital prices."),
+    outOfCoverage: (states) => (states
+      ? `This ZIP is outside the states currently in our data (${states}).`
+      : "This ZIP is outside the states currently in our data."),
     examples: ["Having a baby", "Mammogram", "Brain MRI", "Colonoscopy", "Knee replacement", "Emergency room visit"],
     codeResult: "code",
     qualityOverall: "CMS overall rating",
@@ -204,7 +210,7 @@ const STRINGS = {
       insurers: "If your insurer and plan are listed below, that's the specific negotiated rate reported for you — more precise than the typical rate above. A plan not listed here isn't free — it just isn't priced in this hospital's file, or we couldn't match its payer name to an insurer. To estimate what you'd owe: check your insurance card or plan documents for your coinsurance percentage. Before your deductible is met, insurance rules require you to be billed close to the negotiated rate in full, not the list price. Once your deductible is met, you'd typically owe that rate times your coinsurance percentage instead (20% coinsurance ≈ rate × 0.2). If your plan doesn't show a coinsurance percentage, assume the full amount until your deductible is met. If your insurer decides this service isn't a covered benefit, the negotiated rate doesn't apply at all — you'd typically be billed a separate, often much higher rate that usually doesn't count toward your deductible or out-of-pocket maximum either.",
       estimate: (all) => { const i = all.professional || {}; return `Most hospitals' price files don't include the doctor's fee, because doctors usually bill separately. To give a combined total anyway, we estimate it, and mark every estimate. How: (1) we find where this hospital's fee falls among the ${i.nSource ?? "nearby"} hospitals in this area that publish one, from cheapest to priciest. (2) We take the doctor's fee at the matching spot among the ${i.nPublished ?? "nearby"} hospitals that do publish a doctor's fee. (3) Pricier hospitals don't reliably have pricier doctors: where both are published (${i.nBoth ?? 0} hospitals here) the link is weak (correlation ${(i.rho ?? 0).toFixed(2)}, where 1 is perfect), so we pull the estimate toward the middle by that same amount. The best and worst cases use the 25th and 75th percentile of published doctor's fees, so the range is wide on purpose. This is a guess, not this hospital's real fee. Untick "Estimate missing fees" to see only published numbers.`; },
       estimateFacility: (all) => { const i = all.facility || {}; return `Some hospitals publish a doctor's fee for this service but no comparable hospital price: often small hospitals that bill by line item rather than by case. To give a combined total anyway, we estimate the hospital fee, and mark every estimate. How: (1) we find where this hospital's doctor's fee falls among the ${i.nSource ?? "nearby"} hospitals in this area that publish one. (2) We take the hospital fee at the matching spot among the ${i.nPublished ?? "nearby"} hospitals that do publish one. (3) The two move together only weakly (correlation ${(i.rho ?? 0).toFixed(2)} across ${i.nBoth ?? 0} hospitals that publish both), so we pull the estimate toward the middle by that same amount. Hospital fees also differ by hospital size, which this doesn't capture, so the range (25th to 75th percentile of published hospital fees) is wide. This is a guess, not this hospital's real price. Untick "Estimate missing fees" to see only published numbers.`; },
-      cashVsPlan: "How often the plan's price is lower than the hospital's cash price. \"Here\" counts the hospitals currently in your list; the Illinois, Ohio, Florida, California and Pennsylvania figure counts every hospital we have for this procedure. For care billed in pieces it looks at the main (hospital) bill. ✅ means the plan usually beats cash (70% of hospitals or more); ⚠️ means cash is often as cheap or cheaper (under 55%); ⚖️ means the two are about the same or it's mixed (in between). Plans differ a lot: Medicare Advantage and Medicaid usually beat cash, while some networks and repricers (for example MultiPlan or First Health) usually don't. This compares prices, not what you'd pay: your deductible and coinsurance still apply.",
+      cashVsPlan: "How often the plan's price is lower than the hospital's cash price. \"Here\" counts the hospitals currently in your list; the overall figure counts every hospital we have for this procedure. For care billed in pieces it looks at the main (hospital) bill. ✅ means the plan usually beats cash (70% of hospitals or more); ⚠️ means cash is often as cheap or cheaper (under 55%); ⚖️ means the two are about the same or it's mixed (in between). Plans differ a lot: Medicare Advantage and Medicaid usually beat cash, while some networks and repricers (for example MultiPlan or First Health) usually don't. This compares prices, not what you'd pay: your deductible and coinsurance still apply.",
       cases: "Some hospitals' price files include what insurers actually paid over the past year: a median plus the 10th and 90th percentiles. Best case is the 10th percentile (insurers paid less than that in about 1 of 10 cases) and worst case is the 90th (they paid more in about 1 of 10). We take the middle across a hospital's plans, the same way as the typical figure. Where a hospital reports no range, all three show the typical figure. This is history, not a guarantee: your price depends on your plan, your care and extras billed separately. For services billed in pieces, the pieces' ranges are added, which is only a rough guide.",
       combined: "Some care is billed in more than one piece, such as a hospital fee and a separate doctor's fee. Each hospital publishes those pieces in its own price file. We add together the pieces a hospital publishes, using whatever the Insurance selector is set to (the typical insurer rate, the cash price, or your plan's rate), so the total follows your selection. Some hospitals' files leave out one piece, often the doctor's fee because doctors bill separately. Those are shown as \"hospital fee only\" or \"doctor's fee only\", listed after the complete totals and left uncolored, so they never look cheaper than a hospital that includes both. Extras like anesthesia or newborn care may be billed on top. A total is not your bill: your deductible, copay and coinsurance still apply.",
       nonContracted: "What this hospital lists for members of plans it has no contract with, usually its full list price. It is not a negotiated rate, so it isn't in the typical rate or the range. It may apply if your plan is from another state, or simply isn't one this hospital lists (for example an out-of-state plan with no local agreement). If you picked an insurer above, this is that insurer's figure when the hospital lists one; otherwise it is the middle of what the hospital lists for unlisted plans. When a hospital lists no figure for unlisted plans, we show the highest price it does list (its top negotiated, list or cash price): what an unlisted plan is billed could be equal to that or greater. For care billed in pieces the pieces are added, and a + means a piece wasn't listed. Your plan's own out-of-network and out-of-state rules decide what you actually owe, so check your explanation of benefits.",
@@ -258,8 +264,8 @@ const STRINGS = {
     cashInline: (v) => `efectivo ${v}`, insurerInline: (v) => `seguro ${v}`,
     typicalPlan: "La tarifa típica de seguro",
     vsCashSummary: (plan, b, t) => `${plan} es mejor que el efectivo en ${b} de ${t} hospitales aquí`,
-    vsCashRegion: (pct, n) => ` · en Illinois, Ohio, Florida, California y Pensilvania: ${pct}% de ${n} hospitales`,
-    faqLegend: "✅ el plan que eligió suele ser mejor que el precio en efectivo · ⚖️ casi igual que en efectivo · ⚠️ el efectivo suele costar igual o menos. Basado en hospitales de Illinois, Ohio, Florida, California y Pensilvania.",
+    vsCashRegion: (pct, n) => ` · en todos los hospitales de nuestros datos: ${pct}% de ${n} hospitales`,
+    faqLegend: "✅ el plan que eligió suele ser mejor que el precio en efectivo · ⚖️ casi igual que en efectivo · ⚠️ el efectivo suele costar igual o menos. Basado en todos los hospitales de nuestros datos.",
     flagBetter: "Mejor que en efectivo", flagSame: "Casi igual que en efectivo", flagWorse: "Cuesta más que en efectivo",
     flagSameNote: (d) => `Este precio está a menos de un 5% del precio en efectivo de este hospital (${d} de diferencia), así que son casi iguales. Si aún no alcanza su deducible, pida al hospital su precio en efectivo (autopago) y compare. Una vez alcanzado su deducible, el seguro suele costarle menos que cualquiera de las dos cifras.`,
     flagBetterNote: (d) => `Este precio es ${d} menor que el precio en efectivo de este hospital, así que usar este plan es mejor que pagar en efectivo. Su factura real aún depende de su deducible y coseguro.`,
@@ -372,9 +378,15 @@ const STRINGS = {
     source: (d) => `Del archivo de precios del hospital, publicado el ${d}.`,
     sourceLink: "Archivo de precios",
     dataMeta: (n, states, a, b) => `Datos de ${n} archivos de precios de hospitales (${states}) publicados entre ${a} y ${b}. Datos de Medicare: CMS.`,
-    coverageBadge: "Datos de Illinois, Ohio, Florida, California y Pensilvania",
-    coverageNote: "Por ahora solo tenemos datos de precios de hospitales de Illinois, Ohio, Florida, California y Pensilvania. Más estados vienen en camino — busque o desplace el mapa para explorar cualquiera de ellos.",
-    outOfCoverage: "Este código postal está fuera de Illinois, Ohio, Florida, California y Pensilvania, los únicos estados con datos por ahora.",
+    coverageBadge: (states) => (states ? `Datos de ${states}` : "Datos de precios de hospitales de EE. UU."),
+    coverageNote: (states, all) => (all
+      ? "Incluye datos de precios de hospitales de los 50 estados y D.C., tomados de archivos que los hospitales deben publicar por ley. Busque por procedimiento y código postal o estado, o explore el mapa."
+      : states
+        ? `Actualmente incluye datos de precios de hospitales de ${states}. Más estados vienen en camino — busque o desplace el mapa para explorar.`
+        : "Busque o desplace el mapa para explorar precios publicados por hospitales."),
+    outOfCoverage: (states) => (states
+      ? `Este código postal está fuera de los estados actualmente en nuestros datos (${states}).`
+      : "Este código postal está fuera de los estados actualmente en nuestros datos."),
     examples: ["Tener un bebé", "Mamografía", "Resonancia del cerebro", "Colonoscopia", "Reemplazo de rodilla", "Sala de emergencias"],
     codeResult: "código",
     qualityOverall: "Calificación general de CMS",
@@ -408,7 +420,7 @@ const STRINGS = {
       insurers: "Si su aseguradora y plan aparecen abajo, esa es la tarifa negociada específica reportada para usted — más precisa que la tarifa típica de arriba. Un plan que no aparece aquí no es gratis — simplemente no tiene precio en el archivo de este hospital, o no pudimos identificar su aseguradora. Para estimar lo que pagaría: revise su tarjeta de seguro o los documentos de su plan para conocer su porcentaje de coseguro. Antes de alcanzar su deducible, las reglas del seguro exigen que se le facture casi la tarifa negociada completa, no el precio de lista. Una vez alcanzado su deducible, normalmente pagaría esa tarifa multiplicada por su porcentaje de coseguro (un coseguro del 20% ≈ tarifa × 0.2). Si su plan no muestra un porcentaje de coseguro, asuma el monto completo hasta alcanzar su deducible. Si su aseguradora decide que este servicio no está cubierto, la tarifa negociada no aplica en absoluto — normalmente le facturarían una tarifa aparte, a menudo mucho más alta, que tampoco suele contar para su deducible ni para su máximo de gastos de bolsillo.",
       estimate: (all) => { const i = all.professional || {}; return `La mayoría de los archivos de precios no incluyen los honorarios del médico, porque los médicos suelen cobrar aparte. Para dar un total combinado de todos modos, los estimamos y marcamos cada estimación. Cómo: (1) vemos dónde queda la tarifa de este hospital entre los ${i.nSource ?? "cercanos"} hospitales de esta zona que la publican, del más barato al más caro. (2) Tomamos los honorarios del médico en el lugar equivalente entre los ${i.nPublished ?? "cercanos"} hospitales que sí publican honorarios. (3) Los hospitales más caros no siempre tienen médicos más caros: donde se publican ambos (${i.nBoth ?? 0} hospitales aquí) la relación es débil (correlación ${(i.rho ?? 0).toFixed(2)}, donde 1 es perfecta), así que acercamos la estimación al centro en esa misma medida. Los mejores y peores casos usan los percentiles 25 y 75 de los honorarios publicados, por eso el rango es amplio a propósito. Es una suposición, no los honorarios reales de este hospital. Desmarque "Estimar las tarifas que faltan" para ver solo números publicados.`; },
       estimateFacility: (all) => { const i = all.facility || {}; return `Algunos hospitales publican los honorarios del médico para este servicio pero no un precio comparable del hospital: a menudo hospitales pequeños que facturan por partida y no por caso. Para dar un total combinado de todos modos, estimamos la tarifa del hospital y marcamos cada estimación. Cómo: (1) vemos dónde queda el honorario del médico de este hospital entre los ${i.nSource ?? "cercanos"} hospitales de esta zona que lo publican. (2) Tomamos la tarifa del hospital en el lugar equivalente entre los ${i.nPublished ?? "cercanos"} hospitales que sí la publican. (3) Ambas se mueven juntas solo débilmente (correlación ${(i.rho ?? 0).toFixed(2)} entre ${i.nBoth ?? 0} hospitales que publican ambas), así que acercamos la estimación al centro en esa misma medida. Las tarifas de hospital también varían según su tamaño, lo cual esto no captura, por eso el rango (percentiles 25 a 75 de las tarifas publicadas) es amplio. Es una suposición, no el precio real de este hospital. Desmarque "Estimar las tarifas que faltan" para ver solo números publicados.`; },
-      cashVsPlan: "Con qué frecuencia el precio del plan es menor que el precio en efectivo del hospital. \"Aquí\" cuenta los hospitales de su lista actual; la cifra de Illinois, Ohio, Florida, California y Pensilvania cuenta todos los hospitales que tenemos para este procedimiento. En atención facturada en piezas se mira la factura principal (la del hospital). ✅ significa que el plan suele ser mejor que el efectivo (70% de los hospitales o más); ⚠️ significa que el efectivo suele costar igual o menos (menos de 55%); ⚖️ significa que ambos son casi iguales o que es mixto (entre ambos). Los planes difieren mucho: Medicare Advantage y Medicaid suelen ser mejores que el efectivo, mientras que algunas redes y reprecificadores (por ejemplo MultiPlan o First Health) normalmente no. Esto compara precios, no lo que usted pagaría: su deducible y coseguro siguen aplicando.",
+      cashVsPlan: "Con qué frecuencia el precio del plan es menor que el precio en efectivo del hospital. \"Aquí\" cuenta los hospitales de su lista actual; la cifra general cuenta todos los hospitales que tenemos para este procedimiento. En atención facturada en piezas se mira la factura principal (la del hospital). ✅ significa que el plan suele ser mejor que el efectivo (70% de los hospitales o más); ⚠️ significa que el efectivo suele costar igual o menos (menos de 55%); ⚖️ significa que ambos son casi iguales o que es mixto (entre ambos). Los planes difieren mucho: Medicare Advantage y Medicaid suelen ser mejores que el efectivo, mientras que algunas redes y reprecificadores (por ejemplo MultiPlan o First Health) normalmente no. Esto compara precios, no lo que usted pagaría: su deducible y coseguro siguen aplicando.",
       cases: "Algunos archivos de precios incluyen lo que las aseguradoras realmente pagaron en el último año: una mediana más los percentiles 10 y 90. El mejor caso es el percentil 10 (las aseguradoras pagaron menos que eso en aproximadamente 1 de cada 10 casos) y el peor caso es el 90 (pagaron más en aproximadamente 1 de cada 10). Tomamos el valor central entre los planes del hospital, igual que la cifra típica. Donde un hospital no reporta un rango, los tres muestran la cifra típica. Es historia, no una garantía: su precio depende de su plan, su atención y extras que se facturan aparte. En servicios facturados en piezas, se suman los rangos de las piezas, lo cual es solo una guía aproximada.",
       combined: "Parte de la atención se factura en más de una pieza, como la tarifa del hospital y los honorarios del médico por separado. Cada hospital publica esas piezas en su propio archivo de precios. Sumamos las piezas que publica el hospital, según lo que elija en el selector de seguro (la tarifa típica de seguro, el precio en efectivo o la tarifa de su plan), así que el total sigue su selección. Algunos archivos omiten una pieza, a menudo los honorarios del médico porque los médicos cobran aparte. Esos casos se muestran como \"solo tarifa del hospital\" o \"solo honorarios del médico\", después de los totales completos y sin color, para que nunca parezcan más baratos que un hospital que incluye ambas piezas. Pueden cobrarse aparte extras como la anestesia o el cuidado del recién nacido. Un total no es su factura: su deducible, copago y coseguro siguen aplicando.",
       nonContracted: "Lo que este hospital anota para los miembros de planes con los que no tiene contrato, normalmente su precio de lista completo. No es una tarifa negociada, por eso no cuenta en la tarifa típica ni en el rango. Puede aplicar si su plan es de otro estado, o simplemente no es uno que este hospital liste (por ejemplo un plan de otro estado sin acuerdo local). Si eligió una aseguradora arriba, esta es la cifra de esa aseguradora cuando el hospital la lista; si no, es el valor central de lo que el hospital lista para planes no listados. Cuando un hospital no lista ninguna cifra para planes no listados, mostramos el precio más alto que sí lista (su tarifa negociada, de lista o en efectivo más alta): lo que se factura a un plan no listado podría ser igual o mayor. En la atención facturada en piezas se suman las piezas, y un + significa que una pieza no estaba listada. Las reglas de su plan para atención fuera de la red y fuera del estado determinan lo que realmente debe, así que revise su explicación de beneficios.",
@@ -694,26 +706,67 @@ function partsFor(item, ccn) {
   }
   return parts;
 }
-const zipStates = new Map();
-/** The state a ZIP is in, taken from the nearest hospital we know of (within 75 miles); "" if it is nowhere near. */
-function stateForZip(zip) {
-  if (zipStates.has(zip)) return zipStates.get(zip);
-  const origin = state.zips?.[zip];
-  let best = null;
-  if (origin) for (const h of state.hospitals) {
-    if (h.isSite) continue;
-    const d = haversineMiles(origin, [h.lat, h.lon]);
-    if (!best || d < best.d) best = { d, state: h.state };
+const ZIP_STATE_RANGES = [
+  [600, 799, "PR"], [800, 851, "VI"], [900, 999, "PR"],
+  [1000, 2799, "MA"], [2800, 2999, "RI"], [3000, 3899, "NH"], [3900, 4999, "ME"],
+  [5000, 5999, "VT"], [6000, 6999, "CT"], [7000, 8999, "NJ"],
+  [10000, 14999, "NY"], [15000, 19699, "PA"], [19700, 19999, "DE"],
+  [20000, 20099, "DC"], [20100, 20199, "VA"], [20200, 20599, "DC"], [20600, 21999, "MD"],
+  [22000, 24699, "VA"], [24700, 26899, "WV"], [27000, 28999, "NC"], [29000, 29999, "SC"],
+  [30000, 31999, "GA"], [32000, 34999, "FL"], [35000, 36999, "AL"], [37000, 38599, "TN"],
+  [38600, 39799, "MS"], [39800, 39999, "GA"],
+  [40000, 42799, "KY"], [43000, 45999, "OH"], [46000, 47999, "IN"], [48000, 49999, "MI"],
+  [50000, 52899, "IA"], [53000, 54999, "WI"], [55000, 56799, "MN"], [56900, 56999, "DC"],
+  [57000, 57799, "SD"], [58000, 58899, "ND"], [59000, 59999, "MT"],
+  [60000, 62999, "IL"], [63000, 65899, "MO"], [66000, 67999, "KS"], [68000, 69399, "NE"],
+  [70000, 71499, "LA"], [71600, 72999, "AR"], [73000, 74999, "OK"], [75000, 79999, "TX"],
+  [80000, 81699, "CO"], [82000, 83199, "WY"], [83200, 83899, "ID"], [84000, 84799, "UT"],
+  [85000, 86599, "AZ"], [87000, 88499, "NM"], [88500, 88599, "TX"], [88900, 89899, "NV"],
+  [90000, 96199, "CA"], [96700, 96899, "HI"], [96910, 96932, "GU"], [96950, 96952, "MP"],
+  [97000, 97999, "OR"], [98000, 99499, "WA"], [99500, 99999, "AK"],
+];
+/** 2-letter US state/DC/territory code for a 5-digit ZIP from USPS numeric ranges ("" if unknown/military). */
+function zipToState(zip) {
+  if (!/^\d{5}$/.test(zip)) return "";
+  const n = Number(zip);
+  if (n >= 501 && n <= 544) return "NY";
+  if (n >= 5501 && n <= 5544) return "MA";
+  if (n === 6390) return "NY";
+  if (n >= 34001 && n <= 34099) return ""; // Armed Forces Americas
+  if (n >= 73301 && n <= 73344) return "TX";
+  if (n === 96799) return "AS";
+  for (const [lo, hi, st] of ZIP_STATE_RANGES) {
+    if (n >= lo && n <= hi) return st;
   }
-  const st = best && best.d <= 75 ? best.state : "";
-  if (origin) zipStates.set(zip, st);
-  return st;
+  return "";
 }
-/** The states we can search: any with a real number of hospitals (the few border hospitals in Indiana and Wisconsin don't count). */
-function searchableStates() {
-  const n = new Map();
-  for (const h of state.hospitals) if (!h.isSite) n.set(h.state, (n.get(h.state) || 0) + 1);
-  return [...n].filter(([, c]) => c >= 30).map(([st]) => st).sort();
+/** 2-letter state code for a ZIP, preferring state metadata in zips.json if present, else USPS ranges. */
+function zipState(zip, zips = state.zips) {
+  const entry = zips?.[zip];
+  if (Array.isArray(entry) && typeof entry[2] === "string") return entry[2];
+  return zipToState(zip);
+}
+/** The covered state a ZIP belongs to, or "" if the ZIP is unknown or its state isn't loaded. */
+function stateForZip(zip, hospitals = state.hospitals, zips = state.zips) {
+  if (!zip || (zips && !zips[zip])) return "";
+  const st = zipState(zip, zips);
+  if (!st) return "";
+  return searchableStates(hospitals).includes(st) ? st : "";
+}
+/** Whether a valid ZIP is genuinely outside our covered states (not merely in a remote/rural
+ *  part of a state we do cover, such as rural Alaska or Montana). */
+function isOutOfCoverage(zip, hospitals = state.hospitals, zips = state.zips) {
+  const origin = zip && zips?.[zip];
+  if (!origin) return false;
+  const st = zipState(zip, zips);
+  if (st && searchableStates(hospitals).includes(st)) return false;
+  return !hospitals.some((h) => haversineMiles(origin, [h.lat, h.lon]) <= 60);
+}
+/** Every state present in the loaded hospital data, sorted by display name. */
+function searchableStates(hospitals = state.hospitals) {
+  const states = new Set();
+  for (const h of hospitals) if (!h.isSite && h.state) states.add(h.state);
+  return [...states].sort((a, b) => (STATE_NAMES[a] || a).localeCompare(STATE_NAMES[b] || b));
 }
 function buildStateOptions() {
   const S = STRINGS[state.lang], sel = $("region");
@@ -1676,7 +1729,7 @@ function render() {
     }
     summary.appendChild(p);
   }
-  // How this plan fares against cash: across the hospitals in this list, and across all of Illinois, Ohio, Florida, California and Pennsylvania.
+  // How this plan fares against cash across the hospitals in this list.
   if (state.insurance !== "cash" && !state.insurance.startsWith("product:")) {
     const better = real(universe).filter((r) => r.flag?.kind === "better").length, flagged = real(universe).filter((r) => r.flag).length;
     if (flagged >= 3) {
@@ -1783,11 +1836,10 @@ function render() {
     list.appendChild(li);
   }
   if (!far.length && !sections.some((sec) => sec.rows.length)) {
-    const origin = state.zip && state.zips?.[state.zip];
-    const outOfCoverage = origin && !state.hospitals.some((h) => haversineMiles(origin, [h.lat, h.lon]) <= 60);
+    const outOfCoverage = isOutOfCoverage(state.zip);
     const li = document.createElement("li");
     li.className = "empty";
-    li.textContent = state.hospQuery ? S.noHospitalMatch(state.hospQuery) : outOfCoverage ? S.outOfCoverage : S.noResults;
+    li.textContent = state.hospQuery ? S.noHospitalMatch(state.hospQuery) : outOfCoverage ? S.outOfCoverage(stateNames()) : S.noResults;
     list.appendChild(li);
   }
   for (const sec of sections) {
@@ -2657,26 +2709,40 @@ function parseMapParam(v) {
   if ([lat, lon, zoom].some((n) => Number.isNaN(n))) return null;
   return { center: [lon, lat], zoom };
 }
-/** A fresh visit with no shared #map= link opens on Illinois specifically, not every state we
- *  have data for — Ohio is there to find by ZIP search or by panning/zooming the map, and a
- *  shared link can point anywhere with #map=. Falls back to whatever's loaded if Illinois ever
- *  isn't (e.g. a future default-state change), and to the whole US if nothing's loaded yet. */
-function defaultView() {
-  const il = state.hospitals.filter((h) => h.state === "IL");
-  const pool = il.length ? il : state.hospitals;
-  if (!pool.length) return DEFAULT_VIEW;
+/** A fresh visit with no shared #map= link opens on the whole contiguous US when more than 5
+ *  states are loaded. For smaller regional builds (≤5 states), it opens on Illinois if present,
+ *  falling back to whatever's loaded, and to DEFAULT_VIEW if nothing's loaded yet. */
+function defaultView(hospitals = state.hospitals) {
+  if (!hospitals.length) return DEFAULT_VIEW;
+  if (searchableStates(hospitals).length > 5) return DEFAULT_VIEW;
+  const il = hospitals.filter((h) => h.state === "IL");
+  const pool = il.length ? il : hospitals;
   const lons = pool.map((h) => h.lon), lats = pool.map((h) => h.lat);
   return { bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]] };
 }
-/** Friendly "Illinois and Ohio" style list of every state actually present in the loaded
- *  hospitals, for the footer credit — computed from data rather than hardcoded so it stays
- *  accurate if coverage changes (e.g. the Chicago metro's Indiana/Wisconsin border counties). */
-const STATE_NAMES = { IL: "Illinois", OH: "Ohio", FL: "Florida", CA: "California", PA: "Pennsylvania", IN: "Indiana", WI: "Wisconsin" };
-function stateNames() {
-  const codes = [...new Set(state.hospitals.map((h) => h.state))].sort();
+/** All 50 US states plus DC, for state labels in the dropdown, footer, and AI copy. */
+const STATE_NAMES = {
+  AK: "Alaska", AL: "Alabama", AR: "Arkansas", AZ: "Arizona", CA: "California",
+  CO: "Colorado", CT: "Connecticut", DC: "District of Columbia", DE: "Delaware", FL: "Florida",
+  GA: "Georgia", HI: "Hawaii", IA: "Iowa", ID: "Idaho", IL: "Illinois",
+  IN: "Indiana", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", MA: "Massachusetts",
+  MD: "Maryland", ME: "Maine", MI: "Michigan", MN: "Minnesota", MO: "Missouri",
+  MS: "Mississippi", MT: "Montana", NC: "North Carolina", ND: "North Dakota", NE: "Nebraska",
+  NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NV: "Nevada", NY: "New York",
+  OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island",
+  SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
+  VA: "Virginia", VT: "Vermont", WA: "Washington", WI: "Wisconsin", WV: "West Virginia",
+  WY: "Wyoming",
+};
+/** Human-readable summary of the states present in the loaded hospitals: names up to 10 states,
+ *  a compact count for 11–50, and "all 50 states and D.C." once all 51 are present. */
+function stateNames(hospitals = state.hospitals, lang = state.lang) {
+  const codes = searchableStates(hospitals);
+  if (codes.length >= 51) return lang === "es" ? "los 50 estados y D.C." : "all 50 states and D.C.";
+  if (codes.length > 10) return lang === "es" ? `${codes.length} estados` : `${codes.length} states`;
   const labels = codes.map((c) => STATE_NAMES[c] || c);
   if (labels.length <= 1) return labels.join("");
-  const sep = state.lang === "es" ? " y " : " and ";
+  const sep = lang === "es" ? " y " : " and ";
   return labels.slice(0, -1).join(", ") + sep + labels[labels.length - 1];
 }
 /** Fly the map to a ZIP the user typed, even before any service is picked — otherwise entering
@@ -2856,13 +2922,20 @@ function applyLang() {
   const S = STRINGS[state.lang];
   document.documentElement.lang = state.lang;
   document.title = S.docTitle || S.title;
-  document.querySelectorAll("[data-i18n]").forEach((e) => { e.textContent = S[e.dataset.i18n]; });
+  document.querySelectorAll("[data-i18n]").forEach((e) => {
+    const v = S[e.dataset.i18n];
+    if (typeof v === "string") e.textContent = v;
+  });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((e) => { e.placeholder = S[e.dataset.i18nPlaceholder]; });
   document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
   updateKindChips();
   updatePickNote();
   buildStateOptions();
-  $("area-name").textContent = S.coverageBadge;
+  const covered = stateNames();
+  const allCovered = searchableStates().length >= 51;
+  $("area-name").textContent = S.coverageBadge(covered);
+  const covNote = document.querySelector(".coverage-note");
+  if (covNote) covNote.textContent = S.coverageNote(covered, allCovered);
   const ex = $("examples");
   ex.innerHTML = "";
   for (const label of S.examples) {
@@ -2913,7 +2986,7 @@ function bindUI() {
     if (v.length === 5 || v.length === 0) {
       state.zip = v;
       if (v) await ensureZips();
-      if (v && stateForZip(v)) state.stateSel = stateForZip(v);
+      if (v) state.stateSel = stateForZip(v);
       $("region").value = state.stateSel;
       updateRegionNote();
       flyToZip();
@@ -2970,6 +3043,9 @@ if (typeof document !== "undefined") {
     $("summary").textContent = "Could not load data. " + err.message;
   });
 } else if (typeof module !== "undefined") {
-  // Under Node, for tests/ai_copy.test.mjs: the text builders, which use no page.
-  module.exports = { STRINGS, AI_CHATS, AI_URL_MAX, AI_TEXT_MAX, aiMoney, aiTable, aiText, aiLinks };
+  // Under Node, for tests/ai_copy.test.mjs: pure helpers that use no page.
+  module.exports = {
+    STRINGS, AI_CHATS, AI_URL_MAX, AI_TEXT_MAX, aiMoney, aiTable, aiText, aiLinks,
+    STATE_NAMES, DEFAULT_VIEW, defaultView, searchableStates, stateNames, zipToState, stateForZip, isOutOfCoverage,
+  };
 }

@@ -1,0 +1,39 @@
+# State of New Jersey: every county.
+id: new-jersey
+name: New Jersey
+counties:
+  NJ: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: New Jersey's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - atlanticare.org
+  - atlantichealth.org
+  - capitalhealth.org
+  - cooperhealth.org
+  - demanddeborah.org
+  - englewoodhealth.org
+  - hackensackmeridianhealth.org
+  - holyname.org
+  - hudsonregionalhospital.com
+  - hunterdonhealth.org
+  - inspirahealthnetwork.org
+  - jeffersonhealth.org
+  - newbridgehealth.org
+  - pennmedicine.org
+  - rwjbh.org
+  - saintclares.com
+  - shoremedicalcenter.org
+  - slhn.org
+  - smh-nj.com
+  - smmcnj.com
+  - stjosephshealth.org
+  - uhnj.org
+  - valleyhealth.com
+  - virtua.org
+  - weismanchildrens.com

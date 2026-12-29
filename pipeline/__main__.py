@@ -6,18 +6,18 @@ from pathlib import Path
 from . import basemap, build, manual as manual_mod, discover, estimate, hospitals, ingest, medicare, pack, paths, qa, quality, resources, sites, storage
 from .metro import Metro
 
-# hospitals/discover/ingest/medicare/estimate collect data for one region config
-# (config/metros/*.yaml) and need --metro. quality/build/basemap/push/pull operate on the
+# hospitals/discover/ingest/estimate collect data for one region config
+# (config/metros/*.yaml) and need --metro. medicare/quality/sites/build/basemap/push/pull operate on the
 # whole staged/out tree, unioned across every region already collected, and don't.
-REGION_STEPS = ["hospitals", "discover", "ingest", "medicare"]
-STEPS = [*REGION_STEPS, "quality", "sites", "build", "basemap"]
+REGION_STEPS = ["hospitals", "discover", "ingest"]
+STEPS = [*REGION_STEPS, "medicare", "quality", "sites", "build", "basemap"]
 EXTRA = ["estimate", "push", "prune", "pull", "repack", "qa", "refresh", "manual", "stage-push", "stage-pull", "compact"]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="pipeline", description="Medical Cost Map data pipeline")
     parser.add_argument("steps", nargs="+", choices=[*STEPS, *EXTRA, "all"])
-    parser.add_argument("--metro", help="region config for hospitals/discover/ingest/medicare/estimate/stage-*: an id, several separated by commas (ingest then pipelines them: one region downloads while the previous is parsed), or all")
+    parser.add_argument("--metro", help="region config for hospitals/discover/ingest/estimate/stage-*: an id, several separated by commas (ingest then pipelines them: one region downloads while the previous is parsed), or all")
     parser.add_argument("--keep-raw", action="store_true", help="keep downloaded price files after parsing")
     parser.add_argument("--force", action="store_true", help="redo work even if inputs are unchanged (ingest: re-fetch files; basemap: rebuild tiles)")
     parser.add_argument("--no-web", action="store_true", help="push: leave the website itself (web/) unchanged")
@@ -35,7 +35,7 @@ def main() -> None:
     metro = metros = None
     if any(s in (*REGION_STEPS, "estimate", "stage-push", "stage-pull", "compact") for s in steps) or (args.metro and "qa" in steps):
         if not args.metro:
-            raise SystemExit("--metro is required for hospitals/discover/ingest/medicare/estimate/stage-push/stage-pull")
+            raise SystemExit("--metro is required for hospitals/discover/ingest/estimate/stage-push/stage-pull")
         ids = (sorted(p.stem for p in (paths.CONFIG / "metros").glob("*.yaml")) if args.metro == "all"
                else [m for m in args.metro.split(",") if m])
         metros = [Metro.load(m) for m in ids]
@@ -52,9 +52,9 @@ def refresh(args) -> None:
     """The whole pipeline, for every region in config/metros/, then publish: what to run once a month.
 
     Per region: the CMS hospital list, discovery (configured sites, then a web search for hospitals still without a price
-    file), ingest of the files that changed (twice: the second pass retries downloads that failed), Medicare. Then quality
-    ratings, site classification, build, QA, and, only if QA passes (no NEW flag), publish. A new state is one new
-    config/metros/{state}.yaml. Exits 1 if QA finds something to review; nothing is published then."""
+    file), ingest of the files that changed (twice: the second pass retries downloads that failed). Then national Medicare
+    benchmarks, quality ratings, site classification, build, QA, and, only if QA passes (no NEW flag), publish. A new state
+    is one new config/metros/{state}.yaml. Exits 1 if QA finds something to review; nothing is published then."""
     import duckdb
     for metro_id in sorted(p.stem for p in (paths.CONFIG / "metros").glob("*.yaml")):
         print(f"\n===== {metro_id} =====", flush=True)
@@ -63,7 +63,7 @@ def refresh(args) -> None:
         discover.run(metro, locate_new=not args.no_locate)
         for attempt in (1, 2):
             ingest.run(metro, keep_raw=args.keep_raw, force=args.force and attempt == 1, workers=args.workers)
-        medicare.run(metro)
+    medicare.run()
     quality.run()
     sites.run()
     build.run()
@@ -102,8 +102,7 @@ def _run_steps(steps, args, metro, metros) -> None:
             ingest.run_many(metros, keep_raw=args.keep_raw, force=args.force, workers=args.workers)
             ran_ingest = True
         elif step == "medicare":
-            for m in metros:
-                medicare.run(m)
+            medicare.run()
         elif step == "compact":
             ingest.compact_all(metros)
         elif step in ("stage-push", "stage-pull"):

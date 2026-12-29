@@ -1,0 +1,37 @@
+# State of New Mexico: every county.
+id: new-mexico
+name: New Mexico
+counties:
+  NM: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: New Mexico's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - altavistaregionalhospital.com
+  - artesiageneral.com
+  - carlsbadmedicalcenter.com
+  - christushealth.org
+  - cibolahospital.com
+  - enmmc.com
+  - grmc.org
+  - holycrossmedicalcenter.org
+  - losalamosmedicalcenter.com
+  - lovelace.com
+  - mimbresmemorial.com
+  - minershosp.com
+  - mmclc.org
+  - mountainviewregional.com
+  - nor-lea.org
+  - phs.org
+  - providence.org
+  - rmch.org
+  - sanjuanregional.com
+  - stvin.org
+  - svhnm.org
+  - threecrossesregional.com
+  - unmhealth.org

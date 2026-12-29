@@ -1,0 +1,37 @@
+# State of Wyoming: every county.
+id: wyoming
+name: Wyoming
+counties:
+  WY: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Wyoming's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - bannerhealth.com
+  - cchwyo.org
+  - ccmsd.org
+  - cheyenneregional.org
+  - codyregionalhealth.org
+  - conversehospital.com
+  - evanstonregionalhospital.com
+  - hotspringshealth.com
+  - imhcc.com
+  - ivinsonhospital.org
+  - jchealthcare.com
+  - lifepointhealth.net
+  - nbhh.com
+  - pvhc.org
+  - sagewesthealthcare.com
+  - sbhch.org
+  - sheridanhospital.org
+  - starvalleyhealth.org
+  - stjohns.health
+  - sublettehealth.com
+  - summitmedicalcasper.com
+  - sweetwatermemorial.com
+  - wchs-wy.org

@@ -3,15 +3,50 @@
 # the first match wins. Unmatched names keep their raw text and insurer "Other".
 
 insurers:
-  - {name: Blue Cross Blue Shield, pattern: '\b(bcbs|blue ?cross|blue ?shield|bcbsil|anthem|unicare|blue precision|blue choice|blue advantage|hcsc)\b'}
-  - {name: UnitedHealthcare, pattern: '\b(united ?health ?care|uhc|umr|united medical resources|optum|golden rule|oxford|surest)\b'}
+  - {name: Blue Cross Blue Shield, pattern: '\b(bcbs[a-z]{0,3}|blue ?cross|blue ?shield|anthem|unicare|blue precision|blue choice|blue advantage|hcsc|highmark|premera|regence|carefirst|wellmark|excellus|horizon|independence|ibc|keystone|capital blue|florida blue|hmsa)\b'}
+  - {name: UnitedHealthcare, pattern: '\b(united ?health(?:care|one)?|uhc|umr|united medical resources|optum|golden rule|oxford|surest|united (?:behavioral|community|choice|options|navigate|charter|core|ppo|hmo|epo|pos|medicare|medicaid|commercial|dual|exchange|plan))\b|^\s*united\s*(?:\||$)'}
   - {name: Aetna, pattern: '\baetna\b'}
   - {name: Cigna, pattern: '\bcigna\b'}
   - {name: Humana, pattern: '\bhumana\b'}
+  - {name: Kaiser Permanente, pattern: '\bkaiser\b'}
+  - {name: TRICARE, pattern: '\b(tricare|triwest|champva|champus)\b'}
   - {name: Molina, pattern: '\bmolina\b'}
   - {name: Meridian, pattern: '\b(meridian|youthcare)\b'}
   - {name: Ambetter, pattern: '\bambetter\b'}
   - {name: Wellcare, pattern: '\bwell ?care\b'}
+  - {name: Health Net, pattern: '(?<!mo )(?<!missouri )\bhealth ?net\b'}
+  - {name: AmeriHealth Caritas, pattern: '\bamerihealth ?caritas\b'}
+  - {name: UPMC Health Plan, pattern: '\bupmc\b'}
+  - {name: Geisinger Health Plan, pattern: '\bgeisinger\b'}
+  - {name: SelectHealth, pattern: '\b(select ?health|intermountain)\b'}
+  - {name: Simply Healthcare, pattern: '\bsimply ?health(?:care)?\b'}
+  - {name: AvMed, pattern: '\bavmed\b'}
+  - {name: Sunshine Health, pattern: '\bsunshine ?health\b'}
+  - {name: SCAN Health Plan, pattern: '^\s*scan\b|\bscan ?health\b'}
+  - {name: IEHP, pattern: '\b(iehp|inland empire health)\b'}
+  - {name: Sentara Health Plans, pattern: '\b(sentara|optima)\b'}
+  - {name: Priority Health, pattern: '\bpriority ?health\b'}
+  - {name: HAP, pattern: '\b(health alliance plan|hap)\b'}
+  - {name: MVP Health Care, pattern: '\bmvp\b'}
+  - {name: Fidelis Care, pattern: '\bfidelis\b'}
+  - {name: EmblemHealth, pattern: '\b(emblem ?health|ghi)\b|\bhip (?:of (?:greater )?new york|prime|access|select|vip|hmo|ppo)\b'}
+  - {name: Healthfirst, pattern: '\bhealth ?first\b'}
+  - {name: MetroPlusHealth, pattern: '\bmetro ?plus(?: ?health)?\b'}
+  - {name: Point32Health, pattern: '\b(point32\w*|tufts|harvard pilgrim)\b'}
+  - {name: Fallon Health, pattern: '\bfallon\b'}
+  - {name: HealthPartners, pattern: '\bhealth ?partners\b'}
+  - {name: Medica, pattern: '\bmedica\b'}
+  - {name: UCare, pattern: '\bucare\b'}
+  - {name: Sanford Health Plan, pattern: '\bsanford\b'}
+  - {name: Avera Health Plans, pattern: '\bavera\b'}
+  - {name: Dean Health Plan, pattern: '\bdean health\b'}
+  - {name: Presbyterian Health Plan, pattern: '\bpresbyterian\b'}
+  - {name: Baylor Scott & White Health Plan, pattern: '\b(baylor scott|bsw health|scott ?(&|and) ?white)\b'}
+  - {name: Superior HealthPlan, pattern: '\bsuperior health\w*\b'}
+  - {name: Banner Health, pattern: '\bbanner\b'}
+  - {name: Providence Health Plan, pattern: '\bprovidence\b'}
+  - {name: PacificSource, pattern: '\bpacific ?source\b'}
+  - {name: Moda Health, pattern: '\bmoda\b'}
   - {name: CountyCare, pattern: '\bcounty ?care\b'}
   - {name: Oscar, pattern: '\boscar\b'}
   - {name: Devoted Health, pattern: '\bdevoted\b'}
@@ -21,7 +56,6 @@ insurers:
   - {name: Health Alliance, pattern: '\bhealth alliance\b'}
   - {name: MDwise, pattern: '\bmdwise\b'}
   - {name: CareSource, pattern: '\bcaresource\b'}
-  - {name: Anthem, pattern: '\banthem\b'}
   - {name: Medical Mutual, pattern: '\b(medical ?mutual|mmo)\b'}
   - {name: Paramount, pattern: '\bparamount\b'}
   - {name: AultCare, pattern: '\baultcare\b'}
@@ -33,13 +67,13 @@ insurers:
   - {name: HealthLink, pattern: '\bhealthlink\b'}
   - {name: First Health, pattern: '\bfirst health\b'}
   - {name: Medicare, pattern: '^\s*medicare\b(?!.*(adv|replacement|hmo|ppo))'}
-  - {name: Medicaid, pattern: '^\s*(medicaid|illinois medicaid|hfs)\b'}
+  - {name: Medicaid, pattern: '(^\s*(medicaid|illinois medicaid|hfs)\b|\b(medi-cal|mass ?health|tenn ?care|ahcccs|badger ?care|forward ?health|apple health|sooner ?care|kan ?care|oregon health plan|husky|maine ?care|mo ?health ?net|missouri health ?net|med-?quest|denali ?care)\b)'}
 
 # Product line, checked in order.
 products:
   - {name: workers_comp, pattern: '\b(workers?.? ?comp|wc)\b'}
-  - {name: medicare_advantage, pattern: '\b(mcr ?adv|medicare ?adv\w*|medicare replacement|ma ?pd|d-?snp|dual|mapd|medicare hmo|medicare ppo|senior|essence|devoted|clear ?spring|zing)\b'}
+  - {name: medicare_advantage, pattern: '\b(mcr ?adv|medicare ?adv\w*|medicare replacement|ma ?pd|d-?snp|dual|mapd|medicare hmo|medicare ppo|senior|essence|devoted|clear ?spring|zing|scan ?health)\b|^\s*scan\b'}
   - {name: medicare, pattern: '^\s*medicare\b'}
-  - {name: medicaid, pattern: '\b(mcaid|medicaid|managed medicaid|countycare|county care|youthcare|meridian|better health|hfs|mdwise|hip|hoosier|caresource|managed health services|buckeye)\b'}
+  - {name: medicaid, pattern: '\b(mcaid|medicaid|managed medicaid|countycare|county care|youthcare|meridian|better health|hfs|mdwise|healthy indiana plan|hip (?:medicaid|plus|basic|state)|hoosier|caresource|managed health services|buckeye|medi-cal|mass ?health|tenn ?care|ahcccs|badger ?care|forward ?health|apple health|sooner ?care|kan ?care|oregon health plan|husky|maine ?care|mo ?health ?net|missouri health ?net|med-?quest|denali ?care)\b'}
   - {name: marketplace, pattern: '\b(exchange|marketplace|ambetter|ifp|individual|oscar|aca|health insurance marketplace)\b'}
   - {name: commercial, pattern: '.'}

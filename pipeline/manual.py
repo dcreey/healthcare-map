@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 import duckdb
+import yaml
 
 from . import files, locate, paths
 from .ingest import file_id
@@ -77,6 +78,35 @@ def needed() -> list[dict]:
     return out
 
 
+def metro_for_state(state: str, metros_dir: Path | None = None) -> str:
+    """Resolve a 2-letter state code to the metro id covering it in config/metros/*.yaml.
+
+    Prefers a single-state statewide config (`counties: {ST: ["*"]}`), then any statewide config
+    covering `state`, then any metro config listing `state`.
+    """
+    st = (state or "").strip().upper()
+    directory = metros_dir or (paths.CONFIG / "metros")
+    statewide_multi: str | None = None
+    fallback: str | None = None
+    for path in sorted(directory.glob("*.yaml")):
+        cfg = yaml.safe_load(path.read_text()) or {}
+        counties = cfg.get("counties") or {}
+        if st not in counties:
+            continue
+        metro_id = cfg.get("id") or path.stem
+        if "*" in (counties.get(st) or []):
+            if len(counties) == 1:
+                return metro_id
+            statewide_multi = statewide_multi or metro_id
+        else:
+            fallback = fallback or metro_id
+    if statewide_multi:
+        return statewide_multi
+    if fallback:
+        return fallback
+    raise SystemExit(f"no metro config in {directory} covers state {st!r}")
+
+
 def add(ccn: str, src: Path) -> Path:
     """Copy `src` into data/raw/manual/ and register it for the hospital's region."""
     hospitals = _hospitals()
@@ -87,7 +117,7 @@ def add(ccn: str, src: Path) -> Path:
     dest = MANUAL_DIR / name
     files.copy(src, dest)   # an unchanged copy keeps its mtime, so `push` doesn't upload it again
     state = hospitals[ccn]["state"]
-    metro = {"OH": "ohio", "FL": "florida", "CA": "california", "PA": "pennsylvania", "IN": "chicago", "WI": "chicago"}.get(state, "illinois")
+    metro = metro_for_state(state)
     doc = locate.load_located()
     doc.setdefault("mrfs", {}).setdefault(metro, {})[ccn] = f"manual:{name}"
     locate.save_located(doc)

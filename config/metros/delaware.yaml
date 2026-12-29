@@ -1,0 +1,20 @@
+# State of Delaware: every county.
+id: delaware
+name: Delaware
+counties:
+  DE: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Delaware's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - bayhealth.org
+  - beebehealthcare.org
+  - christianacare.org
+  - nemours.org
+  - tidalhealth.org
+  - trinityhealthma.org

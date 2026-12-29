@@ -1,0 +1,36 @@
+# State of South Carolina: every county.
+id: south-carolina
+name: South Carolina
+counties:
+  SC: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: South Carolina's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - abbevilleareamc.com
+  - aikenregional.com
+  - anmed.org
+  - bmhsc.org
+  - bonsecours.com
+  - conwaymedicalcenter.com
+  - cprmc.com
+  - hamptonregional.org
+  - hcahealthcare.com
+  - lexmed.com
+  - mcleodhealth.org
+  - muschealth.org
+  - newberryhospital.org
+  - novanthealth.org
+  - piedmontmedicalcenter.com
+  - prismahealth.org
+  - rsfh.com
+  - selfregional.org
+  - spartanburgregional.com
+  - tenethealth.com
+  - tidelandshealth.org
+  - tridenthealthsystem.com

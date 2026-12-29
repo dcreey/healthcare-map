@@ -1,0 +1,94 @@
+# State of Texas: every county.
+id: texas
+name: Texas
+counties:
+  TX: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Texas's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adventhealth.com
+  - baptisthealthsystem.com
+  - bhset.net
+  - bsahs.org
+  - bswhealth.com
+  - ccmedicalcenter.com
+  - childrens.com
+  - christushealth.org
+  - commonspirit.org
+  - cookchildrens.org
+  - cueroregionalhospital.org
+  - dallasmedcenter.com
+  - dallasregionalmedicalcenter.com
+  - detar.com
+  - dhrhealth.com
+  - doctorshosplaredo.com
+  - driscollchildrens.org
+  - elpasochildrens.org
+  - ennisregional.com
+  - fortduncanmedicalcenter.com
+  - grmedcenter.com
+  - harlingenmedicalcenter.com
+  - harrishealth.org
+  - hcahealthcare.com
+  - hcahoustonhealthcare.com
+  - healthcare.ascension.org
+  - hendrickhealth.org
+  - houstonmethodist.org
+  - huntregional.org
+  - jpshealthnet.org
+  - knappmed.org
+  - lakegranburymedicalcenter.com
+  - laredomedical.com
+  - laspalmasdelsolhealthcare.com
+  - longviewregional.com
+  - matagordaregional.org
+  - mchodessa.com
+  - mdanderson.org
+  - medicalcentersetexas.org
+  - medicalcityhealthcare.com
+  - memorialhermann.org
+  - methodisthealthsystem.org
+  - midlandhealth.org
+  - missionrmc.org
+  - nacmem.org
+  - navarrohospital.com
+  - nwths.com
+  - oakbendmedcenter.org
+  - odessaregionalmedicalcenter.org
+  - palestineregional.com
+  - parisregionalhealth.com
+  - parklandhealth.org
+  - petersonhealth.com
+  - providence.org
+  - resolutehealth.com
+  - sahealth.com
+  - scottishriteforchildren.org
+  - shannonhealth.com
+  - shrinerschildrens.org
+  - sjmctx.org
+  - southtexashealthsystem.com
+  - stdavids.com
+  - tenethealth.com
+  - texaschildrens.org
+  - texashealth.org
+  - texomamedicalcenter.net
+  - thehospitalsofprovidence.com
+  - umcelpaso.org
+  - umchealthsystem.com
+  - unitedregional.org
+  - universityhealth.com
+  - universityhealthsystem.com
+  - uthealtheasttexas.com
+  - utmb.edu
+  - utmbhealth.com
+  - utsouthwestern.edu
+  - utswmed.org
+  - valleybaptist.net
+  - valleyregionalmedicalcenter.com
+  - woodlandheights.net

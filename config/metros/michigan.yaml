@@ -1,0 +1,43 @@
+# State of Michigan: every county.
+id: michigan
+name: Michigan
+counties:
+  MI: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Michigan's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - aspirus.org
+  - beaconhealthsystem.org
+  - bronsonhealth.com
+  - corewellhealth.org
+  - covenanthealthcare.com
+  - dmc.org
+  - gch.org
+  - healthcare.ascension.org
+  - henryford.com
+  - hillsdalehospital.com
+  - hollandhospital.org
+  - hurleymc.com
+  - karmanos.org
+  - marshfieldclinic.org
+  - mclaren.org
+  - memorialhealthcare.org
+  - munsonhealthcare.org
+  - mylakehuron.com
+  - mymichigan.org
+  - oaklawnhospital.org
+  - osfhealthcare.org
+  - promedica.org
+  - sparrow.org
+  - surgeonschoice.com
+  - trinityhealthmichigan.org
+  - uofmhealth.org
+  - uofmhealthwest.org
+  - uphealthsystem.com
+  - warmemorialhospital.org

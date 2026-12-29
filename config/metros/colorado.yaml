@@ -1,0 +1,49 @@
+# State of Colorado: every county.
+id: colorado
+name: Colorado
+counties:
+  CO: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Colorado's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adventhealth.com
+  - animassurgical.com
+  - aspenvalleyhospital.org
+  - avrmc.org
+  - bannerhealth.com
+  - bch.org
+  - centura.org
+  - childrenscolorado.org
+  - commonspirit.org
+  - deltahealthco.org
+  - denverhealth.org
+  - grandriverhealth.org
+  - gunnisonvalleyhealth.org
+  - hcahealthcare.com
+  - hrrmc.com
+  - intermountainhealth.org
+  - kchd.org
+  - melissamemorial.org
+  - memorialregionalhealth.com
+  - middleparkhealth.org
+  - montrosehealth.com
+  - mtsh.org
+  - nationaljewish.org
+  - pioneershospital.org
+  - prowersmedical.com
+  - rangelyhospital.com
+  - sanluisvalleyhealth.org
+  - spanishpeaks.org
+  - stvincent.health
+  - swhealth.org
+  - uchealth.org
+  - vailhealth.org
+  - vvh.org
+  - yourcommunityhospital.com
+  - yumahospital.org

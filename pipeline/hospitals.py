@@ -6,6 +6,8 @@ Output: staged/{metro}/hospitals.parquet, one row per CMS Certification Number (
 import csv
 import io
 import time
+import zipfile
+from pathlib import Path
 
 import duckdb
 import httpx
@@ -15,8 +17,23 @@ from .metro import Metro
 
 CMS_DATASET = "https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/xubh-q36u"
 CENSUS_BATCH = "https://geocoding.geo.census.gov/geocoder/locations/addressbatch"
+CENSUS_BATCH_LIMIT = 5000  # Census caps batch geocoding at 10,000 rows per request
+ZCTA_GAZETTEER = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip"
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "medical-cost-map/0.1 (public price transparency research)"
+
+
+def fetch_zcta_gazetteer(client: httpx.Client | None = None) -> Path:
+    """Ensure the Census ZCTA gazetteer is present under data/raw/census/zcta_gazetteer.txt."""
+    cached = paths.ensure(paths.RAW / "census") / "zcta_gazetteer.txt"
+    if not cached.exists():
+        if client is not None:
+            data = client.get(ZCTA_GAZETTEER, timeout=120).raise_for_status().content
+        else:
+            data = httpx.get(ZCTA_GAZETTEER, follow_redirects=True, timeout=120).raise_for_status().content
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            files.write_bytes(cached, z.read(next(n for n in z.namelist() if n.endswith(".txt"))))  # atomic
+    return cached
 
 
 def fetch_cms_list(client: httpx.Client) -> str:
@@ -29,22 +46,26 @@ def fetch_cms_list(client: httpx.Client) -> str:
     return str(dest)
 
 
-def geocode(client: httpx.Client, rows: list[tuple]) -> dict[str, tuple[float, float]]:
-    """Batch-geocode (ccn, street, city, state, zip) rows with the free Census geocoder."""
-    buf = io.StringIO()
-    csv.writer(buf).writerows(rows)
-    resp = client.post(
-        CENSUS_BATCH,
-        data={"benchmark": "Public_AR_Current"},
-        files={"addressFile": ("addresses.csv", buf.getvalue(), "text/csv")},
-        timeout=300,
-    ).raise_for_status()
-    out = {}
-    for rec in csv.reader(io.StringIO(resp.text)):
-        # id, input, match, exact/non_exact, matched address, "lon,lat", tiger id, side
-        if len(rec) > 5 and rec[2] == "Match":
-            lon, lat = rec[5].split(",")
-            out[rec[0]] = (float(lat), float(lon))
+def geocode(client: httpx.Client, rows: list[tuple], chunk_size: int = CENSUS_BATCH_LIMIT) -> dict[str, tuple[float, float]]:
+    """Batch-geocode (ccn, street, city, state, zip) rows with the free Census geocoder, chunked to stay under its 10k cap."""
+    out: dict[str, tuple[float, float]] = {}
+    for start in range(0, len(rows), chunk_size):
+        batch = rows[start : start + chunk_size]
+        if not batch:
+            continue
+        buf = io.StringIO()
+        csv.writer(buf).writerows(batch)
+        resp = client.post(
+            CENSUS_BATCH,
+            data={"benchmark": "Public_AR_Current"},
+            files={"addressFile": ("addresses.csv", buf.getvalue(), "text/csv")},
+            timeout=300,
+        ).raise_for_status()
+        for rec in csv.reader(io.StringIO(resp.text)):
+            # id, input, match, exact/non_exact, matched address, "lon,lat", tiger id, side
+            if len(rec) > 5 and rec[2] == "Match":
+                lon, lat = rec[5].split(",")
+                out[rec[0]] = (float(lat), float(lon))
     return out
 
 

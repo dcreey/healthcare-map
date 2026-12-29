@@ -1,0 +1,29 @@
+# State of Vermont: every county.
+id: vermont
+name: Vermont
+counties:
+  VT: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Vermont's large systems and hospitals. Every hospital these do not cover is
+# searched for automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - bmhvt.org
+  - copleyvt.org
+  - cvmc.org
+  - dartmouth-health.org
+  - giffordhealthcare.org
+  - gracecottage.org
+  - mtascutneyhospital.org
+  - northcountryhospital.org
+  - northwesternmedicalcenter.org
+  - nvrh.org
+  - portermedical.org
+  - rrmc.org
+  - springfieldhospital.org
+  - svhealthcare.org
+  - uvmhealth.org

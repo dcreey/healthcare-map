@@ -1,0 +1,56 @@
+# State of Indiana: every county.
+id: indiana
+name: Indiana
+counties:
+  IN: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Indiana's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - baptisthealth.com
+  - beaconhealthsystem.org
+  - blufftonregional.com
+  - comhs.org
+  - crh.org
+  - dchosp.org
+  - deaconess.com
+  - ecommunity.com
+  - eskenazihealth.edu
+  - franciscanhealth.org
+  - goshenhealth.com
+  - gshvin.org
+  - hancockhealth.org
+  - hancockregionalhospital.org
+  - hcahealthcare.com
+  - hcmhcares.org
+  - healthcare.ascension.org
+  - hendricks.org
+  - iuhealth.org
+  - johnsonmemorial.org
+  - lutheranhealth.net
+  - lutherankosciuskohospital.com
+  - marionhealth.com
+  - methodisthospitals.org
+  - mgh.net
+  - monroehospital.com
+  - mymhp.org
+  - myunionhealth.org
+  - nortonhealthcare.org
+  - nwhealthin.com
+  - orthoindy.com
+  - parkview.com
+  - pinnaclehealthcare.net
+  - powershealth.org
+  - reidhealth.org
+  - riverview.org
+  - schneckmed.org
+  - sjmed.com
+  - stelizabeth.com
+  - uchicagomedicine.org
+  - unityphysicianshospital.com
+  - witham.org

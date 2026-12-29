@@ -1,0 +1,29 @@
+# State of Maine: every county.
+id: maine
+name: Maine
+counties:
+  ME: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Maine's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - calaishospital.org
+  - carymedicalcenter.org
+  - cmhc.org
+  - dech.org
+  - houltonregional.org
+  - mainegeneral.org
+  - mainehealth.org
+  - mdihospital.org
+  - mrhme.org
+  - nmmc.org
+  - northernlighthealth.org
+  - pvhme.org
+  - rfgh.net
+  - stjosephbangor.org
+  - stmarysmaine.com

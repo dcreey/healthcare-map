@@ -1,0 +1,40 @@
+# Commonwealth of Massachusetts: every county.
+id: massachusetts
+name: Massachusetts
+counties:
+  MA: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Massachusetts's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adcare.com
+  - baystatehealth.org
+  - berkshirehealthsystems.org
+  - bilh.org
+  - bmc.org
+  - brownhealth.org
+  - capecodhealth.org
+  - challiance.org
+  - childrenshospital.org
+  - emersonhealth.org
+  - franciscanchildrens.org
+  - heywood.org
+  - holyokehealth.com
+  - lawrencegeneral.org
+  - massgeneralbrigham.org
+  - merrimackhealth.org
+  - mwmc.com
+  - shrinerschildrens.org
+  - signature-healthcare.org
+  - southcoast.org
+  - southshorehealth.org
+  - stvincenthospital.com
+  - sturdyhealth.org
+  - trinityhealthofne.org
+  - tuftsmedicine.org
+  - ummhealth.org

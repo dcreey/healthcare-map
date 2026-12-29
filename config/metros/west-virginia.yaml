@@ -1,0 +1,33 @@
+# State of West Virginia: every county.
+id: west-virginia
+name: West Virginia
+counties:
+  WV: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: West Virginia's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - arh.org
+  - bmh.org
+  - cabellhuntington.org
+  - camc.org
+  - davishealthsystem.org
+  - loganregionalmedicalcenter.com
+  - marshallhealthnetwork.org
+  - mhhs.healthcare
+  - mhsystem.org
+  - monhealth.com
+  - mountainhealthnetwork.org
+  - pmhwv.org
+  - raleighgeneral.com
+  - rivershealth.org
+  - roanegeneralhospital.com
+  - st-marys.org
+  - valleyhealthlink.com
+  - vandaliahealth.org
+  - wvumedicine.org

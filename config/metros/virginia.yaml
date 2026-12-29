@@ -1,0 +1,38 @@
+# Commonwealth of Virginia: every county.
+id: virginia
+name: Virginia
+counties:
+  VA: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Virginia's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - augustahealth.com
+  - balladhealth.org
+  - bathhospital.org
+  - bgh.org
+  - bonsecours.com
+  - carilionclinic.org
+  - centrahealth.com
+  - chesapeakeregional.com
+  - chkd.org
+  - clinchvalleyhealth.com
+  - fauquierhealth.org
+  - hcahealthcare.com
+  - hcavirginia.com
+  - inova.org
+  - marywashingtonhealthcare.com
+  - riversideonline.com
+  - sentara.com
+  - sovahhealth.com
+  - tcrh.org
+  - uvahealth.com
+  - valleyhealthlink.com
+  - vcuhealth.org
+  - vhchealth.org
+  - wcch.org

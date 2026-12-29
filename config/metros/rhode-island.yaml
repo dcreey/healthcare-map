@@ -1,0 +1,20 @@
+# State of Rhode Island: every county.
+id: rhode-island
+name: Rhode Island
+counties:
+  RI: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Rhode Island's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - brownhealth.org
+  - chartercare.org
+  - kentri.org
+  - landmarkmedical.org
+  - southcountyhealth.org
+  - ynhhs.org

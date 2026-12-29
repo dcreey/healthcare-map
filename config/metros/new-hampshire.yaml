@@ -1,0 +1,35 @@
+# State of New Hampshire: every county.
+id: new-hampshire
+name: New Hampshire
+counties:
+  NH: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: New Hampshire's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - alicepeckday.org
+  - avhnh.org
+  - bilh.org
+  - cheshiremed.org
+  - concordhospital.org
+  - cottagehospital.org
+  - dartmouth-hitchcock.org
+  - elliothospital.org
+  - exeterhospital.com
+  - hcahealthcare.com
+  - hugginshospital.org
+  - littletonhealthcare.org
+  - mainehealth.org
+  - massgeneralbrigham.org
+  - newlondonhospital.org
+  - snhhealth.org
+  - spearehospital.com
+  - stjosephhospital.com
+  - ucvh.org
+  - vrh.org
+  - weeksmedical.org

@@ -183,7 +183,7 @@ domains:
     - '050426'
     zuckerbergsanfranciscogeneral.org:
     - 050228
-  chicago:
+  indiana:
     comhs.org:
     - '150166'
     pinnaclehealthcare.net:
@@ -455,7 +455,7 @@ mrfs:
     '051330': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMMCALTURASCA&type=CDMWithoutLabel&fileType=CSV
     '051336': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMeeMemorial&type=CDMWithoutLabel
     051338: https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbCRMCCOALINGACA&type=CDMWithoutLabel&fileType=CSV
-  chicago:
+  indiana:
     '150035': https://www.nwhealthporter.com/Uploads/Public/Documents/charge-masters/charge-masters-2024/208473972_northwest-health-porter_standardcharges.csv
   florida:
     '100039': https://sthpiprd.blob.core.windows.net/machine-readable-files/10969/596012065_broward-health-medical-center_standardcharges.csv

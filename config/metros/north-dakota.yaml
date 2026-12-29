@@ -1,0 +1,32 @@
+# State of North Dakota: every county.
+id: north-dakota
+name: North Dakota
+counties:
+  ND: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: North Dakota's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - altru.org
+  - avera.org
+  - chihealth.com
+  - chistalexiushealth.org
+  - commonspirit.org
+  - essentiahealth.org
+  - firstcarehc.com
+  - hamc.com
+  - jacobsonhospital.org
+  - jrmcnd.com
+  - mckenziehealth.com
+  - sanfordhealth.org
+  - smchs.org
+  - smcnd.org
+  - tiogahealth.org
+  - trinityhealth.org
+  - unitymedcenter.com
+  - wrhs.com

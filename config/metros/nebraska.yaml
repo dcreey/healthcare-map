@@ -1,0 +1,36 @@
+# State of Nebraska: every county.
+id: nebraska
+name: Nebraska
+counties:
+  NE: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Nebraska's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - avera.org
+  - bannerhealth.com
+  - beatricecommunityhospital.com
+  - bestcare.org
+  - boystownhospital.org
+  - bryanhealth.com
+  - chihealth.com
+  - childrensnebraska.org
+  - columbushosp.org
+  - commonspirit.org
+  - frhs.org
+  - gphealth.org
+  - lexingtonregional.org
+  - lincolnsurgical.com
+  - madonna.org
+  - marylanning.org
+  - nebraskamed.com
+  - nebraskaspinehospital.com
+  - orthonebraska.com
+  - rwhs.org
+  - sanfordhealth.org
+  - yorkgeneral.org

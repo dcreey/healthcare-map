@@ -21,15 +21,17 @@ TPAFS_STALE_BEFORE = "2022"   # the list was last collected in 2022: an address 
 
 KAISER_FILE = ("https://healthy.kaiserpermanente.org/content/dam/kporg/final/documents/health-plan-documents/coverage-information/"
                "machine-readable/941105628-{slug}-standard-charges-{region}-en.csv")
+KAISER_REGIONS = {"CA": ("ncal", "scal"), "OR": ("nw",), "WA": ("nw",), "HI": ("hi",)}
 # Kaiser names a hospital's file for its medical center, which CMS spells differently.
 KAISER_ALIASES = {"so sacramento": "south sacramento", "west la": "west los angeles", "san diego": "zion",
-                  "panorama city": "panorama", "fontana/ontario": "fontana", "orange county - anaheim": "anaheim"}
+                  "panorama city": "panorama", "fontana/ontario": "fontana", "orange county - anaheim": "anaheim",
+                  "honolulu": "moanalua"}
 
 
 def kaiser_slugs(name: str, city: str) -> list[str]:
     tail = re.sub(r"^kaiser foundation (hospital|hosp)\b[\s,-]*", "", name.lower()).strip(" -,")
     tail = re.sub(r"\band rehab c.*$", "", tail).strip()
-    options = [KAISER_ALIASES.get(tail), tail, city.lower()]
+    options = [KAISER_ALIASES.get(tail), tail, KAISER_ALIASES.get(city.lower()), city.lower()]
     slugs = []
     for o in options:
         if not o:
@@ -56,8 +58,9 @@ async def readable(client: httpx.AsyncClient, url: str) -> bool:
 async def kaiser(client: httpx.AsyncClient, h: dict, taken: set[str]) -> str | None:
     if "kaiser" not in h["name"].lower():
         return None
+    regions = KAISER_REGIONS.get((h.get("state") or "").upper(), ("ncal", "scal", "nw", "hi"))
     for slug in kaiser_slugs(h["name"], h["city"]):
-        for region in ("ncal", "scal"):
+        for region in regions:
             url = KAISER_FILE.format(slug=slug, region=region)
             if url not in taken and await readable(client, url):
                 return url

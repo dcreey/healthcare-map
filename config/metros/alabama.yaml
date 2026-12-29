@@ -1,0 +1,54 @@
+# State of Alabama: every county.
+id: alabama
+name: Alabama
+counties:
+  AL: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Alabama's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - andalusiahealth.com
+  - baldwinhealth.com
+  - baptistfirst.org
+  - bibbmedicalcenter.com
+  - brookwoodbaptisthealth.com
+  - childrensal.org
+  - claycountyhospital.com
+  - crestwoodmedcenter.com
+  - cullmanregional.com
+  - cvhealth.net
+  - dalemedical.org
+  - dchsystem.com
+  - dekalbregional.com
+  - dwmmh.org
+  - eastalabamahealth.org
+  - evergreenmedical.org
+  - flowershospital.com
+  - gadsdenregional.com
+  - grandviewhealth.com
+  - healthcare.ascension.org
+  - hughston.com
+  - huntsvillehospital.org
+  - infirmaryhealth.org
+  - jackson.org
+  - mcehospital.com
+  - medicalwesthospital.org
+  - mizellmh.com
+  - namccares.com
+  - nmhs.net
+  - orlandohealth.com
+  - primehealthcare.com
+  - riverviewregional.com
+  - southeasthealth.org
+  - springhillmedicalcenter.com
+  - tanner.org
+  - tenethealth.com
+  - uabmedicine.org
+  - usahealthsystem.com
+  - vaughanregional.com
+  - wiregrassmedicalcenter.org

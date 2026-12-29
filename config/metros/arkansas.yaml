@@ -1,0 +1,36 @@
+# State of Arkansas: every county.
+id: arkansas
+name: Arkansas
+counties:
+  AR: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Arkansas's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - archildrens.org
+  - arheart.com
+  - arkansasmethodist.org
+  - baptist-health.com
+  - baptistonline.org
+  - baxterhealth.org
+  - baxterregional.org
+  - commonspirit.org
+  - conwayregional.org
+  - forrestcitymedicalcenter.com
+  - jrmc.org
+  - mercy.net
+  - narmc.com
+  - nationalparkmedical.com
+  - ouachitamedcenter.com
+  - saintmarysregional.com
+  - salinememorial.org
+  - stbernards.info
+  - uamshealth.com
+  - unity-health.org
+  - whiteriverhealth.org
+  - wregional.com

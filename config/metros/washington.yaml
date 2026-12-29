@@ -1,0 +1,59 @@
+# State of Washington: every county.
+id: washington
+name: Washington
+counties:
+  WA: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Washington's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - astria.health
+  - cascademedical.org
+  - columbiabasinhospital.org
+  - commonspirit.org
+  - confluencehealth.org
+  - couleemedicalcenter.org
+  - evergreenhealth.com
+  - forkshospital.org
+  - ghcares.org
+  - islandhealth.org
+  - jeffersonhealthcare.org
+  - kaiserpermanente.org
+  - kvhealthcare.org
+  - lakechelanhealth.org
+  - legacyhealth.org
+  - lincolnhospital.org
+  - marybridge.org
+  - masonhealth.com
+  - multicare.org
+  - myarborhealth.org
+  - nvhospital.org
+  - oceanbeachhospital.com
+  - olympicmedical.org
+  - othellocommunityhospital.org
+  - overlakehospital.org
+  - peacehealth.org
+  - prosserhealth.org
+  - providence.org
+  - pullmanregional.org
+  - samaritanhealthcare.com
+  - seattlechildrens.org
+  - shrinerschildrens.org
+  - skagitregionalhealth.org
+  - snoqualmiehospital.org
+  - summitpacificmedicalcenter.org
+  - threerivershospital.net
+  - trioshealth.org
+  - tsh.org
+  - uwmedicine.org
+  - valleymed.org
+  - vmfh.org
+  - whidbeyhealth.org
+  - whmc.org
+  - willapaharborhospital.com
+  - yourlourdes.com

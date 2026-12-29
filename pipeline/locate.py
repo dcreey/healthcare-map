@@ -38,6 +38,14 @@ NOT_A_HOSPITAL_SITE = (
     "plainprocedure.com", "healthcarebluebook.com", "fairhealthconsumer.org", "hospitalpricingfiles.org", "dolthub.com",
     "github.com", "reddit.com", "bing.com", "google.com", "duckduckgo.com", "amazon.com", "nih.gov", "ncbi.nlm.nih.gov",
     "state.il.us", "illinois.gov", "ohio.gov", "ohio.org", "ilhfs.org", "aha.org", "ohiohospitals.org", "team-iha.org",
+    "calhospital.org", "fha.org", "haponline.org", "tha.org", "hanys.org", "gnyha.org", "mha.org", "mhalink.org",
+    "wsha.org", "wha.org", "oahhs.org", "cha.com", "azhha.org", "njha.com", "ncha.org", "gha.org", "vhha.com",
+    "ihaconnect.org", "mhanet.org", "mnhospitals.org", "kyha.com", "lhaonline.org", "alaha.org", "scha.org",
+    "okoha.com", "kha-net.org", "nebha.org", "ihaonline.org", "wvha.org", "ashnha.com", "hah.org", "dcha.org",
+    "hospitalassociation.org", "patientrightsadvocate.org", "leapfroggroup.org", "beckershospitalreview.com",
+    "fiercehealthcare.com", "modernhealthcare.com", "kff.org", "kffhealthnews.org", "propublica.org",
+    "vitals.com", "sharecare.com", "doximity.com", "hipaaspace.com", "opencorporates.com", "guidestar.org",
+    "charitynavigator.org", "dnb.com", "zoominfo.com", "bloomberg.com", "crunchbase.com",
 )
 FILE_LINK = re.compile(r"""href=["']([^"']*?(?:standard[-_ ]?charges?|machine[-_ ]readable|chargemaster|price[-_ ]?list)[^"']*?\.(?:csv|json|zip))["']""", re.I)
 STOP = {"hospital", "hospitals", "medical", "center", "centre", "health", "healthcare", "system", "memorial", "regional",
@@ -103,8 +111,27 @@ OSM_AGENT = "medical-cost-map/0.1 (public price transparency research)"   # Over
 
 
 OVERTURE_RELEASE = "2026-09-23.1"   # newest release at the time of writing; see s3://overturemaps-us-west-2/release/
-OVERTURE_BOX = {"FL": (-87.7, 24.4, -79.9, 31.1), "IL": (-91.6, 36.9, -87.0, 42.6), "OH": (-84.9, 38.3, -80.5, 42.4),
-                "IN": (-88.2, 37.7, -84.7, 41.8), "WI": (-92.9, 42.4, -86.7, 47.1), "CA": (-124.5, 32.5, -114.1, 42.0), "PA": (-80.6, 39.7, -74.7, 42.3)}
+
+
+def state_bbox(state: str, pad: float = 0.5) -> tuple[float, float, float, float] | None:
+    """Compute (min_lon, min_lat, max_lon, max_lat) ± `pad` degrees from a state's geocoded hospitals.parquet."""
+    parquet_files = sorted(paths.STAGED.glob("*/hospitals.parquet"))
+    if not parquet_files:
+        return None
+    row = duckdb.connect().execute(
+        "select min(lon), min(lat), max(lon), max(lat) from read_parquet(?) "
+        "where state = ? and lat is not null and lon is not null",
+        [[str(p) for p in parquet_files], state],
+    ).fetchone()
+    if not row or row[0] is None:
+        return None
+    min_lon, min_lat, max_lon, max_lat = row
+    return (
+        max(-180.0, round(min_lon - pad, 4)),
+        max(-90.0, round(min_lat - pad, 4)),
+        min(180.0, round(max_lon + pad, 4)),
+        min(90.0, round(max_lat + pad, 4)),
+    )
 
 
 def overture_places(state: str) -> list[dict]:
@@ -113,8 +140,8 @@ def overture_places(state: str) -> list[dict]:
     Hospitals are often tagged as clinics or medical centers, and clinics and doctors as hospitals, so any health-related place
     counts only when it sits next to a CMS hospital and shares a word with its name (see overture_sites)."""
     cache = CACHE_FILE.parent / f"overture_{state}_broad.parquet"
-    if not cache.exists() and state in OVERTURE_BOX:
-        x0, y0, x1, y1 = OVERTURE_BOX[state]
+    if not cache.exists() and (box := state_bbox(state)):
+        x0, y0, x1, y1 = box
         cache.parent.mkdir(parents=True, exist_ok=True)
         con = duckdb.connect()
         con.execute("set memory_limit = '3GB'")

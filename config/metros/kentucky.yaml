@@ -1,0 +1,45 @@
+# Commonwealth of Kentucky: every county.
+id: kentucky
+name: Kentucky
+counties:
+  KY: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Kentucky's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adventhealth.com
+  - arh.org
+  - baptisthealth.com
+  - chisaintjosephhealth.org
+  - commonspirit.org
+  - deaconess.com
+  - emhealth.org
+  - frankfortregional.com
+  - harrisonmemhosp.com
+  - hcahealthcare.com
+  - jacksonpurchase.com
+  - jenniestuarthealth.org
+  - kingsdaughtershealth.com
+  - lakecumberlandhospital.com
+  - mcmccares.com
+  - meadowviewregional.com
+  - medcenterhealth.org
+  - mercy.com
+  - murrayhospital.org
+  - nortonhealthcare.org
+  - ohiocountyhospital.com
+  - owensborohealth.org
+  - pikevillehospital.org
+  - rockcastleregional.org
+  - springviewhospital.com
+  - stelizabeth.com
+  - tjregionalhealth.org
+  - trhosp.org
+  - ukhealthcare.uky.edu
+  - uoflhealth.org
+  - waynecountyhospital.org

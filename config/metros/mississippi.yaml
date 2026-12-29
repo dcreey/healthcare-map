@@ -1,0 +1,41 @@
+# State of Mississippi: every county.
+id: mississippi
+name: Mississippi
+counties:
+  MS: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Mississippi's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - baptistonline.org
+  - bolivarmedical.com
+  - deltahealthsystem.org
+  - fmolhs.org
+  - forresthealth.org
+  - gulfportmemorial.com
+  - kdmc.org
+  - merithealthcentral.com
+  - merithealthmadison.com
+  - merithealthnatchez.com
+  - merithealthriveroaks.com
+  - merithealthriverregion.com
+  - merithealthwesley.com
+  - methodisthealth.org
+  - mghosp.org
+  - mrhc.org
+  - neshobageneral.com
+  - nmhs.net
+  - ochsner.org
+  - ochsnerrush.org
+  - scrmc.com
+  - singingriverhealthsystem.com
+  - smrmc.com
+  - southsunflower.com
+  - umc.edu
+  - wearememorial.com
+  - winstonmedical.org

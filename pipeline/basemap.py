@@ -71,6 +71,99 @@ def split(tiles, out, info: dict, previous: list[str]) -> dict:
     return {**info, "size": size, "chunk": CHUNK, "parts": parts}
 
 
+def _cluster_for(state: str | None, lat: float, lon: float) -> str:
+    st = (state or "").strip().upper()
+    if st == "AK" or (not st and lat >= 51.0):
+        return "ak"
+    if st == "HI" or (not st and lat <= 23.0 and lon <= -150.0):
+        return "hi"
+    return "conus"
+
+
+def cluster_boxes(hospitals: list[dict] | None = None, bounds: list[list[float]] | None = None,
+                  margin: tuple[float, float] = MARGIN) -> dict[str, list[float]]:
+    """Per-cluster [w, s, e, n] bounding boxes expanded by `margin` (lon, lat degrees).
+
+    Splits hospitals into CONUS+DC, Alaska and Hawaii so `pmtiles extract --region` covers only the
+    areas with hospitals instead of Canada, Mexico and the North Pacific. Falls back to `bounds`
+    ([[s, w], [n, e]] from meta.json) as a single CONUS box if no geocoded hospitals are provided.
+    """
+    pts: dict[str, list[tuple[float, float]]] = {}
+    for h in hospitals or []:
+        st = h.get("state")
+        if h.get("lat") is not None and h.get("lon") is not None:
+            lat, lon = float(h["lat"]), float(h["lon"])
+            pts.setdefault(_cluster_for(st, lat, lon), []).append((lat, lon))
+        for site in h.get("sites") or []:
+            if site.get("lat") is not None and site.get("lon") is not None:
+                lat, lon = float(site["lat"]), float(site["lon"])
+                pts.setdefault(_cluster_for(site.get("state") or st, lat, lon), []).append((lat, lon))
+    boxes: dict[str, list[float]] = {}
+    for name in ("conus", "ak", "hi"):
+        coords = pts.get(name)
+        if not coords:
+            continue
+        lats = [c[0] for c in coords]
+        lons = [c[1] for c in coords]
+        boxes[name] = [
+            max(-180.0, round(min(lons) - margin[0], 3)),
+            max(-90.0, round(min(lats) - margin[1], 3)),
+            min(180.0, round(max(lons) + margin[0], 3)),
+            min(90.0, round(max(lats) + margin[1], 3)),
+        ]
+    if not boxes and bounds:
+        (s, w), (n, e) = bounds
+        boxes["conus"] = [
+            max(-180.0, round(w - margin[0], 3)),
+            max(-90.0, round(s - margin[1], 3)),
+            min(180.0, round(e + margin[0], 3)),
+            min(90.0, round(n + margin[1], 3)),
+        ]
+    return boxes
+
+
+def _box_ring(box: list[float]) -> list[list[float]]:
+    w, s, e, n = box
+    return [[w, s], [e, s], [e, n], [w, n], [w, s]]
+
+
+def region_geojson(boxes: dict[str, list[float]]) -> dict:
+    """GeoJSON Polygon (one cluster) or MultiPolygon (multiple clusters) for `pmtiles extract --region`."""
+    if not boxes:
+        raise ValueError("at least one cluster bounding box is required")
+    rings = [_box_ring(box) for box in boxes.values()]
+    if len(rings) == 1:
+        return {"type": "Polygon", "coordinates": [rings[0]]}
+    return {"type": "MultiPolygon", "coordinates": [[ring] for ring in rings]}
+
+
+def region_expanded(info: dict, wanted: dict[str, list[float]]) -> bool:
+    """True if `wanted` covers any cluster or area outside what `usa.json` recorded."""
+    if not wanted:
+        return False
+    recorded = info.get("regions")
+    if isinstance(recorded, dict) and recorded:
+        for cluster, (w, s, e, n) in wanted.items():
+            prev = recorded.get(cluster)
+            if not prev or len(prev) != 4:
+                return True
+            rw, rs, re_, rn = prev
+            if w < rw or s < rs or e > re_ or n > rn:
+                return True
+        return False
+    old_bbox = info.get("bbox")
+    if isinstance(old_bbox, str) and old_bbox:
+        try:
+            rw, rs, re_, rn = (float(x) for x in old_bbox.split(","))
+        except ValueError:
+            return True
+        for w, s, e, n in wanted.values():
+            if w < rw or s < rs or e > re_ or n > rn:
+                return True
+        return False
+    return True
+
+
 def run(force: bool = False) -> None:
     out = paths.ensure(paths.OUT / "_basemap")
     full = paths.ensure(paths.OUT / "_basemap_full")
@@ -79,25 +172,35 @@ def run(force: bool = False) -> None:
         (out / "usa.pmtiles").replace(tiles)
     manifest = out / "usa.json"
     info = json.loads(manifest.read_text()) if manifest.exists() else {}
-    meta = json.loads((paths.OUT / "data" / "meta.json").read_text())  # written by build
-    (s, w), (n, e) = meta["bounds"]
-    bbox = f"{w - MARGIN[0]:.3f},{s - MARGIN[1]:.3f},{e + MARGIN[0]:.3f},{n + MARGIN[1]:.3f}"
+    hospitals_path = paths.OUT / "data" / "hospitals.json"
+    hospitals = json.loads(hospitals_path.read_text()) if hospitals_path.exists() else None
+    meta_path = paths.OUT / "data" / "meta.json"
+    meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+    boxes = cluster_boxes(hospitals, meta.get("bounds"))
+    if not boxes:
+        raise SystemExit("no hospital coordinates or meta.json bounds found; run `pipeline build` first")
+    bbox = (f"{min(b[0] for b in boxes.values()):.3f},{min(b[1] for b in boxes.values()):.3f},"
+            f"{max(b[2] for b in boxes.values()):.3f},{max(b[3] for b in boxes.values()):.3f}")
 
     with httpx.Client(follow_redirects=True, timeout=120) as client:
-        if force or not tiles.exists():
+        previous = [p for p in info.get("parts", []) if p.startswith("tiles/")]
+        extracted = False
+        if force or not tiles.exists() or region_expanded(info, boxes):
             build = latest_build(client)
             # This archive is a local file (never published), so it may be any size.
             pmtiles = shutil.which("pmtiles")
             if not pmtiles:
                 raise SystemExit("pmtiles CLI not found; run inside `mise exec --`")
+            region_file = full / "region.geojson"
+            region_file.write_text(json.dumps(region_geojson(boxes)))
             tmp = tiles.with_suffix(".tmp.pmtiles")
             subprocess.run([pmtiles, "extract", PLANET.format(date=build), str(tmp),
-                            f"--bbox={bbox}", f"--maxzoom={MAX_ZOOM}"], check=True)
+                            f"--region={region_file}", f"--maxzoom={MAX_ZOOM}"], check=True)
             tmp.replace(tiles)
-            info = {"planet_build": build, "bbox": bbox, "maxzoom": MAX_ZOOM}
-        if force or not all(p.startswith("tiles/") and (out / p).exists() for p in info.get("parts") or [""]):
-            previous = [p for p in info.get("parts", []) if p.startswith("tiles/")]
-            info = split(tiles, out, {k: info.get(k) for k in ("planet_build", "bbox", "maxzoom")}, previous)
+            info = {"planet_build": build, "bbox": bbox, "regions": boxes, "maxzoom": MAX_ZOOM}
+            extracted = True
+        if force or extracted or not all(p.startswith("tiles/") and (out / p).exists() for p in info.get("parts") or [""]):
+            info = split(tiles, out, {k: info.get(k) for k in ("planet_build", "bbox", "regions", "maxzoom")}, previous)
             manifest.write_text(json.dumps(info))
         assets = out / "assets"
         if force or not assets.exists():

@@ -1,6 +1,6 @@
 # Medical Cost Map
 
-> Shop for medical care on a map: compare hospitals near you, see what a procedure should cost (insurer rates, cash price, your plan's rate), how hospitals score on Medicare's quality ratings, and whether using your insurance beats paying cash. Built from prices hospitals are required to publish and public Medicare data. Early version for a few states, not updated regularly.
+> Shop for medical care on a map: compare hospitals near you, see what a procedure should cost (insurer rates, cash price, your plan's rate), how hospitals score on Medicare's quality ratings, and whether using your insurance beats paying cash. Built from prices hospitals are required to publish and public Medicare data. Nationwide coverage across U.S. states and D.C. from published hospital price transparency files, refreshed quarterly while in beta.
 
 Medical Cost Map is part of the [Useful AI Lab](https://usefulailab.org): free and open source, no ads or tracking, and it publishes checked, sourced data instead of relying on AI to look things up. Anything a person types about themselves stays in their browser. Its page on the lab's site: https://usefulailab.org/projects/medical-cost-map. Source: https://github.com/dcreey/healthcare-map
 

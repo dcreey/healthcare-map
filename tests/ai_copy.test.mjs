@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const app = createRequire(import.meta.url)("../web/app.js");
-const { STRINGS, AI_CHATS, AI_URL_MAX, AI_TEXT_MAX, aiMoney, aiTable, aiText, aiLinks } = app;
+const {
+  STRINGS, AI_CHATS, AI_URL_MAX, AI_TEXT_MAX, aiMoney, aiTable, aiText, aiLinks,
+  STATE_NAMES, DEFAULT_VIEW, defaultView, searchableStates, stateNames, zipToState, stateForZip, isOutOfCoverage,
+} = app;
 
 test("money is rounded like the page: whole dollars, cents under $10", () => {
   assert.equal(aiMoney(1234.56), "$1,235");
@@ -93,4 +96,80 @@ test("the short prompt names the page and says the data comes next", () => {
   const s = STRINGS.en.ai.short("https://medical-costs.usefulailab.org/#s=mammogram");
   assert.match(s, /#s=mammogram/);
   assert.match(s, /paste it in my next message/);
+});
+
+test("STATE_NAMES covers all 50 states plus DC", () => {
+  assert.equal(Object.keys(STATE_NAMES).length, 51);
+  for (const st of ["AL", "AK", "CA", "DC", "DE", "HI", "IL", "MT", "NH", "RI", "VT", "WY"]) {
+    assert.ok(STATE_NAMES[st], `missing ${st}`);
+  }
+});
+
+test("searchableStates includes small states and DC with <30 hospitals", () => {
+  const smallStates = ["DC", "DE", "RI", "VT", "AK", "HI", "NH", "CT", "WY"];
+  const hospitals = smallStates.map((st, i) => ({ state: st, lat: 40 + i, lon: -80 - i }));
+  const got = searchableStates(hospitals);
+  assert.equal(got.length, smallStates.length);
+  for (const st of smallStates) assert.ok(got.includes(st), `missing ${st}`);
+  // Sorted by display name (Alaska before Connecticut before Delaware).
+  assert.equal(got[0], "AK");
+  assert.equal(got[got.length - 1], "WY");
+});
+
+test("defaultView uses contiguous US for >5 states and fits bounds for <=5 states", () => {
+  const six = ["CA", "FL", "IL", "NY", "OH", "PA"].map((st, i) => ({ state: st, lat: 35 + i, lon: -100 + i * 5 }));
+  assert.deepEqual(defaultView(six), DEFAULT_VIEW);
+  const five = ["CA", "FL", "IL", "OH", "PA"].map((st, i) => ({ state: st, lat: 35 + i, lon: -100 + i * 5 }));
+  assert.ok(defaultView(five).bounds);
+  assert.deepEqual(defaultView([]), DEFAULT_VIEW);
+});
+
+test("stateNames summarizes >10 states and all 51 states in EN and ES", () => {
+  const mk = (codes) => codes.map((st) => ({ state: st }));
+  assert.equal(stateNames(mk(["IL", "OH"]), "en"), "Illinois and Ohio");
+  assert.equal(stateNames(mk(["IL", "OH"]), "es"), "Illinois y Ohio");
+  const twelve = Object.keys(STATE_NAMES).slice(0, 12);
+  assert.equal(stateNames(mk(twelve), "en"), "12 states");
+  assert.equal(stateNames(mk(twelve), "es"), "12 estados");
+  const all51 = Object.keys(STATE_NAMES);
+  assert.equal(stateNames(mk(all51), "en"), "all 50 states and D.C.");
+  assert.equal(stateNames(mk(all51), "es"), "los 50 estados y D.C.");
+});
+
+test("stateForZip and isOutOfCoverage handle border ZIPs and remote rural covered states", () => {
+  const all51 = Object.keys(STATE_NAMES).map((st) => ({ state: st, lat: 39.95, lon: -75.16 }));
+  // Camden NJ is 2 miles from Philadelphia PA, yet must resolve to NJ.
+  const zips = {
+    "08102": [39.94, -75.12],    // Camden, NJ (border of PA)
+    "99723": [71.29, -156.78],   // Utqiagvik, AK (remote rural AK, far from hospitals)
+    "59221": [47.85, -104.04],   // Fairview, MT (remote rural MT)
+    "00901": [18.46, -66.11],    // San Juan, PR (not in 50 states + DC)
+    "75201": [32.78, -96.80],    // Dallas, TX
+  };
+  assert.equal(zipToState("06390"), "NY");
+  assert.equal(zipToState("20170"), "VA");
+  assert.equal(zipToState("20001"), "DC");
+  assert.equal(zipToState("88501"), "TX");
+  assert.equal(stateForZip("08102", all51, zips), "NJ");
+  assert.equal(stateForZip("99723", all51, zips), "AK");
+  assert.equal(stateForZip("59221", all51, zips), "MT");
+  assert.equal(isOutOfCoverage("99723", all51, zips), false);
+  assert.equal(isOutOfCoverage("59221", all51, zips), false);
+  assert.equal(isOutOfCoverage("00901", all51, zips), true);
+  // With a 5-state subset, TX is out of coverage while covered CA isn't.
+  const five = [{ state: "IL", lat: 41.88, lon: -87.63 }, { state: "PA", lat: 39.95, lon: -75.16 }];
+  assert.equal(stateForZip("75201", five, zips), "");
+  assert.equal(isOutOfCoverage("75201", five, zips), true);
+});
+
+test("coverage copy has no hardcoded 5-state list in EN or ES", () => {
+  for (const lang of ["en", "es"]) {
+    const S = STRINGS[lang];
+    assert.doesNotMatch(S.vsCashRegion(80, 100), /Illinois|Ohio|Florida|California|Pennsyl|Pensilv/i);
+    assert.doesNotMatch(S.faqLegend, /Illinois|Ohio|Florida|California|Pennsyl|Pensilv/i);
+    assert.doesNotMatch(S.explain.cashVsPlan, /Illinois|Ohio|Florida|California|Pennsyl|Pensilv/i);
+    assert.doesNotMatch(S.coverageBadge("all 50 states and D.C."), /Illinois/i);
+    assert.doesNotMatch(S.coverageNote("all 50 states and D.C.", true), /More states are on the way|Más estados vienen en camino/i);
+    assert.match(S.outOfCoverage("12 states"), /12 states/);
+  }
 });

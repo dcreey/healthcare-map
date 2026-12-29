@@ -1,0 +1,33 @@
+# State of Maryland: every county.
+id: maryland
+name: Maryland
+counties:
+  MD: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Maryland's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adventisthealthcare.com
+  - calverthealthmedicine.org
+  - christianacare.org
+  - frederickhealth.org
+  - gbmc.org
+  - healthcare.ascension.org
+  - holycrosshealth.org
+  - hopkinsmedicine.org
+  - kennedykrieger.org
+  - lifebridgehealth.org
+  - luminishealth.org
+  - mdmercy.com
+  - medstarhealth.org
+  - meritushealth.com
+  - mwph.org
+  - tidalhealth.org
+  - umms.org
+  - upmc.com
+  - wvumedicine.org

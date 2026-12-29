@@ -1,0 +1,41 @@
+# State of Idaho: every county.
+id: idaho
+name: Idaho
+counties:
+  ID: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Idaho's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - bchmed.org
+  - binghammemorial.org
+  - bonnergeneral.org
+  - boundarycommunityhospital.org
+  - eirmc.com
+  - gritman.org
+  - hcahealthcare.com
+  - idahofallscommunityhospital.com
+  - intermountainhealth.org
+  - kh.org
+  - madisonhealth.org
+  - minidokamemorial.org
+  - mountainviewhospital.org
+  - northcanyon.org
+  - nwsh.com
+  - oneidacountyhospital.com
+  - portneuf.org
+  - saintalphonsus.org
+  - sjrmc.org
+  - smh-cvh.org
+  - stlukesonline.org
+  - syringahospital.org
+  - treasurevalleyhospital.com
+  - tvhcare.org
+  - valorhealth.org
+  - weisermemorialhospital.org
+  - westvalleyisbetter.com

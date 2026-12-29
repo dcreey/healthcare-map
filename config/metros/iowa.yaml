@@ -1,0 +1,41 @@
+# State of Iowa: every county.
+id: iowa
+name: Iowa
+counties:
+  IA: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Iowa's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - avera.org
+  - bestcare.org
+  - boonehospital.com
+  - broadlawns.org
+  - casshealth.org
+  - chihealth.com
+  - commonspirit.org
+  - emplifyhealth.org
+  - greatriverhealth.org
+  - gundersenhealth.org
+  - knoxvillehospital.org
+  - lakeshealth.org
+  - mahaskahealth.org
+  - mayoclinichealthsystem.org
+  - mercycare.org
+  - mercyone.org
+  - mgmc.org
+  - myrtuemedical.org
+  - ottumwaregionalhealth.com
+  - pellahealth.org
+  - sanfordhealth.org
+  - spencerhospital.org
+  - stanthonyhospital.org
+  - uihc.org
+  - unitypoint.org
+  - waverlyhealthcenter.org
+  - winmed.org

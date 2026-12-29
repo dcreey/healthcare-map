@@ -1,0 +1,53 @@
+# State of Missouri: every county.
+id: missouri
+name: Missouri
+counties:
+  MO: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Missouri's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - bcmhospital.com
+  - bjc.org
+  - boone.health
+  - brhc.org
+  - cameronregional.org
+  - childrensmercy.org
+  - chs.net
+  - citizensmemorial.com
+  - coxhealth.com
+  - fitzgibbon.org
+  - freemanhealth.com
+  - gvmh.org
+  - hannibalregional.org
+  - hcahealthcare.com
+  - kansashealthsystem.com
+  - lakeregional.com
+  - libertyhospital.org
+  - mercy.net
+  - missouridelta.com
+  - moberlyregionalmedicalcenter.com
+  - muhealth.org
+  - mymlc.com
+  - nermc.com
+  - nkchealth.org
+  - nrmchealth.com
+  - ozarkshealthcare.com
+  - phelpshealth.org
+  - primehealthcare.com
+  - rankenjordan.org
+  - saintlukeskc.org
+  - sfmc.net
+  - shrinerschildrens.org
+  - ssmhealth.com
+  - stjosephkc.com
+  - stlukes-stl.com
+  - stmaryskc.com
+  - tcmh.org
+  - universityhealthkc.org
+  - wmmc.com

@@ -1,0 +1,46 @@
+# State of Minnesota: every county.
+id: minnesota
+name: Minnesota
+counties:
+  MN: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Minnesota's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - allinahealth.org
+  - alomerehealth.com
+  - aspirus.org
+  - avera.org
+  - centracare.com
+  - childrensmn.org
+  - cuyunamed.org
+  - essentiahealth.org
+  - fairview.org
+  - gillettechildrens.org
+  - granditasca.org
+  - gundersenhealth.org
+  - healthpartners.com
+  - hennepinhealthcare.org
+  - hutchhealth.com
+  - lakeviewhealth.org
+  - lakewoodhealthsystem.com
+  - maplegrovehospital.org
+  - mayoclinic.org
+  - mayoclinichealthsystem.org
+  - mhealthfairview.org
+  - northfieldhospital.org
+  - northmemorial.com
+  - olmstedmedicalcenter.org
+  - parknicollet.com
+  - regionshospital.com
+  - ridgeviewmedical.org
+  - riverwoodhealthcare.org
+  - sanfordhealth.org
+  - slhduluth.com
+  - weliahealth.org
+  - winonahealth.org

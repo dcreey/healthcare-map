@@ -1,0 +1,76 @@
+# State of New York: every county.
+id: new-york
+name: New York
+counties:
+  NY: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: New York's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adirondackhealth.org
+  - ahn.org
+  - albanymed.org
+  - arnothealth.org
+  - auburnhospital.org
+  - bassett.org
+  - bertrandchaffee.com
+  - blythedale.org
+  - bronxcare.org
+  - brookshospital.org
+  - carthagehospital.com
+  - cayugahealth.org
+  - chsbuffalo.org
+  - chsli.org
+  - crouse.org
+  - downstate.edu
+  - ehs.org
+  - ellismedicine.org
+  - erhny.org
+  - flhealth.org
+  - garnethealth.org
+  - guthrie.org
+  - helenhayeshospital.org
+  - hss.edu
+  - kaleidahealth.org
+  - lcgh.net
+  - maimo.org
+  - medisyshealth.org
+  - montefiore.org
+  - montefiorenyack.org
+  - montefioreslc.org
+  - mountsinai.org
+  - mvhealthsystem.org
+  - nfmmc.org
+  - nlh.org
+  - northwell.edu
+  - numc.edu
+  - nychealthandhospitals.org
+  - nyp.org
+  - nyuhs.org
+  - nyulangone.org
+  - onebrooklynhealth.org
+  - oneidahealth.org
+  - oswegohealth.org
+  - riversidehealth.org
+  - rochesterregional.org
+  - romehealth.org
+  - rumcsi.org
+  - saintjosephs.org
+  - samaritanhealth.com
+  - sbhny.org
+  - sjhsyr.org
+  - smha.org
+  - sphp.com
+  - stonybrookmedicine.edu
+  - tbh.org
+  - upmc.com
+  - upstate.edu
+  - urmc.rochester.edu
+  - uvmhealth.org
+  - wcchs.net
+  - wmchealth.org

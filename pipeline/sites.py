@@ -25,7 +25,7 @@ from rapidfuzz import fuzz
 
 from . import paths
 from .discover import STREET_THRESHOLD, normalize_name, parse_address
-from .hospitals import geocode
+from .hospitals import fetch_zcta_gazetteer, geocode
 
 # What a site is, from its name. Checked in this order; the first match wins.
 UNIT = re.compile(r"swing|\bacu\b|\bswg\b|almost home", re.I)  # bed types and the like, not places
@@ -221,10 +221,11 @@ def _geocode(candidates: list[dict]) -> dict[str, tuple[float, float, bool]]:
         rows = [(i, seen[a]["street"], seen[a]["city"], seen[a]["state"], seen[a]["zip"]) for i, a in ids.items()]
         with httpx.Client(follow_redirects=True, timeout=300) as client:
             hits = geocode(client, rows)
+            zcta_path = fetch_zcta_gazetteer(client)
         zips = {}
-        for line in (paths.RAW / "census" / "zcta_gazetteer.txt").read_text().splitlines()[1:]:
+        for line in zcta_path.read_text().splitlines()[1:]:
             f = line.split("\t")
-            zips[f[0]] = (float(f[5]), float(f[6]))
+            zips[f[0].strip()] = (float(f[5]), float(f[6]))
         for i, a in ids.items():
             if i in hits:
                 cached[a] = (*hits[i], False)

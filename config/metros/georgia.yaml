@@ -1,0 +1,54 @@
+# State of Georgia: every county.
+id: georgia
+name: Georgia
+counties:
+  GA: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Georgia's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adventhealth.com
+  - archbold.org
+  - atriumhealth.org
+  - choa.org
+  - coffeeregional.org
+  - colquittregional.com
+  - crispregional.org
+  - doctors-hospital.net
+  - donalsonvillehospital.org
+  - dorminymedical.org
+  - effinghamhealth.org
+  - emanuelmedical.org
+  - emoryhealthcare.org
+  - fairviewparkhospital.com
+  - floyd.org
+  - gradyhealth.org
+  - hamiltonhealth.com
+  - hcahealthcare.com
+  - libertyregional.org
+  - memorialhealth.com
+  - memorialsatillahealth.com
+  - mh-m.org
+  - mysouthwell.com
+  - navicenthealth.org
+  - nghs.com
+  - northside.com
+  - phoebehealth.com
+  - piedmont.org
+  - primehealthcare.com
+  - sghs.org
+  - sgmc.org
+  - shepherd.org
+  - sjchs.org
+  - southernregional.org
+  - stmaryshealthcaresystem.org
+  - tanner.org
+  - uniongeneralhealthsystem.com
+  - vitruvianhealth.com
+  - wellstar.org
+  - wmhweb.com

@@ -1,0 +1,46 @@
+# State of Kansas: every county.
+id: kansas
+name: Kansas
+counties:
+  KS: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Kansas's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adventhealth.com
+  - ascension.org
+  - centura.org
+  - childrensmercy.org
+  - commonspirit.org
+  - haysmed.com
+  - hcahealthcare.com
+  - healthcare.ascension.org
+  - hutchregional.com
+  - kansashealthsystem.com
+  - kcoi.com
+  - ksrc.org
+  - ksspine.com
+  - kutopeka.com
+  - labettehealth.com
+  - lmh.org
+  - manhattansurgical.com
+  - mcphersonhospital.org
+  - mercy.net
+  - mishhospital.com
+  - newmanrh.org
+  - nmchealth.org
+  - olathehealth.org
+  - primehealthcare.com
+  - prmc.org
+  - providencekc.com
+  - saintlukeskc.org
+  - salinasurgical.com
+  - sbamh.com
+  - srhc.com
+  - stormontvail.org
+  - swmedcenter.com

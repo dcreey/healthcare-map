@@ -1,0 +1,52 @@
+# State of North Carolina: every county.
+id: north-carolina
+name: North Carolina
+counties:
+  NC: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: North Carolina's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - adventhealth.com
+  - atriumhealth.org
+  - balladhealth.org
+  - capefearvalley.com
+  - carolinaeasthealth.com
+  - caromonthealth.org
+  - carterethealth.org
+  - catawbavalleyhealth.org
+  - centralcarolinahosp.com
+  - choosenorthern.org
+  - conehealth.com
+  - crhealthcare.org
+  - dukehealth.org
+  - ecuhealth.org
+  - erlanger.org
+  - firsthealth.org
+  - fryemedctr.com
+  - ghshospital.org
+  - hcahealthcare.com
+  - hughchatham.org
+  - iredellhealth.org
+  - mariaparham.com
+  - mcleodhealth.org
+  - missionhealth.org
+  - myharrisregional.com
+  - myhaywoodregional.com
+  - myrutherfordregional.com
+  - novanthealth.org
+  - onslow.org
+  - personhospital.com
+  - randolphhealth.org
+  - sampsonrmc.org
+  - scotlandhealth.org
+  - sentara.com
+  - unchealth.org
+  - wakehealth.edu
+  - wakemed.org
+  - wilsonmedical.com

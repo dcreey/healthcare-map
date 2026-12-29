@@ -1,0 +1,30 @@
+# State of Utah: every county.
+id: utah
+name: Utah
+counties:
+  UT: ["*"]
+
+hospital_types:
+  - Acute Care Hospitals
+  - Childrens
+  - Critical Access Hospitals
+
+# Websites whose root should hold a cms-hpt.txt: Utah's large systems. Every hospital these do not cover is searched for
+# automatically by `discover` (pipeline/locate.py) and recorded in config/located.yaml.
+domains:
+  - ashleyregional.com
+  - bmhutah.org
+  - castleviewhospital.net
+  - centralvalleymedicalcenter.com
+  - commonspirit.org
+  - gvhospital.org
+  - hcahealthcare.com
+  - healthcare.utah.edu
+  - intermountainhealth.org
+  - kchosp.net
+  - mountain.commonspirit.org
+  - mountainstar.com
+  - mountainwestmc.com
+  - mrhmoab.org
+  - sanjuanhealth.org
+  - ubh.org

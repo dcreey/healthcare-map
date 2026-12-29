@@ -14,7 +14,7 @@ variable "pipeline_vm_machine_type" {
 
 variable "pipeline_vm_scratch_gb" {
   description = "Disk for downloads and the working data; raw files are deleted after parsing, the biggest is about 15 GB."
-  default     = 400
+  default     = 600
 }
 
 variable "pipeline_vm_spot" {
