@@ -110,7 +110,29 @@ OVERPASS = "https://overpass-api.de/api/interpreter"
 OSM_AGENT = "medical-cost-map/0.1 (public price transparency research)"   # Overpass refuses requests with no named agent
 
 
-OVERTURE_RELEASE = "2026-09-23.1"   # newest release at the time of writing; see s3://overturemaps-us-west-2/release/
+OVERTURE_RELEASE = "2026-12-16.0"   # fallback if S3 release listing is unreachable; see s3://overturemaps-us-west-2/release/
+_overture_release_cache: str | None = None
+
+
+def latest_overture_release() -> str:
+    """Return the newest Overture Maps release prefix on S3, falling back to OVERTURE_RELEASE."""
+    global _overture_release_cache
+    if _overture_release_cache:
+        return _overture_release_cache
+    try:
+        r = httpx.get(
+            "https://overturemaps-us-west-2.s3.amazonaws.com/?list-type=2&prefix=release/&delimiter=/",
+            timeout=15,
+        )
+        r.raise_for_status()
+        rels = sorted(set(re.findall(r"release/(\d{4}-\d{2}-\d{2}\.\d+)", r.text)))
+        if rels:
+            _overture_release_cache = rels[-1]
+            return _overture_release_cache
+    except Exception:
+        pass
+    _overture_release_cache = OVERTURE_RELEASE
+    return _overture_release_cache
 
 
 def state_bbox(state: str, pad: float = 0.5) -> tuple[float, float, float, float] | None:
@@ -146,7 +168,8 @@ def overture_places(state: str) -> list[dict]:
         con = duckdb.connect()
         con.execute("set memory_limit = '3GB'")
         con.execute("install httpfs; load httpfs; set s3_region = 'us-west-2'")
-        src = f"s3://overturemaps-us-west-2/release/{OVERTURE_RELEASE}/theme=places/type=place/*"
+        rel = latest_overture_release()
+        src = f"s3://overturemaps-us-west-2/release/{rel}/theme=places/type=place/*"
         con.execute(f"""copy (select names.primary as name, websites[1] as website, (bbox.ymin + bbox.ymax) / 2 as lat, (bbox.xmin + bbox.xmax) / 2 as lon, confidence
             from read_parquet('{src}', hive_partitioning = 1)
             where bbox.xmin between {x0} and {x1} and bbox.ymin between {y0} and {y1} and websites is not null

@@ -190,7 +190,13 @@ def rule_stats(con, ccns=None, file_ccns=None):
     entries = cache["files"]
     # Rates are derived and not kept in the bucket, so a file can have cached stats and no rates file here: its stats stand
     # while its charges file is unchanged (the fingerprint is made from the charges file's meta, on any machine).
-    charges = {f.stem: f for r in paths.STAGED.iterdir() if r.is_dir() and not r.name.startswith("_") for f in (r / "charges").glob("*.parquet")}
+    charges = {
+        f.stem: f
+        for r in paths.STAGED.iterdir()
+        if r.is_dir() and not r.name.startswith("_")
+        for f in (r / "charges").glob("*.parquet")
+        if file_ccns is None or f.stem in file_ccns
+    }
     for i in entries:
         if i not in ids and i in charges:
             fps[i] = file_fingerprint(charges[i].parent.parent / "rates" / f"{i}.parquet")

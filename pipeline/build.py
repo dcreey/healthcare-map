@@ -125,10 +125,10 @@ copy (
     from (select c.* exclude (codes, src_row),
                  -- The chargemaster line behind a row: its non-billing codes (CDM, LOCAL, CASE-..., NDC, ...) and its revenue
                  -- code. A hospital can list one CPT on several lines at different prices (docs/data-quality.md, DQ-21).
-                 array_to_string(list_transform(list_filter(c.codes, y -> regexp_replace(upper(coalesce(y.type, '')), '[\\s_]', '', 'g')
+                 array_to_string(list_transform(list_filter(c.codes, lambda y: regexp_replace(upper(coalesce(y.type, '')), '[\\s_]', '', 'g')
                      not in ('MS-DRG', 'MSDRG', 'DRG', 'MS-DRGS', 'APR-DRG', 'APRDRG', 'CPT', 'HCPCS', 'CPT4', 'HCPCS/CPT', 'CPT/HCPCS',
-                             'RC', 'REV', 'REVENUE', 'REVENUECODE')), y -> y.type || ':' || y.code), '|') as line_codes,
-                 list_filter(c.codes, y -> regexp_replace(upper(coalesce(y.type, '')), '[\\s_]', '', 'g')
+                             'RC', 'REV', 'REVENUE', 'REVENUECODE')), lambda y: y.type || ':' || y.code), '|') as line_codes,
+                 list_filter(c.codes, lambda y: regexp_replace(upper(coalesce(y.type, '')), '[\\s_]', '', 'g')
                      in ('RC', 'REV', 'REVENUE', 'REVENUECODE'))[1].code as revenue_code,
                  unnest(c.codes) as x from '{src}' c)
   ),
@@ -265,11 +265,20 @@ def stage_rates(con, regions: list[Path], only: set[str] | None = None) -> tuple
             sql = RATES_SQL
             if "src_row" not in {r[0] for r in con.execute(f"describe select * from '{cf}'").fetchall()}:
                 sql = sql.replace("exclude (codes, src_row)", "exclude (codes)")  # charges ingested before src_row existed
-            con.execute(f"set threads = {2 if cf.stat().st_size > 150e6 else 4}")  # the sort of a 200M-row file needs the memory
+            threads = 1 if cf.stat().st_size > 80e6 else 2  # DuckDB 2.0 per-thread sort + payer regexes need headroom on 16GB
+            con.execute(f"set threads = {threads}")
             tmp = dest.with_suffix(".parquet.tmp")  # written whole, then renamed: a killed run never leaves a half file
-            con.execute(sql.format(src=cf, dest=tmp))
+            try:
+                con.execute(sql.format(src=cf, dest=tmp))
+            except duckdb.OutOfMemoryException:
+                if threads == 1:
+                    raise
+                tmp.unlink(missing_ok=True)
+                con.execute("set threads = 1")
+                con.execute(sql.format(src=cf, dest=tmp))
             tmp.replace(dest)
             rebuilt += 1
+    con.execute("set threads = 1")
     return rebuilt, n_regions
 
 
@@ -517,6 +526,7 @@ def run() -> None:
                 break
         else:
             batches.append([ccn]); batch_bytes.append(nbytes)
+    batch_db = paths.ensure(paths.DATA / "tmp") / "code_hosp_batch.duckdb"
     for n, ccns in enumerate(batches, 1):
         wanted = set(ccns)
         files_sql = "[" + ",".join(f"'{path}'" for fid, path in rate_files.items() if file_ccns.get(fid, set()) & wanted) + "]"
@@ -527,15 +537,32 @@ def run() -> None:
         rollup = query.replace("__VARIANT__", "''").replace("__VJOIN__", "").replace("__VWHERE__", "")
         variants = (query.replace("__VARIANT__", label).replace("__VWHERE__", "where variant is not null")
                     .replace("__VJOIN__", "join vg using (ccn, code_type, code, setting_, billing)"))
-        con.execute("create or replace table code_hosp_batch as " + rollup)
-        con.execute("insert into code_hosp_batch " + variants)
-        for ccn in ccns:
-            tmp = cache_dir / f"{ccn}.parquet.tmp"
-            con.execute(f"copy (select * from code_hosp_batch where ccn = '{ccn}') to '{tmp}' (format parquet, compression zstd)")
-            tmp.replace(cache_dir / f"{ccn}.parquet")   # data first, then the key that vouches for it
-            (cache_dir / f"{ccn}.key").write_text(fingerprint(ccn))
+        # Each batch runs in a fresh, disk-backed connection so large hospitals spill cleanly and RAM resets every batch.
+        batch_db.unlink(missing_ok=True)
+        Path(str(batch_db) + ".wal").unlink(missing_ok=True)
+        bcon = duckdb.connect(str(batch_db), config={"memory_limit": resources.gb(max(resources.BUILD_SHARE, 0.50)),
+                                                     "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
+        try:
+            bcon.execute("set enable_progress_bar = false")
+            bcon.execute("set preserve_insertion_order = false")
+            bcon.execute("set threads = 1")
+            if medicare_file.exists():
+                bcon.execute(f"create view medicare as select * from '{medicare_file}'")
+            else:
+                bcon.execute("create table medicare (ccn varchar, drg varchar, description varchar, discharges int, "
+                             "avg_charge double, avg_total_payment double, avg_medicare_payment double, data_year varchar)")
+            bcon.execute("create table code_hosp_batch as " + rollup)
+            bcon.execute("insert into code_hosp_batch " + variants)
+            for ccn in ccns:
+                tmp = cache_dir / f"{ccn}.parquet.tmp"
+                bcon.execute(f"copy (select * from code_hosp_batch where ccn = '{ccn}') to '{tmp}' (format parquet, compression zstd)")
+                tmp.replace(cache_dir / f"{ccn}.parquet")   # data first, then the key that vouches for it
+                (cache_dir / f"{ccn}.key").write_text(fingerprint(ccn))
+        finally:
+            bcon.close()
+            batch_db.unlink(missing_ok=True)
+            Path(str(batch_db) + ".wal").unlink(missing_ok=True)
         print(f"code_hosp: batch {n}/{len(batches)} ({len(ccns)} hospitals)", flush=True)
-    con.execute("drop table if exists code_hosp_batch")
     cached = ",".join(f"'{cache_dir / f'{ccn}.parquet'}'" for ccn in sorted(all_ccns))
     con.execute(f"create table code_hosp as select * from read_parquet([{cached}], union_by_name = true)")
     lap('code_hosp')

@@ -8,11 +8,12 @@ including a cloud VM with no desktop: `python -m playwright install --with-deps 
 
 import asyncio
 import os
+import weakref
 
 ENABLED = os.environ.get("PIPELINE_RENDER", "1") != "0"
 BLOCK_MARKERS = ("just a moment", "access denied", "attention required", "verify you are human", "captcha",
                  "request unsuccessful", "pardon our interruption", "checking your browser", "enable javascript and cookies")
-_sem = None
+_sems: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
 
 
 def available() -> bool:
@@ -27,10 +28,13 @@ def available() -> bool:
 
 async def render(url: str, settle: float = 3.0, timeout: float = 30.0) -> tuple[str, str, list[str], bool]:
     """(html after scripts ran, final url, every URL the page requested, blocked). Never raises: a failure is `blocked`."""
-    global _sem
     from playwright.async_api import async_playwright
-    _sem = _sem or asyncio.Semaphore(2)
-    async with _sem:
+    loop = asyncio.get_running_loop()
+    sem = _sems.get(loop)
+    if sem is None:
+        sem = asyncio.Semaphore(2)
+        _sems[loop] = sem
+    async with sem:
         requested: list[str] = []
         try:
             async with async_playwright() as p:

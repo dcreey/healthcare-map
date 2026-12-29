@@ -274,7 +274,7 @@ def parse_csv(path: Path, fid: str, out: Path, con: duckdb.DuckDBPyConnection) -
         parts = [f"{{'code': {_str(g('mnemonic'))}, 'type': 'CDM'}}" if g("mnemonic") else None,
                  f"{{'code': {_str(g('subcategory'))}, 'type': 'RC'}}" if g("subcategory") else None,
                  f"{{'code': {_str(alt)}, 'type': upper({_str(alt_type)})}}" if alt and alt_type else None]
-        codes = "list_filter([" + ", ".join(p for p in parts if p) + "], x -> x.code is not null)"
+        codes = "list_filter([" + ", ".join(p for p in parts if p) + "], lambda x: x.code is not null)"
         sql = f"""select '{fid}' as file_id, __src_row::bigint as src_row, {_str(g('name'))} as description, {codes} as codes,
                    null::varchar as modifiers, null::varchar as setting, null::varchar as billing_class, null::double as drug_unit,
                    null::varchar as drug_unit_type, {_num(g('charge amount'))} as gross, null::double as cash, null::double as min,
@@ -296,7 +296,7 @@ def parse_csv(path: Path, fid: str, out: Path, con: duckdb.DuckDBPyConnection) -
     code_idx = sorted({int(m.group(1)) for c in col if (m := re.fullmatch(r"code\|(\d+)", c))})
     codes = "list_filter([" + ", ".join(
         f"{{'code': {_str(g(f'code|{i}'))}, 'type': upper({_str(g(f'code|{i}|type'))})}}" for i in code_idx
-    ) + "], x -> x.code is not null)" if code_idx else "[]"
+    ) + "], lambda x: x.code is not null)" if code_idx else "[]"
 
     common = f"""
         '{fid}' as file_id,

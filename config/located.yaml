@@ -183,13 +183,6 @@ domains:
     - '050426'
     zuckerbergsanfranciscogeneral.org:
     - 050228
-  indiana:
-    comhs.org:
-    - '150166'
-    pinnaclehealthcare.net:
-    - '150166'
-    portermedical.org:
-    - '150035'
   florida:
     baptisthealth.com:
     - '100093'
@@ -315,6 +308,16 @@ domains:
     - '141346'
     warnerhospital.org:
     - '141303'
+  indiana:
+    comhs.org:
+    - '150166'
+    pinnaclehealthcare.net:
+    - '150166'
+    portermedical.org:
+    - '150035'
+  new-hampshire:
+    monadnockcommunityhospital.com:
+    - '301309'
   ohio:
     acmchealth.org:
     - '360125'
@@ -455,8 +458,6 @@ mrfs:
     '051330': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMMCALTURASCA&type=CDMWithoutLabel&fileType=CSV
     '051336': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMeeMemorial&type=CDMWithoutLabel
     051338: https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbCRMCCOALINGACA&type=CDMWithoutLabel&fileType=CSV
-  indiana:
-    '150035': https://www.nwhealthporter.com/Uploads/Public/Documents/charge-masters/charge-masters-2024/208473972_northwest-health-porter_standardcharges.csv
   florida:
     '100039': https://sthpiprd.blob.core.windows.net/machine-readable-files/10969/596012065_broward-health-medical-center_standardcharges.csv
     '100086': https://sthpiprd.blob.core.windows.net/machine-readable-files/10970/596012065_broward-health-north_standardcharges.csv
@@ -483,6 +484,8 @@ mrfs:
     '141323': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMMHMETROPOLISIL&type=CDMWithoutLabel&fileType=CSV
     '141328': https://img1.wsimg.com/blobby/go/236f7919-963e-4efb-96f3-f57d384f3683/downloads/f0401a94-83cc-46d3-999a-ddefddfd638b/HCGH%20Price%20Transparency%202026.csv?ver=1790689955906
     '141330': https://hopedalemc.com/docs/370808925_hopedale-medical-foundation_standardcharges.csv
+  indiana:
+    '150035': https://www.nwhealthporter.com/Uploads/Public/Documents/charge-masters/charge-masters-2024/208473972_northwest-health-porter_standardcharges.csv
   ohio:
     '360025': manual:360025_341401659__firelands-regional-medical-center_standardcharges.csv
     '360036': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbWCHWOOSTEROH&type=CDM
@@ -500,3 +503,5 @@ mrfs:
     '390268': https://app-mnmc02saas3n8jpp001.cms.optimizely.com/globalassets/uploads/2026/01/240795682_mount-nittany-health_standardcharges-2.csv
     '390333': https://mrfs.hyvehealthcare.com/Emerus/852744492_AHN-Emerus-Westmoreland-LLC_standardcharges.csv
     '391304': https://bucktailmedicalcenter.org/wp-content/uploads/2026/04/240701920_bucktail-medical-center_standardcharges-1.zip
+  vermont:
+    '470024': https://cdn.accureg.net/trans/northwesternmedical/03-0278425_Northwestern-Medical-Center_standardcharges.csv
