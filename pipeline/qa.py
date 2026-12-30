@@ -201,7 +201,10 @@ def rule_stats(con, ccns=None, file_ccns=None):
         if i not in ids and i in charges:
             fps[i] = file_fingerprint(charges[i].parent.parent / "rates" / f"{i}.parquet")
     wanted = [i for i in {*ids, *(j for j in entries if j in charges)} if not ccns or (file_ccns or {}).get(i, set()) & ccns]
-    stale = [i for i in wanted if entries.get(i, {}).get("fp") != fps[i]]
+    # Re-scan a shared MRF file if a newly added state linked another CCN to it since its stats were cached.
+    stale = [i for i in wanted if entries.get(i, {}).get("fp") != fps[i]
+             or (file_ccns and i in ids and entries.get(i, {}).get("ccns")
+                 and not file_ccns.get(i, set()).issubset(entries[i]["ccns"]))]
     if [i for i in stale if i not in ids]:
         raise SystemExit("qa: stats for files without a rates file are out of date; run `pipeline build` (it builds the rates it needs)")
     if stale:

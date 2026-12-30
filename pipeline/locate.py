@@ -12,7 +12,9 @@ does not search for them again every time. Runs for a new state too: add config/
 """
 
 import asyncio
+import contextlib
 import datetime
+import fcntl
 import json
 import re
 import urllib.parse
@@ -366,6 +368,18 @@ async def _locate(todo: list[dict], matcher_hospitals: list[dict], log) -> dict[
     return found
 
 
+@contextlib.contextmanager
+def _state_lock():
+    """Serialize read-modify-write on config/located.yaml and staged/_locate/cache.json across parallel workers."""
+    CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(CACHE_FILE.parent / ".lock", "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def run(metro: Metro, log=print) -> int:
     """Search for this metro's uncovered hospitals; returns how many new config entries were added."""
     todo = uncovered(metro)
@@ -375,28 +389,29 @@ def run(metro: Metro, log=print) -> int:
     log(f"locate: searching for {len(todo)} hospitals without a price file ...")
     matcher = discover.matcher_hospitals(metro)
     found = asyncio.run(_locate(todo, matcher, log))
-    doc = load_located()
-    cache_file = CACHE_FILE
-    cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
-    today, added = datetime.date.today().isoformat(), 0
-    for ccn, res in found.items():
-        if res and res[0] == "blocked":
-            continue   # the search itself failed: try again next run
-        cache[ccn] = {"at": today, "result": res[0] if res else "none"}
-        if not res:
-            continue
-        kind, value = res
-        if kind == "domain":
-            entry = doc.setdefault("domains", {}).setdefault(metro.id, {})
-            if ccn not in entry.setdefault(value, []):
-                entry[value].append(ccn)
+    with _state_lock():
+        doc = load_located()
+        cache_file = CACHE_FILE
+        cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
+        today, added = datetime.date.today().isoformat(), 0
+        for ccn, res in found.items():
+            if res and res[0] == "blocked":
+                continue   # the search itself failed: try again next run
+            cache[ccn] = {"at": today, "result": res[0] if res else "none"}
+            if not res:
+                continue
+            kind, value = res
+            if kind == "domain":
+                entry = doc.setdefault("domains", {}).setdefault(metro.id, {})
+                if ccn not in entry.setdefault(value, []):
+                    entry[value].append(ccn)
+                    added += 1
+            else:
+                doc.setdefault("mrfs", {}).setdefault(metro.id, {})[ccn] = value
                 added += 1
-        else:
-            doc.setdefault("mrfs", {}).setdefault(metro.id, {})[ccn] = value
-            added += 1
-    cache_file.parent.mkdir(parents=True, exist_ok=True)
-    cache_file.write_text(json.dumps(cache, indent=1, sort_keys=True))
-    save_located(doc)
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(json.dumps(cache, indent=1, sort_keys=True))
+        save_located(doc)
     log(f"locate: {sum(1 for r in found.values() if r and r[0] != 'blocked')} of {len(found)} found, "
         f"{sum(1 for r in found.values() if r and r[0] == 'blocked')} not searched (search blocked)")
     return added
@@ -404,29 +419,30 @@ def run(metro: Metro, log=print) -> int:
 
 def prune(metro: Metro, log=print) -> None:
     """After discovery: drop located entries whose hospital still has no matched price file, and remember that."""
-    doc = load_located()
-    covered = {c for (c,) in duckdb.connect().execute(
-        f"select distinct ccn from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200").fetchall()}
-    cache_file = CACHE_FILE
-    cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
-    dropped = 0
-    domains = doc.get("domains", {}).get(metro.id, {})
-    for host in list(domains):
-        if not any(c in covered for c in domains[host]):
-            for c in domains[host]:
-                cache[c] = {"at": datetime.date.today().isoformat(), "result": f"no match via {host}"}
-            del domains[host]
+    with _state_lock():
+        doc = load_located()
+        covered = {c for (c,) in duckdb.connect().execute(
+            f"select distinct ccn from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200").fetchall()}
+        cache_file = CACHE_FILE
+        cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
+        dropped = 0
+        domains = doc.get("domains", {}).get(metro.id, {})
+        for host in list(domains):
+            if not any(c in covered for c in domains[host]):
+                for c in domains[host]:
+                    cache[c] = {"at": datetime.date.today().isoformat(), "result": f"no match via {host}"}
+                del domains[host]
+                dropped += 1
+        mrfs = doc.get("mrfs", {}).get(metro.id, {})
+        for ccn in [c for c in mrfs if c not in covered]:
+            cache[ccn] = {"at": datetime.date.today().isoformat(), "result": "no match via a direct link"}
+            del mrfs[ccn]
             dropped += 1
-    mrfs = doc.get("mrfs", {}).get(metro.id, {})
-    for ccn in [c for c in mrfs if c not in covered]:
-        cache[ccn] = {"at": datetime.date.today().isoformat(), "result": "no match via a direct link"}
-        del mrfs[ccn]
-        dropped += 1
-    for key in ("domains", "mrfs"):
-        if key in doc and not doc[key].get(metro.id):
-            doc[key].pop(metro.id, None)
-    cache_file.parent.mkdir(parents=True, exist_ok=True)
-    cache_file.write_text(json.dumps(cache, indent=1, sort_keys=True))
-    save_located(doc)
+        for key in ("domains", "mrfs"):
+            if key in doc and not doc[key].get(metro.id):
+                doc[key].pop(metro.id, None)
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(json.dumps(cache, indent=1, sort_keys=True))
+        save_located(doc)
     if dropped:
         log(f"locate: dropped {dropped} located entries that matched no hospital")

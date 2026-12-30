@@ -224,7 +224,10 @@ def csv_to_parquet(path: Path, dest: Path, con: duckdb.DuckDBPyConnection) -> st
     try:
         pl.scan_csv(path, skip_rows=lead, infer_schema=False, truncate_ragged_lines=True,
                     encoding="utf8-lossy", low_memory=True).sink_parquet(dest, compression="zstd")
-        return "polars"
+        # Polars can silently return 0 rows on a malformed header (e.g. a stray trailing quote like Mercy's `count_internal"`).
+        if pq.read_metadata(dest).num_rows > 0:
+            return "polars"
+        dest.unlink(missing_ok=True)
     except pl.exceptions.PolarsError:
         dest.unlink(missing_ok=True)
 
@@ -814,8 +817,11 @@ def run_many(metros: list[Metro], keep_raw: bool = False, force: bool = False, w
                     prefetch(s["mrf_url"], paths.ensure(raw / file_id(s["mrf_url"])))
         except Exception:
             pass   # the parser process tries again, and falls back to the other format
-        fut = pool.submit(ingest_one, s, str(charges), str(raw), keep_raw)
-        fut.add_done_callback(lambda f: finished.put((metro, f)))
+        try:
+            fut = pool.submit(ingest_one, s, str(charges), str(raw), keep_raw)
+            fut.add_done_callback(lambda f: finished.put((metro, f)))
+        except Exception as e:
+            finished.put((metro, {"file_id": file_id(s["mrf_url"]), "seconds": 0.0, "error": f"submit failed: {e}"}))
 
     with ProcessPoolExecutor(max_workers=workers) as pool, ThreadPoolExecutor(max_workers=DOWNLOAD_THREADS) as fetcher:
         for job in jobs:
@@ -823,7 +829,13 @@ def run_many(metros: list[Metro], keep_raw: bool = False, force: bool = False, w
         for i in range(1, len(jobs) + 1):
             metro, fut = finished.get()
             ahead.release()
-            m = fut.result()
+            if isinstance(fut, dict):
+                m = fut
+            else:
+                try:
+                    m = fut.result()
+                except Exception as e:
+                    m = {"file_id": "?", "seconds": 0.0, "error": f"worker crashed: {e}"}
             status = f"ERROR {m['error'][:120]}" if m["error"] else (
                 f"{m['format']:<4} {m['rows']:>11,} rows  {m['download_bytes'] / 1e6:>8.1f} MB -> "
                 f"{m['parquet_bytes'] / 1e6:>7.1f} MB")

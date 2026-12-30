@@ -69,15 +69,53 @@ def geocode(client: httpx.Client, rows: list[tuple], chunk_size: int = CENSUS_BA
     return out
 
 
+_osm_blocked = False
+_zcta_centroids: dict[str, tuple[float, float]] | None = None
+
+
+def zcta_centroids(client: httpx.Client) -> dict[str, tuple[float, float]]:
+    """5-digit ZIP -> (lat, lon) from Census's ZCTA gazetteer (cached locally)."""
+    global _zcta_centroids
+    if _zcta_centroids is not None:
+        return _zcta_centroids
+    gaz = fetch_zcta_gazetteer(client)
+    out: dict[str, tuple[float, float]] = {}
+    with gaz.open(encoding="utf-8", errors="replace") as f:
+        hdr = [h.strip() for h in f.readline().split("\t")]
+        i_geoid, i_lat, i_lon = hdr.index("GEOID"), hdr.index("INTPTLAT"), hdr.index("INTPTLONG")
+        for line in f:
+            parts = line.split("\t")
+            if len(parts) > max(i_geoid, i_lat, i_lon):
+                try:
+                    out[parts[i_geoid].strip()[:5]] = (float(parts[i_lat].strip()), float(parts[i_lon].strip()))
+                except ValueError:
+                    pass
+    _zcta_centroids = out
+    return out
+
+
 def geocode_osm(client: httpx.Client, name: str, address: str, city: str, state: str, zip_: str) -> tuple[float, float] | None:
     """Fallback for campuses the Census geocoder can't place: try the address, then the hospital name.
 
-    Nominatim's usage policy allows at most one request per second.
+    Nominatim's usage policy allows at most one request per second. If Nominatim returns 429/629,
+    stop querying it for the rest of this run so we fall back cleanly to ZCTA ZIP centroids.
     """
+    global _osm_blocked
+    if _osm_blocked:
+        return None
     for q in (f"{address}, {city}, {state} {zip_}", f"{name}, {city}, {state}"):
-        time.sleep(1)
-        hits = client.get(NOMINATIM, params={"q": q, "format": "json", "limit": 1, "countrycodes": "us"},
-                          headers={"User-Agent": USER_AGENT}).raise_for_status().json()
+        time.sleep(1.2)
+        try:
+            resp = client.get(NOMINATIM, params={"q": q, "format": "json", "limit": 1, "countrycodes": "us"},
+                              headers={"User-Agent": USER_AGENT})
+        except httpx.HTTPError:
+            return None
+        if resp.status_code in (429, 629):
+            _osm_blocked = True
+            return None
+        if resp.status_code != 200:
+            continue
+        hits = resp.json()
         if hits:
             return float(hits[0]["lat"]), float(hits[0]["lon"])
     return None
@@ -117,11 +155,14 @@ def run(metro: Metro) -> None:
                          x.get("phone", ""), x["type"], x.get("ownership", ""), bool(x.get("emergency")), None])
         rows = con.execute("select ccn, address, city, state, zip from h").fetchall()
         coords = geocode(client, rows) | metro.coordinates
+        zips = zcta_centroids(client)
         for ccn, name, address, city, state, zip_ in con.execute(
             "select ccn, name, address, city, state, zip from h"
         ).fetchall():
-            if ccn not in coords and (hit := geocode_osm(client, name, address, city, state, zip_)):
-                coords[ccn] = hit
+            if ccn not in coords:
+                hit = geocode_osm(client, name, address, city, state, zip_) or zips.get(str(zip_ or "")[:5])
+                if hit:
+                    coords[ccn] = hit
 
     con.execute("create table g (ccn varchar, lat double, lon double)")
     con.executemany("insert into g values (?, ?, ?)", [(k, *v) for k, v in coords.items()])

@@ -2,6 +2,55 @@
 # hand-seeded domains in config/metros/*.yaml did not cover. `for` is the CCN each entry was found for;
 # an entry whose hospital still has no matched file after discovery is removed again. Safe to edit.
 domains:
+  alabama:
+    bullockcountyhospital.com:
+    - '010110'
+    floyd.org:
+    - '010022'
+    gh-health.org:
+    - 010091
+    halecountyhospital.com:
+    - 010095
+    hillhospital.org:
+    - 010138
+    ivycreekhealth.com:
+    - '010052'
+    medctrbarbour.org:
+    - '011307'
+    mmcenters.com:
+    - '010005'
+    namcshoals.com:
+    - '010157'
+    wchnh.org:
+    - '011300'
+  arizona:
+    lcmcwmh.com:
+    - '031311'
+    thecoreinstitutehospital.com:
+    - 030108
+    warmc.com:
+    - '030101'
+  arkansas:
+    acmconline.org:
+    - '041323'
+    arksurgicalhospital.com:
+    - '040147'
+    chicotmemorial.com:
+    - 041328
+    deltamem.org:
+    - '041326'
+    fultoncountyhospital.org:
+    - '041322'
+    howardmemorial.com:
+    - '041311'
+    jrmc.com:
+    - '040002'
+    mcgeheehospital.org:
+    - 041308
+    mchsys.org:
+    - 040069
+    menaregional.com:
+    - '041334'
   california:
     anaheimglobalmedicalcenter.com:
     - '050744'
@@ -183,6 +232,19 @@ domains:
     - '050426'
     zuckerbergsanfranciscogeneral.org:
     - 050228
+  colorado:
+    fhw.org:
+    - '061302'
+    haxtunhealth.org:
+    - '061304'
+    kcchsd.org:
+    - '061313'
+    msrhc.org:
+    - '061321'
+    pagosaspringsmedicalcenter.org:
+    - 061328
+    riograndehospital.org:
+    - '061301'
   florida:
     baptisthealth.com:
     - '100093'
@@ -249,6 +311,61 @@ domains:
     - '100001'
     wellingtonregional.com:
     - '100275'
+  georgia:
+    ahcs.org:
+    - '110071'
+    baconcountyhospital.com:
+    - '111327'
+    bleckleymemorial.com:
+    - '111302'
+    blueridgemc.org:
+    - '111338'
+    burkehealth.com:
+    - '110113'
+    candlercountyhospital.com:
+    - '111334'
+    dodgecountyhospital.com:
+    - '110092'
+    earlymc.com:
+    - '111314'
+    eastgeorgiaregional.com:
+    - '110075'
+    evansmemorialhospital.org:
+    - '110142'
+    flintriverhospital.com:
+    - '110190'
+    jaspermemorialhospital.org:
+    - '111303'
+    jeffdavishospital.org:
+    - '111333'
+    millercountyhospital.com:
+    - '111305'
+    morganmedical.org:
+    - '111304'
+    mountainlakesmedicalcenter.com:
+    - '111336'
+    mystfrancis.com:
+    - '110129'
+    putnamgeneral.com:
+    - '111313'
+    stephenscountyhospital.com:
+    - '110032'
+    taylorregional.org:
+    - '110256'
+    turningpointcare.com:
+    - '110209'
+    wcrmc.com:
+    - '110086'
+    willsmemorialhospital.com:
+    - '111325'
+  hawaii:
+    kmc-hi.org:
+    - '121304'
+  idaho:
+    blmh.health:
+    - '131316'
+    shoshonehealth.com:
+    - '131314'
   illinois:
     boydhcs.org:
     - '141300'
@@ -309,15 +426,349 @@ domains:
     warnerhospital.org:
     - '141303'
   indiana:
+    cameronhealth.com:
+    - '151315'
     comhs.org:
     - '150166'
+    communityrehabhospitalnorth.com:
+    - '150169'
+    pchospital.org:
+    - '151322'
     pinnaclehealthcare.net:
     - '150166'
     portermedical.org:
     - '150035'
+  iowa:
+    bvrmc.org:
+    - '161375'
+    clarkehosp.org:
+    - '161348'
+    greaterregional.org:
+    - '161365'
+    guttenberghospital.org:
+    - '161312'
+    lchcia.com:
+    - '161341'
+    madisonhealth.com:
+    - '161326'
+    pachs.com:
+    - '161357'
+    regmedctr.org:
+    - '161343'
+    vandiestmc.org:
+    - '161361'
+    waynecountyhospital.org:
+    - '161358'
+  kansas:
+    cmciks.com:
+    - '171362'
+    comanchecountyhospital.com:
+    - '171312'
+    crmcks.com:
+    - '171329'
+    edcomed.com:
+    - '171317'
+    gcmc.org:
+    - '171367'
+    goodlandregional.com:
+    - '171370'
+    kearnycountyhospital.com:
+    - '171313'
+    mchswecare.com:
+    - '171386'
+    mynmchealth.org:
+    - '170103'
+    ocmh.org:
+    - '171364'
+    pawneevalleyhospital.com:
+    - '171345'
+    rchc.us:
+    - '171307'
+    ricecommunityhealth.com:
+    - '171330'
+    russellhospital.org:
+    - '171350'
+    sedancityhospital.org:
+    - '171318'
+    slhmarion.org:
+    - '171356'
+    stjohnleavenworth.com:
+    - '170009'
+    summitks.com:
+    - '170198'
+  kentucky:
+    centerpointhealth.com:
+    - '180101'
+    janetoddhospital.com:
+    - '181325'
+    marshallcountyhospital.org:
+    - '181327'
+    winchesterhospital.org:
+    - '180092'
+  louisiana:
+    allenhealth.org:
+    - '190133'
+    aslh.org:
+    - '191319'
+    citizensmedcenter.com:
+    - '190184'
+    claibornemedical.com:
+    - '190114'
+    cypresspointesurgical.com:
+    - '190303'
+    fmc-cares.com:
+    - '190140'
+    hoodmemorial.com:
+    - '191309'
+    jacksonparishhospital.com:
+    - '191317'
+    lafayettesurgical.com:
+    - '190259'
+    losgh.org:
+    - '191325'
+    madisonparishhospital.com:
+    - '191314'
+    mghospital.com:
+    - '190116'
+    monroesurgical.com:
+    - '190245'
+    ncmcla.com:
+    - '191304'
+    ololsh.com:
+    - '190270'
+    parkplacesurgery.com:
+    - '190255'
+    pcgh.org:
+    - '191316'
+    reevesmemorial.com:
+    - '191326'
+    richardsonmed.org:
+    - '190151'
+    scsh.com:
+    - '190300'
+    sjph.org:
+    - '191305'
+    specialistshospitalshreveport.com:
+    - '190278'
+    spinehola.com:
+    - '190266'
+    wchsystems.com:
+    - '190208'
+    - '191327'
+    westaph.org:
+    - '191308'
+    wfph.org:
+    - '191306'
+    winnparishmedical.ahmgt.com:
+    - '190090'
+  maryland:
+    uhcc.com:
+    - '210032'
+  massachusetts:
+    atholhospital.org:
+    - '221303'
+  michigan:
+    aspirerhs.org:
+    - '231311'
+    bcmh.org:
+    - '231307'
+    hbch.org:
+    - '231313'
+    healthsourcesaginaw.org:
+    - '230275'
+    hillsdaleshospital.com:
+    - '231316'
+    insightcoldwater.org:
+    - '230022'
+    mckenziehealth.org:
+    - '231314'
+    scheurer.org:
+    - '231310'
+    sheridanhospital.com:
+    - '231312'
+    uofmhealthsparrow.org:
+    - '231324'
+    - '231327'
+    - '231326'
+  minnesota:
+    chistgabriels.com:
+    - '241370'
+    glencoehealth.org:
+    - '241355'
+    kittsonhc.org:
+    - '241336'
+    mhsmn.org:
+    - '241372'
+    mlhealth.org:
+    - '241356'
+    northshorehealthgm.org:
+    - '241317'
+    rainylakemedical.com:
+    - '241322'
+    riversedgehealth.org:
+    - '241334'
+    semedicalcenter.org:
+    - '241327'
+    uhd.org:
+    - '241369'
+    windomareahealth.org:
+    - '241332'
+  mississippi:
+    alliancehcs.org:
+    - '250174'
+    fcmh.net:
+    - '251330'
+    highlandhillsmc.com:
+    - '250172'
+    jaspergeneralhospital.com:
+    - '250018'
+    waynegeneralhospital.org:
+    - '250077'
+    yalobushageneral.com:
+    - '250061'
+  missouri:
+    cassregional.org:
+    - '261324'
+    cedarcountymemorial.org:
+    - '261323'
+    eshospital.org:
+    - '261322'
+    madisonmedicalcenter.net:
+    - '261302'
+    pbrmc.com:
+    - '260119'
+    pcmh-mo.org:
+    - '261333'
+    stegenevievehospital.org:
+    - '261330'
+  montana:
+    bighornhospital.org:
+    - '271338'
+    bsmc.org:
+    - '271311'
+    cabinetpeaks.org:
+    - '271320'
+    fallonmedical.org:
+    - '271301'
+    rooseveltmedical.org:
+    - '271308'
+    rosebudhcc.org:
+    - '271327'
+    rvmc.org:
+    - '271319'
+  nebraska:
+    amhne.org:
+    - '281326'
+    bbgh.org:
+    - '281360'
+    bchccnet.org:
+    - '281332'
+    boonecohealth.org:
+    - '281334'
+    browncountyhospital.org:
+    - '281325'
+    callawayhospital.org:
+    - '281335'
+    cozadhealthcare.com:
+    - '281327'
+    dchbenkelman.com:
+    - '281340'
+    fcmh.com:
+    - '281311'
+    gordonmemorial.org:
+    - '281358'
+    gothenburghealth.org:
+    - '281313'
+    hcmc.us.com:
+    - '281338'
+    jchealthandlife.org:
+    - '281319'
+    jchosp.com:
+    - '281350'
+    lincolnsurgery.com:
+    - '280127'
+    melham.org:
+    - '281365'
+    mwsurgicalhospital.com:
+    - '280131'
+    pchsgrant.com:
+    - '281356'
+    providencemedical.com:
+    - '281345'
+    rockcountyhospital.com:
+    - '281333'
+    saundersmedicalcenter.com:
+    - '281307'
+    sidneyrmc.com:
+    - '281357'
+    syracuseareahealth.com:
+    - '281309'
+    thayercountyhealth.com:
+    - '281304'
+    valleycountyhealthsystem.org:
+    - '281353'
+    websterhospital.org:
+    - '281316'
+    westholtmed.org:
+    - '281343'
+  nevada:
+    bchcares.org:
+    - '291309'
+    pershinghospital.org:
+    - '291304'
   new-hampshire:
     monadnockcommunityhospital.com:
     - '301309'
+  new-jersey:
+    atlanticare.org:
+    - '310064'
+    - '310011'
+    cooperhealth.edu:
+    - '310014'
+    mountainsidehosp.com:
+    - '310054'
+    pascackmedicalcenter.com:
+    - '310130'
+  new-mexico:
+    ucgh.net:
+    - '321304'
+  new-york:
+    brmc-ogh.org:
+    - '330103'
+    cubamemorialhospital.com:
+    - '331301'
+    nych.com:
+    - '330019'
+    wphphysicianassociates.org:
+    - '330104'
+    - '330304'
+  north-carolina:
+    ashememorial.org:
+    - '341325'
+    dosher.org:
+    - '341327'
+    myswaincommunity.com:
+    - '341305'
+  north-dakota:
+    amctoday.org:
+    - '351322'
+    cavalierhospital.com:
+    - '351319'
+    - '351323'
+    dcstlukes.org:
+    - '351325'
+    mercyhospitalvalleycity.org:
+    - '351324'
+    oakeshospital.com:
+    - '351315'
+    schealthnd.com:
+    - '351321'
+    staloisius.com:
+    - '351327'
+    stanleyhealth.org:
+    - '351301'
+    tcmedcenter.org:
+    - '351331'
   ohio:
     acmchealth.org:
     - '360125'
@@ -364,6 +815,34 @@ domains:
     - '360352'
     summahealth.org:
     - '360150'
+  oklahoma:
+    atokamedicalcenter.org:
+    - '371300'
+    clevelandareahospital.com:
+    - '371320'
+    drumrighthospital.com:
+    - '371331'
+    ehc24.com:
+    - '370247'
+    eomchospital.com:
+    - '371337'
+    harmonmemorial.com:
+    - '371338'
+    integriscommunityhospital.com:
+    - '370240'
+    lindsayhospital.com:
+    - '370214'
+    mmhok.net:
+    - '371342'
+    pushmatahahospital.com:
+    - '370083'
+    wagonerhospital.com:
+    - '370166'
+  oregon:
+    healthy.kaiserpermanente.org:
+    - '380091'
+    morrowcountyhealthdistrict.org:
+    - '381310'
   pennsylvania:
     acmh.org:
     - '390163'
@@ -389,7 +868,228 @@ domains:
     - '391314'
     vfmc.net:
     - '390272'
+  south-carolina:
+    achospital.org:
+    - '421300'
+    encompasshealth.com:
+    - '420098'
+  south-dakota:
+    bennettcountyhospital.com:
+    - '431314'
+    cdphealth.com:
+    - '431339'
+    faulktonmedical.org:
+    - '431301'
+  tennessee:
+    lauderdalehospital.org:
+    - '441314'
+    mylivingstonhospital.com:
+    - '440187'
+  texas:
+    altusemergency.com:
+    - '670134'
+    baptistneighborhoodhospital.com:
+    - '670078'
+    baylorsherman.com:
+    - '670076'
+    bayloruptown.com:
+    - '450422'
+    bshfw.com:
+    - '450880'
+    bswarlington.com:
+    - '670067'
+    bswhealth.com:
+    - '670062'
+    - '450864'
+    - '670347'
+    - '450895'
+    - '450253'
+    - '450236'
+    - '450669'
+    bswhealthsunnyvale.com:
+    - '670060'
+    childresshospital.com:
+    - '450369'
+    cogdellhospital.com:
+    - '451384'
+    columbusch.com:
+    - '450370'
+    connallymmc.org:
+    - '450108'
+    crmc.health:
+    - '450730'
+    culbersonhospital.org:
+    - '451338'
+    dimmitregionalhospital.com:
+    - '451390'
+    eastlandmemorial.com:
+    - '671303'
+    familyhospitalsystems.com:
+    - '670336'
+    fchtexas.com:
+    - '450241'
+    fishercountyhospital.com:
+    - '451313'
+    freestonemc.com:
+    - '450658'
+    frioregionalhospital.com:
+    - '451391'
+    fshsanantonio.com:
+    - '670054'
+    glenrosemedicalcenter.com:
+    - '450451'
+    goldenplains.org:
+    - '451369'
+    groesbeckhospital.com:
+    - '451303'
+    hamiltonhospital.org:
+    - '451392'
+    haskellmemorialhospital.com:
+    - '451341'
+    hchdst.org:
+    - '671301'
+    hillregionalhospital.com:
+    - '451395'
+    houstonphysicianshospital.com:
+    - '670008'
+    huntsvillememorial.com:
+    - '450347'
+    lambhc.org:
+    - '450698'
+    lavacamedcen.com:
+    - '451376'
+    legenthealth.com:
+    - '670322'
+    libertydaytonrmc.com:
+    - '451375'
+    lubbockheart.com:
+    - '450876'
+    mangoldmemorial.org:
+    - '451337'
+    mayhillhospital.com:
+    - '670010'
+    medicalartshospital.org:
+    - '450489'
+    medinahospital.net:
+    - '451330'
+    methodisthospitalforsurgery.com:
+    - '670073'
+    methodistmckinneyhospital.com:
+    - '670069'
+    midcoasthealthsystem.org:
+    - '451393'
+    - '450694'
+    - '451332'
+    muensterhospital.com:
+    - '451335'
+    muleshoehospital.com:
+    - '451372'
+    noconageneral.com:
+    - '450641'
+    northcentralsurgical.com:
+    - '670049'
+    ochiltreehospital.com:
+    - '451359'
+    okmh.org:
+    - '451364'
+    parkviewhosp.org:
+    - '451334'
+    parkviewregional.com:
+    - '450400'
+    permianregional.com:
+    - '450144'
+    ppgh.com:
+    - '450565'
+    rankinhealth.org:
+    - '451329'
+    reevesregional.com:
+    - '451377'
+    ricelandhealthcare.com:
+    - '451328'
+    rpmh.net:
+    - '450055'
+    setonharkerheights.net:
+    - '670080'
+    smhtx.com:
+    - '671302'
+    sonora-hospital.org:
+    - '451324'
+    southtexassurgical.com:
+    - '450856'
+    stonewallhospital.org:
+    - '451318'
+    tchospital.us:
+    - '450460'
+    texasinstituteforsurgery.com:
+    - '450889'
+    thopemergency.com:
+    - '670124'
+    throckmortonhospital.com:
+    - '451339'
+    tmcbonham.com:
+    - '451370'
+    tops-hospital.com:
+    - '450774'
+    usmdarlington.com:
+    - '450872'
+    vvrmc.org:
+    - '450154'
+    wardmemorial.com:
+    - '451373'
+    wghospital.com:
+    - '450584'
+    ych.us:
+    - '451308'
+  utah:
+    beaverhospital.net:
+    - '461335'
+    milfordhospital.net:
+    - '461305'
+  virginia:
+    cumberlandhospital.com:
+    - '493300'
+  washington:
+    healthy.kaiserpermanente.org:
+    - '500052'
+    omhc.org:
+    - '501307'
+  wisconsin:
+    ascensionwisconsinhospital.org:
+    - '520214'
+    blackriverhealth.com:
+    - '521333'
+    dcmedical.org:
+    - '521358'
+    ramchealth.com:
+    - '521351'
+    vmh.org:
+    - '521348'
+  wyoming:
+    niobrarahospital.com:
+    - '531314'
 mrfs:
+  alabama:
+    010019: https://hh.health/wp-content/uploads/472323163_hellen-keller-hospital_standardcharges.csv
+    '010061': https://hh.health/wp-content/uploads/872027148_Highlands-Medical-Center_standardcharges.csv
+    010079: https://hh.health/wp-content/uploads/475531420_Athens-Limestone-Hospital_standardcharges.csv
+    010085: https://hh.health/wp-content/uploads/460928982_decatur-morgan-hospital_standardcharges.csv
+    010097: https://ivycreekhealth.com/wp-content/uploads/2026/04/631253446_elmore-community-hospital_standardcharges.csv
+    '010126': https://troymedicalcenter.com/wp-content/uploads/2026/03/271534178_Troy-Regional-Medical-Center_standardcharges.csv
+    010158: https://cea75026-66bc-472a-a0d7-7ec217c282dd.usrfiles.com/ugd/cea750_984ca05c74204018be9e3bd848d1aa8f.csv?dn=472378825_RUSSELLVILLE-HOSPITAL_standardcharges.csv
+    '011302': https://hh.health/wp-content/uploads/472323163_red-bay-hospital_standardcharges.csv
+    '011310': https://mchcare.com/wp-content/uploads/2026/04/630438739_monroe-county-hospital_standardcharges.csv
+    '011311': https://mrfs.hyvehealthcare.com/LakelandCommunityHospital/472367677_lakeland-community-hospital%2C-inc._standardcharges.csv
+  arizona:
+    '031317': https://cdn.accureg.net/trans/lapaz/860260959_La-Paz-Regional-Hospital_standardcharges.csv
+  arkansas:
+    '040022': https://www.freemanhealth.com/wp-content/uploads/205896848_northwest-medical-center-springdale_standardcharges.csv
+    '041302': https://www.conwayregional.org/docs/default-source/dardanelle/834538290_dardanelle-regional-llc_standardcharges.csv
+    '041306': https://izardregionalhospital.com/wp-content/uploads/2026/03/863590894_izard-regional-hospital_standardcharges-30-03-2026-15_07_53_158.csv
+    041309: https://lawrencememorial.info/storage/cms/library/documents/731547175_lawrence-memorial-health-foundation-inc_standardcharges.csv
+    '041313': https://ozarkhealth.net/assets/documents/710407683_ozark-health-inc_standardcharges-c552bcc99e.csv
+    '041317': https://dallascountymedicalcenter.pg.quadax.revenuemasters.com/cdm-files/270029542_dallas-county-medical-center_standardcharges.csv
+    '041327': https://mrfs.hyvehealthcare.com/BradleyCountyMedicalCenter/710797499_bradley-county-medical-center_standardcharges.csv
+    '041331': https://ochonline.net/wp-content/uploads/pricing/431592082_Ozarks-Community-Hospital_standardcharges.zip
   california:
     '050007': https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1043670334_mills-peninsula-medical-center_standardcharges.csv
     050008: https://edge.sitecorecloud.io/sutterhealt962c-sutterhealt8fce-production57cc-4860/media/Project/SutterHealth/SutterHealth/Files/billing-insurance/costs-and-charges/940562680-1659439834_california-pacific-medical-center-davies-campus_standardcharges.csv
@@ -458,6 +1158,10 @@ mrfs:
     '051330': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMMCALTURASCA&type=CDMWithoutLabel&fileType=CSV
     '051336': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbMeeMemorial&type=CDMWithoutLabel
     051338: https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbCRMCCOALINGACA&type=CDMWithoutLabel&fileType=CSV
+  colorado:
+    '061306': https://cdn.accureg.net/trans/lincoln/84-0484566_Lincoln-Health_standardcharges.csv
+    '061311': https://secure.claraprice.net/price-transparency/5f8756768b/machine-readable/84-0592527_southeast-colorado-hospital-district_standardcharges.json
+    '061343': https://mrfs.hyvehealthcare.com/KeefeMemorial/472340447_keefe-memorial-health-service-district_standardcharges.csv
   florida:
     '100039': https://sthpiprd.blob.core.windows.net/machine-readable-files/10969/596012065_broward-health-medical-center_standardcharges.csv
     '100086': https://sthpiprd.blob.core.windows.net/machine-readable-files/10970/596012065_broward-health-north_standardcharges.csv
@@ -474,6 +1178,15 @@ mrfs:
     '101305': https://www.weemsmemorial.com/wp-content/uploads/2026/08/061766026_george-e-weems-memorial-hospital_standardcharges-.csv
     '101311': https://madisoncounty.pg.quadax.revenuemasters.com/cdm-files/592319288_madison-county-memorial-hospital_standardcharges.csv
     '103300': manual:103300_590683252_johns-hopkins-all-children-_s-hospital_standardcharges.csv
+  georgia:
+    '110100': https://jeffersonhosp.com/wp-content/uploads/2026/11/581309961_JeffersonHospital_StandardCharges.csv
+    '110236': https://www.commonspirit.org/content/dam/commonspiritorg/en/chime/sotg/finance/price-transparency/822748395-1356860621_chi-memorial-hospital-georgia_standardcharges.csv
+    '111311': https://jenkinsmedicalcenter.com/wp-content/uploads/2026/12/581158547_JenkinsHospital_StandardCharges.csv
+    '111337': https://hospitalpricetransparencyfiles.com/elbert-memorial-hospital/582191830_Elberton-Elbert-County-Hospital-Authority_standardcharges.csv
+  hawaii:
+    '120011': https://healthy.kaiserpermanente.org/content/dam/kporg/final/documents/health-plan-documents/coverage-information/machine-readable/941105628-moanalua-medical-center-standard-charges-hi-en.csv
+  idaho:
+    '131304': https://www.pchd.net/s/826000431_power-county-hospital-district_standardcharges-3.csv
   illinois:
     '140043': https://cdn.accureg.net/trans/cgh/363479824_CGH-Medical-Center_standardcharges.csv
     '140100': manual:140100_362510771_midwestern-regional-medical-center,-inc._standardcharges.json
@@ -486,6 +1199,134 @@ mrfs:
     '141330': https://hopedalemc.com/docs/370808925_hopedale-medical-foundation_standardcharges.csv
   indiana:
     '150035': https://www.nwhealthporter.com/Uploads/Public/Documents/charge-masters/charge-masters-2024/208473972_northwest-health-porter_standardcharges.csv
+    '150089': https://amgihm.com/wp-content/uploads/2026/08/455219391_central-indiana-amg-specialty-hospital-llc_standardcharges.csv
+    '151317': https://www.greenecountyhospital.com/_files/ugd/ef7254_551aec06831a4af791a0577e4880589a.csv?dn=356001492_greene-county-general-hospital_standardcharges.csv
+  iowa:
+    '161303': https://www.grundycountyhospital.org/media/7b2751302d554257b5c0e1b088f4cc72/426006485_grundy-county-memorial-hospital_standardcharges.csv
+    '161305': https://www.pocahontashospital.org/wp-content/uploads/2026/03/420932838_Pocahontas-Community-Hospital_StandardCharges.csv
+    '161311': https://www.hawardenregionalhealthcare.com/s/426005851_HawardenRegionalHealthcare_standardcharges-5m74.csv
+    '161315': https://shop.keokukhealth.com/426037647_keokukcountyhealthcenter_standardcharges.csv
+    '161317': https://compassmemorial.org/assets/downloads/price-transparency/426023437_Compass-Memorial-Hospital_StandardCharges.csv
+    '161322': https://www.dallascohospital.org/sites/default/files/426037739_dallas-county-hospital_standardcharges.csv
+    '161325': https://www.gcmchealth.com/filesimages/PriceTransparency/426037888_Greene-County-Medical-Center_StandardCharges.csv
+    '161333': https://www.storymedical.org/filesimages/charge-masters/426037754_Story-County-Hospital_StandardCharges.csv
+    '161334': https://www.humboldthospital.org/filesimages/Price%20Transparency/420933292_Humboldt_County_Memorial_Hospital_StandardCharges.csv
+    '161346': https://org-siouxcenterhealth-cdn-2025.s3.amazonaws.com/general-uploads/Sioux-Price-Transparency-2026.csv
+    '161350': https://www.stewartmemorial.org/wp-content/uploads/2026/04/420860039_Stewart-Memorial-Community-Hospital_StandardCharges.csv
+    '161359': https://burgesshc.b-cdn.net/wp-content/uploads/2026/07/420859940_Burgess-Health-Center_StandardCharges.csv
+    '161362': https://cherokeermc.org/hubfs/420707096_Sioux-Valley-Memorial-Hospital-Association_StandardCharges-6.csv?hsLang=en
+    '161370': https://www.loringhospital.org/filesimages/421418132_LoringHospital_StandardCharges.csv
+  kansas:
+    '170137': https://www.lmh.org/wp-content/uploads/2026/03/48-6033703_The-Lawrence-Memorial-Hospital_standardcharges.csv
+    '170194': https://www.ascentist.com/wp-content/uploads/2026/11/43-1940931_AscentistHospital_StandardCharges.csv
+    '170197': https://ksmedcenter.com/wp-content/uploads/2026/04/201853760_kansas-medical-center_standardcharges.csv
+    '171321': https://a9a4b96f-06fd-48d5-afab-60ad79a55e97.filesusr.com/ugd/3293c1_b634e2c6081e4736bc6956dddef01d94.json?dn=480966086_Meade%20District%20Hospital_standardcharges%20(3).json
+    '171348': https://ntcohosp.com/PriceTransparency/48-6013207_norton-county-hospital_standardcharges.csv
+    '171351': https://mrfs.hyvehealthcare.com/WashingtonCountyHospitalSystem/486077010_washington-county-hospital_standardcharges.csv
+    '171354': https://www.chcsks.org/uploads/userfiles/files/documents/481020227_Community-HealthCare-System_Hospital_standardcharges_6_1_26.csv
+    '171365': https://hanoverhospitalks.slicedhealth.io/pricer/00-0000000-1285635425_HanoverHospital_standardcharges.CSV
+    '171372': https://www.scotthospital.net/docs/480812417_scott-county-hospital_standardcharges.csv
+    '171380': https://nmrmc.com/Documents/486075784_neosho-memorial-regional-medical-center_standardcharges%20(4).csv
+    '171385': https://mrfs.hyvehealthcare.com/CoffeyHealthSystem/480860883_coffey-county-hospital_standardcharges.json
+    '171387': https://www.crmcinc.org/wp-content/uploads/2026/06/48-1178846_coffeyville-regional-medical-center-inc_standardcharges.csv
+  kentucky:
+    '181304': https://trigghospital.org/docs/610471581_trigg-county-hospital-_standardcharges.csv
+    '181309': https://www.caseycountyhospital.com/Content/Uploads/caseycountyhospital.com/files/061705652_Casey-County-Hospital_standardcharges(1).csv
+    '181310': https://www.ccmhosp.com/wp-content/uploads/611297707_CCMH-CORPORATION_standardcharges-7.zip
+    '181317': https://cchospital.org/61-0624096_cumberlandcountyhospitalinc_standardcharges.csv
+    '181320': https://www.lhhs.org/getmedia/79a9cfb5-87d0-4d03-903a-5cb2435410cb/2026-Machine-Readable-File.csv
+  louisiana:
+    '190025': https://mrfs.hyvehealthcare.com/EvangelineClinicalServices/800202027_savoy-medical-management-group,-inc._standardcharges.csv
+    '190054': https://www.iberiamedicalcenter.com/_files/ugd/3d8695_d3d3f8794b6848be8b20bd93b0dea4c3.csv?dn=726014963_iberia-general-hospital-%26-medical-center_standardcharges.csv
+    '190088': https://www.smccare.com/_files/ugd/75de35_1e454bf91ddf40ecaf9b271177e6d52f.csv?dn=721479692_springhill-medical-services-inc_standardcharges%20(1).csv
+    '190099': https://avoyelleshospital.ahmgt.com/813465468_AVOYELLES-HOSPITAL_standardcharges.csv
+    '190106': https://oakdalecommunityhospital.ahmgt.com/813465783_OAKDALE-COMMUNITY-HOSPITAL_standardcharges.csv
+    '190118': https://desotoregional.com/downloads/720500565_desoto-regional-health-system_standardcharges.csv
+    '190145': https://www.lasallegeneralhospital.com/wp-content/uploads/2026/03/720690217_hospital-services-district-2-of-lasalle-parish_standardcharges.csv
+    '190160': https://glenwoodregional.org/pricetransparency/994786140_hsa-glenwood-llc_standardcharges.csv
+    '190167': https://mercyregionalmedical.com/824681222_MERCY-REGIONAL-MEDICAL-CENTER_standardcharges.csv
+    '190190': https://www.mycaldwellmemorial.com/wp-content/uploads/2026/03/720878037_caldwell-memorial-hospital_standardcharges.csv
+    '190218': https://sabinemedicalcenter.net/26-2074318_SABINE-MEDICAL-CENTER_standardcharges.csv
+    '190256': https://s3.amazonaws.com/buildercloud/a613e9ed5d795b94a9c9197950aaf943.csv
+    '190302': https://www.omegahospital.com/s/470901008_Omega-Hospital_standardcharges_3.csv
+    '190319': https://www.alexandriaer.com/wp-content/uploads/2026/08/821295425_alexandria-hospital-llc_standardcharges-2in-1.csv
+    '190320': https://risech.com/wp-content/uploads/994947730_rise-community-hospital_standardcharges.csv
+    '191307': https://dequincymemorial.com/36-4911029_DEQUINCY-MEMORIAL-HOSPITAL_standardcharges.csv
+    '191313': https://www.rmchospital.com/docs/720629905_riverside-medical-center_standardcharges.csv
+    '191320': https://bienvillemedicalcenter.net/743227578_BIENVILLE-MEDICAL-CENTER_standardcharges.csv
+    '191321': https://www.lsuhospitals.org/lak/docs/726000749_Lallie-Kemp-Regional-Medical-Center_standardcharges.csv
+  michigan:
+    '230071': https://www.straithhospital.org/wp-content/uploads/2026/03/381455020_straith-hospital-for-special-surgery_standardcharges-11.csv
+    '230144': https://fhmc-mi.com/wp-content/uploads/2026/11/383527511_forest-health-medical-center_standardcharges.csv
+    '230208': https://www.uofmhealthsparrow.org/sites/default/files/2026-11/um-health-sparrow-carson-machine-readable-file-11-19-2026.csv
+    '230230': https://www.uofmhealthsparrow.org/sites/default/files/2026-11/um-health-sparrow-lansing-machine-readable-file-11-19-2026.csv
+    '231308': https://munisingmemorial.org/wp-content/uploads/2026/03/2026-standard-charges-csv.csv
+    '231331': https://www.uofmhealthsparrow.org/sites/default/files/2026-11/um-health-sparrow-ionia-machine-readable-file-11-19-2026.csv
+  minnesota:
+    '240018': https://mcorgstatic.blob.core.windows.net/cms-price/411404075_mayo-clinic-health-system-red-wing_standardcharges.csv
+    '240040': https://requiredlearning.fairview.org/price_transparency/411293970_range-regional-health-services_standardcharges.csv
+    '240043': https://mcorgstatic.blob.core.windows.net/cms-price/411404075_mayo-clinic-health-system-albert-lea-and-austin_standardcharges.csv
+    '240050': https://requiredlearning.fairview.org/price_transparency/410991680-1083692941_fairview-health-services_standardcharges.csv
+    '240078': https://requiredlearning.fairview.org/price_transparency/410991680-1699752915_fairview-health-services_standardcharges.csv
+    '240080': https://requiredlearning.fairview.org/price_transparency/410991680-1013994359_fairview-health-services_standardcharges.csv
+    '240093': https://mcorgstatic.blob.core.windows.net/cms-price/411236756_mayo-clinic-health-system-mankato_standardcharges.csv
+    '240141': https://requiredlearning.fairview.org/price_transparency/410991680-1922085299_fairview-health-services_standardcharges.csv
+    '240166': https://mcorgstatic.blob.core.windows.net/cms-price/410760836_mayo-clinic-health-system-fairmont_standardcharges.csv
+    '240207': https://requiredlearning.fairview.org/price_transparency/410991680-1245217520_fairview-health-services_standardcharges.csv
+    '240210': https://requiredlearning.fairview.org/price_transparency/411456897_healtheast-st-johns-hospital_standardcharges.csv
+    '240213': https://requiredlearning.fairview.org/price_transparency/411592761_healtheast-woodwinds-hospital_standardcharges.csv
+    '241312': https://www.cookhospital.org/wp-content/uploads/2026/11/410964895_the-cook-hospital_standardcharges.csv
+    '241314': https://jmhsmn.org/410694689_johnson-memorial-health-services_standardcharges.csv
+    '241316': https://www.bigforkvalley.org/wp-content/uploads/2026/09/411242647_northern-itsaca-hospital-district_standardcharges-1.csv
+    '241333': https://mcorgstatic.blob.core.windows.net/cms-price/410797368_mayo-clinic-health-system-st-james_standardcharges.csv
+    '241338': https://mcorgstatic.blob.core.windows.net/cms-price/411906820_mayo-clinic-health-system-lake-city_standardcharges.csv
+    '241339': https://www.hendrickshosp.org/_files/ugd/b898c2_c7f3ce79a9b24c5bbe91f83ce14f772e.csv?dn=410307617_hendricks-community-hospital-association_standardcharges.csv
+    '241345': https://mcorgstatic.blob.core.windows.net/cms-price/411236756_mayo-clinic-health-system-waseca_standardcharges.csv
+    '241346': https://mcorgstatic.blob.core.windows.net/cms-price/411404075_mayo-clinic-health-system-cannon-falls_standardcharges.csv
+    '241354': https://asterahealth.org/wp-content/uploads/2026/02/410713913_astera-health_standardcharges.csv
+    '241361': https://mcorgstatic.blob.core.windows.net/cms-price/411236756_mayo-clinic-health-system-new-prague_standardcharges.csv
+    '241364': https://cloquethospital.com/wp-content/uploads/2026/06/410743546_community-memorial-hospital_standardcharges.csv
+    '241366': https://meeker.pt.panaceainc.com/MRFDownload/meeker/meeker
+    '241377': https://www.chistfrancishealth.org/content/dam/sfcareorg/website/workfiles/410695598-1639162381_st-francis-medical-center_standardcharges.csv
+    '241380': https://chisjh.org/410695603-1023086055_st-josephs-area-health-services_standardcharges.csv
+  mississippi:
+    '250049': https://freedombehavioral.com/wp-content/uploads/2025/03/811097331_beacham_memorial_hospital_standardcharges28.csv
+    '251302': https://monroeregionalhospital.com/wp-content/uploads/2026/09/821859395_monroe-regional-hospital_standardcharges.csv
+    '251304': https://mytgh.com/wp-content/uploads/2026/03/646010664_tallahatchie-general-hospital_standardcharges.csv
+    '251307': https://www.ngcah.com/_files/ugd/a27d8b_54d7d06aed7c4001a54c93ed68a29fca.csv?dn=646001567_Noxubee-General-Hospital_standardcharges_03262026.csv
+    '251325': https://covingtoncountyhospital.com/646001549_covington-county-hospital_standardcharges.csv
+    '251334': https://www.choctawregional.com/wp-content/uploads/2026/10/471298267_choctaw-regional-medical-center_standardcharges.csv
+  missouri:
+    '260179': https://www.stlukes-stl.com/content/dam/stlukes/resources/PricingTransparencyStLukesHospital-3310-20260325215738.csv
+    '261305': https://www.pcmhosp.com/_files/ugd/715aec_bcdff3c73b64415b8485139001e17eb7.csv?dn=430794461_putnam-county-memorial-hospital_standardcharges.csv.csv
+    '261306': https://scmhospital.org/446005595_sullivan-county-memorial-hospital_standardcharges.csv
+    '261310': https://scmohospital.pt.panaceainc.com/MRFDownload/scmohospital/scotlandcounty
+    '261318': https://smdh.slicedhealth.io/pricer/436110058_salem-memorial-district-hospital_standardcharges.csv
+    '261327': https://images.pricetransparency.healthcare/ray_county/446006038_ray-county-memorial-hospital_standardcharges.csv
+    '261332': https://www.carrollcountyhospital.org/Content/Uploads/carrollcountyhospital.org/files/440629397_carroll-county-memorial-hospital_standardcharges.csv.csv
+    '261336': https://icmedcenter.slicedhealth.io/pricer/200889615_iron-county-hospital-district-doing-business-as:-iron-county-medical-center_standardcharges.csv
+  montana:
+    '271305': https://mcconecounty.pt.panaceainc.com/MRFDownload/mcconecounty/mcconecounty
+    '271306': https://www.mvmc.org/documents/content/810255832_mountainview-medical-center-inc._standardcharges.csv
+    '271309': https://mrfs.hyvehealthcare.com/PrairieCountyHospitalDistrict/810258933_prairie-county-hospital-district_standardcharges.json
+    '271312': https://pchospital.us/wp-content/uploads/2026/06/816016152_phillips-county-hospital-assn_standardcharges2.csv
+    '271325': https://stlukehealthcare.org/wp-content/uploads/2026/07/810221486_st-luke-community-hospital_standardcharges.csv
+    '271331': https://mineralcommunityhospital.com/wp-content/uploads/2026/07/Mineral-Community-Hospital_standardcharges2026.csv
+    '271345': https://www.cmmc.health/wp-content/uploads/Standard-Charges-20251121.zip
+  nebraska:
+    '281363': https://communitymccook.pt.panaceainc.com/MRFDownload/communitymccook/communitymccook
+  nevada:
+    '290021': https://uhsfilecdn.eskycity.net/ac/232973511_valley-hospital-medical-center_standardcharges.csv
+    '290041': https://uhsfilecdn.eskycity.net/ac/232939047_summerlin-hospital-medical-center_standardcharges.csv
+    '290046': https://uhsfilecdn.eskycity.net/ac/721549752_spring-valley-hospital-medical-center_standardcharges.csv
+    '290054': https://uhsfilecdn.eskycity.net/ac/204993360_centennial-hills-hospital-medical-center_standardcharges.csv
+    '290057': https://uhsfilecdn.eskycity.net/ac/811112022_henderson-hospital_standardcharges.csv
+    '290062': https://uhsfilecdn.eskycity.net/ac/931655073_west-henderson_hospital_standardcharges.csv
+    '291300': https://mgghnv.org/820299396_MtGrantGeneralHospital_standardcharges.json
+  new-york:
+    '331316': https://communitymemorial.org/wp-content/uploads/2026/03/150548010_community-memorial-hospital_standardcharges.csv
+    '331319': https://orleanscommunityhealth.org/wp-content/uploads/2025/03/160755799_orleans-community-health_standardcharges-1.csv
+    '331324': https://www.claxtonhepburn.org/documents/V3.0.0_Claxton-Hospital-2026-MRF.csv
   ohio:
     '360025': manual:360025_341401659__firelands-regional-medical-center_standardcharges.csv
     '360036': https://apps.para-hcfs.com/PTT/FinalLinks/Reports.aspx?dbName=dbWCHWOOSTEROH&type=CDM
@@ -494,6 +1335,22 @@ mrfs:
     '360355': https://www.ovsurgical.com/documents/205882991Ohio-Valley-Surgical-Hospitalstandardcharges.csv
     '361311': https://wvumedicine.org/wp-content/uploads/2026/08/341571750_Harrison-Community-Hospital-Inc._standardcharges.csv
     '361321': https://wvumedicine.org/wp-content/uploads/2026/08/340719172_Barnesville-Hospital-Association-Inc._standardcharges.csv
+  oklahoma:
+    '370089': https://www.alwaysnhs.org/_files/ugd/a0daf9_c68c70dba172448188c630405e787313.csv?dn=736045246_northeastern-health-system_standardcharges.csv
+    '370100': https://choctawmemorial.com/wp-content/uploads/2024/10/736060815_choctaw-county-city-of-hugo-hospital-trust-authority_standardcharges.csv
+    '370112': https://nhssequoyah.com/wp-content/uploads/2026/03/731066229_northeastern-health-system-sequoyah_standardcharges.csv
+    '370201': https://surgicalhospitalok.net/sho__2026_standard_charges__v1_0_0_tall__2026-08-17T16_41_17.728462979Z.csv
+    '370225': https://transparency.summitmedcenter.com/270826862_summit-medical-center_standardcharges.csv
+    '371303': https://www.rmmhonline.com/uploads/8/1/4/1/81415636/730761054_roger-mills-county-hospital-authority_standardcharges.csv
+    '371314': https://rwanadarko.com/wp-content/uploads/872889222_rural-wellness-anadarko_standardcharges.json
+    '371318': https://rwfairfax.com/wp-content/uploads/843945620_rural-wellness-fairfax_standardcharges.json
+    '371319': https://www.ccghospital.com/_files/ugd/ce403d_f7d290420a6b4d73b459c987ea568cb9.csv?dn=731235996_coal-county-general-hospital_standardcharges.csv.csv
+    '371329': https://fairviewregionalmedicalcenter.com/wp-content/uploads/2025/10/47-2059580_fairviewregionalmedicalcenter_standardcharges.csv
+    '371335': https://haskellregionalhospital.com/wp-content/uploads/2026/09/844289495_haskell-regional-hospital_standardcharge-08-09-2026-14_13_30_534.csv
+    '371336': https://newmanmemorialhospital.org/wp-content/uploads/2026/07/730570773_newman-memorial-hospital-inc_standardcharges.csv
+    '371341': https://www.smcok.com/s/730765084_Share-Medical-Center_standardcharges.csv
+  oregon:
+    '380103': https://healthy.kaiserpermanente.org/content/dam/kporg/final/documents/health-plan-documents/coverage-information/machine-readable/941105628-westside-medical-center-standard-charges-nw-en.csv
   pennsylvania:
     '390041': https://wvumedicine.org/wp-content/uploads/2026/08/250965588_Uniontown-Hospital_standardcharges.csv
     '390113': https://www.mmchs.org/wp-content/uploads/2026/09/251512436_Meadville-Medical-Center_standardcharges_09.11.26.csv
@@ -503,5 +1360,67 @@ mrfs:
     '390268': https://app-mnmc02saas3n8jpp001.cms.optimizely.com/globalassets/uploads/2026/01/240795682_mount-nittany-health_standardcharges-2.csv
     '390333': https://mrfs.hyvehealthcare.com/Emerus/852744492_AHN-Emerus-Westmoreland-LLC_standardcharges.csv
     '391304': https://bucktailmedicalcenter.org/wp-content/uploads/2026/04/240701920_bucktail-medical-center_standardcharges-1.zip
+  south-carolina:
+    '420073': https://lexhealth.com/lexhealth/docs/852276567_lexington-medical-center_standardcharges.json
+  south-dakota:
+    '431305': https://sthpiprd.blob.core.windows.net/machine-readable-files/8041/460400557_douglas-county-memorial-hospital_standardcharges.csv
+    '431319': https://www.philiphealthservices.com/wp-content/uploads/2026/02/Philip-Health-Services-Inc_standardcharges-8.csv.zip
+  tennessee:
+    '440007': https://www.unitymedicalmanchester.com/_files/ugd/cea750_447d3b2a93704da191d140732b3a870b.csv?dn=460485169_coffee-medical-group_standardcharges.csv
+    '440008': https://henderson.health/downloads/421557533_Henderson-County-Community-Hospital_standardcharges.csv
+    '440159': https://www.deltaspecialtyhospital.com/wp-content/uploads/pricing/2026/188/62-1650705_DMC-Memphis_LLC_standardcharges.csv
+    '440231': https://www.trustpointhospital.com/wp-content/uploads/pricing/2026/397/20-5850135_Trustpoint-Hospital-LLC_standardcharges.csv
+    '440238': https://haywood.health/downloads/853679546_Haywood-County-Community-Hospital_standardcharges.csv
+    '441322': https://shamrock.health/downloads/862345211_Houston-County-Community-Hospital_standardcharges.csv
+  texas:
+    '450090': https://secure.claraprice.net/price-transparency/5f8e2f5a25/machine-readable/75-2047848_north-texas-medical-center_standardcharges.json
+    '450235': https://hospitalpricetransparencyfiles.com/gonzales-healthcare-systems/741625013_Gonzales-Healthcare-Systems_standardcharges.csv
+    '450399': https://secure.claraprice.net/price-transparency/KBH1622057832/machine-readable/75-1227032_brownfield-regional-medical-center_standardcharges.json
+    '450469': https://ahssmc.org/wp-content/uploads/2026/11/932380612_ahs-sherman-medical-center_standardcharges.csv
+    '450654': https://www.starrcountyhospital.com/docs/741794256_starr-county-hospital-district_standardcharges.csv
+    '450656': https://mrfs.hyvehealthcare.com/TenetHealth/760354630_th-healthcare%2C-ltd_standardcharges.json
+    '450825': https://uhsfilecdn.eskycity.net/ac/742829611_cornerstone-regional-hospital_standardcharges.csv
+    '450875': https://cdn.ardenthealthservices.com/price-transparency/73-1620274_Physicians-Surgical-Hospitals-Quail-Creek_standardcharges.csv
+    '451300': https://hospitalpricetransparencyfiles.com/parmer-county-community-hospital-inc/750703337_Parmer-County-Community-Hospital-Inc_standardcharges.csv
+    '451301': https://www.reaganhealth.com/docs/756003050_reagan-hospital-district_standardcharges.csv.csv
+    '451304': https://hospitalpricetransparencyfiles.com/preferred-hospital-leasing-eldorado-inc/203662596_Preferred-Hospital-Leasing-Eldorado-Inc_standardcharges.csv
+    '451306': https://hospitalpricetransparencyfiles.com/preferred-hospital-leasing-junction-inc/262294680_Preferred-Hospital-Leasing-Junction-Inc_standardcharges.csv
+    '451312': https://ricemedicalcenter.slicedhealth.io/pricer/27-0565499-1881624864_RiceMedicalCenter_standardcharges.CSV
+    '451331': https://dhchd.slicedhealth.io/pricer/751702162_dallam-hartley-counties-hospital-district_standardcharges.csv
+    '451355': https://hospitalpricetransparencyfiles.com/preferred-hospital-leasing-inc/200929321_Preferred-Hospital-Leasing-Inc_standardcharges.csv
+    '451361': https://hospitalpricetransparencyfiles.com/preferred-hospital-leasing-hemphill-inc/261955689_Preferred-Hospital-Leasing-Hemphill-Inc_standardcharges.csv
+    '451362': https://secure.claraprice.net/price-transparency/MAF8631799197/machine-readable/75-6000727_clay-county-memorial-hospital_standardcharges.json
+    '451366': https://cochranmemorial.com/pricing/751255846_cochran-memorial-hospital_standardcharges.csv
+    '451387': https://cdn.accureg.net/trans/uvalde/741603120_Uvalde-Memorial-Hospital_standardcharges.csv
+    '451399': https://seymourhospital.slicedhealth.io/pricer/752299922_seymour-hospital_standardcharges.csv
+    '670006': https://www.westlakemedical.com/wp-content/uploads/2026/05/820578078_westlake-medical-center_standardcharges-2.csv
+    '670107': https://mrfs.hyvehealthcare.com/Emerus/364755936_EBD-BEMC-Burleson-LLC_standardcharges.csv
+    '670266': https://www.townsenmemorial.com/images/Files/364867804_townsen-memorial-hospital_standardcharges.csv
   vermont:
     '470024': https://cdn.accureg.net/trans/northwesternmedical/03-0278425_Northwestern-Medical-Center_standardcharges.csv
+  virginia:
+    '491310': https://stuart.health/downloads/333411150_Stuart-Community-Hospital_standardcharges.csv
+  washington:
+    '501310': https://newporthospitalandhealth.org/wp-content/uploads/2026/04/910541383_Pend_Oreille_County_Public_Hospital_District_No1_standardcharges.csv
+    '501322': https://mrfs.hyvehealthcare.com/FerryCounty/910879683_ferry-county-public-hospital-district-no-1_standardcharges.csv
+  west-virginia:
+    '510030': https://sthpiprd.blob.core.windows.net/machine-readable-files/8555/550375433_davis-medical-center_standardcharges.csv
+    '510094': https://www.williamsonmemorial.net/assets/pdf/852143734_Williamson_Memorial_Inc._Standard_Charges_V3_.0.0_Wide_CSV_Format_.3.30.26csv_.csv
+    '511318': https://mghwv.com/front/file/550372580_montgomery-general-hospital-inc_standardcharges.csv
+  wisconsin:
+    '520004': https://mcorgstatic.blob.core.windows.net/cms-price/390806374_mayo-clinic-health-system-franciscan-healthcare-la-crosse_standardcharges.csv
+    '520070': https://mcorgstatic.blob.core.windows.net/cms-price/390813418_mayo-clinic-health-system-eau-claire_standardcharges.csv
+    '520177': https://sthpiprd.blob.core.windows.net/machine-readable-files/7864/396105970_froedtert-memorial-lutheran-hospital-inc_standardcharges.csv
+    '521302': https://mcorgstatic.blob.core.windows.net/cms-price/390813418_mayo-clinic-health-system-oakridge_standardcharges.csv
+    '521314': https://mcorgstatic.blob.core.windows.net/cms-price/390813418_mayo-clinic-health-system-chippewa-valley_standardcharges.csv
+    '521315': https://mcorgstatic.blob.core.windows.net/cms-price/390813418_mayo-clinic-health-system-northland_standardcharges.csv
+    '521318': https://377c038e-580e-4efd-ab60-76fd5ec27089.usrfiles.com/ugd/377c03_b1f19309e3cc45c0aee42a0c3d711024.csv?dn=390773970_Osceola-Medical-Center_standardcharges.csv
+    '521319': https://www.edgertonhospital.com/wp-content/uploads/2026/12/390819992-1083310908_edgerton-hospital-and-health-services_standardchargescsv-1.csv
+    '521332': https://hospitalpricetransparencyfiles.com/spooner-health-system-inc/390892183_Spooner-Health-System%2C-Inc_standardcharges.csv
+    '521337': https://www.saintcroixhealth.org/documents/financial-information/390890676_St-Croix-Regional-Medical-Center_standardcharges.csv
+    '521340': https://mcorgstatic.blob.core.windows.net/cms-price/390813418_mayo-clinic-health-system-red-cedar_standardcharges.csv
+    '521342': https://indianheadmedicalcenter.com/wp-content/uploads/2026/04/521651949_indianhead-medical-center-shell-lake-inc._standardcharges.csv
+    '521347': https://www.wwhealth.org/wp-content/uploads/2026/07/360808526_baldwin-area-medical-center-inc_standardcharges.csv
+    '521349': https://assets.allinahealth.org/asset/3ce48584-68f1-4fc1-ab0b-e5feb43d38c4/River-Falls-Area-Hospital_price_transparency_listing.csv
+    '521352': https://upland.pt.panaceainc.com/MRFDownload/upland/upland
+    '521353': https://cumberlandhealthcare.com/wp-content/uploads/2026/04/390831153_cumberland-memorial-hospital_standardcharges.csv

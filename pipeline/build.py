@@ -219,6 +219,36 @@ def charge_identity(charges: Path) -> list:
     return [meta.get(k) for k in ("etag", "last_modified", "content_length", "parser_version", "rows", "payload_bytes", "last_updated_on")]
 
 
+def _stage_rate_on_disk(con, cf: Path, tmp: Path, sql: str) -> None:
+    """Fallback for huge (100M+ row) single-hospital charge files: run RATES_SQL in an isolated disk-backed DuckDB
+    connection with higher memory limit and smaller Parquet row groups so sort+distinct+zstd cannot OOM."""
+    tmp_dir = paths.ensure(paths.DATA / "tmp")
+    db_path = tmp_dir / f"_stage_rate_{cf.stem}.duckdb"
+    for p in (db_path, db_path.with_suffix(".duckdb.wal")):
+        p.unlink(missing_ok=True)
+    files_rows = con.execute("select file_id, ccn, mrf_url, last_updated_on, source_page_url from files where file_id = ?",
+                             [cf.stem]).fetchall()
+    payer_rows = con.execute("select payer_name, plan_name, insurer, product from payers").fetchall()
+    dcon = duckdb.connect(str(db_path), config={"memory_limit": resources.gb(max(resources.BUILD_SHARE, 0.50)),
+                                                "temp_directory": str(tmp_dir)})
+    try:
+        dcon.execute("set threads = 1")
+        dcon.execute("set preserve_insertion_order = false")
+        dcon.execute("create table files (file_id varchar, ccn varchar, mrf_url varchar, last_updated_on varchar, source_page_url varchar)")
+        if files_rows:
+            dcon.executemany("insert into files values (?, ?, ?, ?, ?)", files_rows)
+        dcon.execute("create table payers (payer_name varchar, plan_name varchar, insurer varchar, product varchar)")
+        if payer_rows:
+            dcon.executemany("insert into payers values (?, ?, ?, ?)", payer_rows)
+        # 250k row groups keep the zstd-9 writer buffer 4x smaller than 1M while remaining fast to scan.
+        disk_sql = sql.replace("row_group_size 1000000", "row_group_size 250000")
+        dcon.execute(disk_sql.format(src=cf, dest=tmp))
+    finally:
+        dcon.close()
+        for p in (db_path, db_path.with_suffix(".duckdb.wal")):
+            p.unlink(missing_ok=True)
+
+
 def stage_rates(con, regions: list[Path], only: set[str] | None = None) -> tuple[int, int]:
     """Row-level dataset, one Parquet per source file (staged/{region}/rates/), rebuilt from the region's charges
     where they changed. Needs the `files` table. Also used by `pipeline qa` after an ingest with no build.
@@ -265,17 +295,26 @@ def stage_rates(con, regions: list[Path], only: set[str] | None = None) -> tuple
             sql = RATES_SQL
             if "src_row" not in {r[0] for r in con.execute(f"describe select * from '{cf}'").fetchall()}:
                 sql = sql.replace("exclude (codes, src_row)", "exclude (codes)")  # charges ingested before src_row existed
-            threads = 1 if cf.stat().st_size > 80e6 else 2  # DuckDB 2.0 per-thread sort + payer regexes need headroom on 16GB
+            n_rows = pq.read_metadata(cf).num_rows
+            threads = 1 if (cf.stat().st_size > 80e6 or n_rows > 15_000_000) else 2
             con.execute(f"set threads = {threads}")
             tmp = dest.with_suffix(".parquet.tmp")  # written whole, then renamed: a killed run never leaves a half file
             try:
-                con.execute(sql.format(src=cf, dest=tmp))
+                if n_rows > 50_000_000:
+                    _stage_rate_on_disk(con, cf, tmp, sql)
+                else:
+                    con.execute(sql.format(src=cf, dest=tmp))
             except duckdb.OutOfMemoryException:
-                if threads == 1:
-                    raise
                 tmp.unlink(missing_ok=True)
-                con.execute("set threads = 1")
-                con.execute(sql.format(src=cf, dest=tmp))
+                if threads > 1:
+                    con.execute("set threads = 1")
+                    try:
+                        con.execute(sql.format(src=cf, dest=tmp))
+                    except duckdb.OutOfMemoryException:
+                        tmp.unlink(missing_ok=True)
+                        _stage_rate_on_disk(con, cf, tmp, sql)
+                else:
+                    _stage_rate_on_disk(con, cf, tmp, sql)
             tmp.replace(dest)
             rebuilt += 1
     con.execute("set threads = 1")
@@ -299,7 +338,22 @@ def run() -> None:
     if not regions:
         raise SystemExit("no staged/{region} data found; run hospitals/discover/ingest first")
     out = paths.ensure(paths.OUT / "data")
-    con = duckdb.connect(config={"memory_limit": resources.gb(resources.BUILD_SHARE), "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
+    tmp_dir = paths.ensure(paths.DATA / "tmp")
+    build_db = tmp_dir / "build_main.duckdb"
+    for p in (build_db, Path(str(build_db) + ".wal")):
+        p.unlink(missing_ok=True)
+    # Disk-backed main DB so 50-state code_hosp (~3,500 hospitals) spills cleanly on a 16 GB laptop.
+    con = duckdb.connect(str(build_db), config={"memory_limit": resources.gb(max(resources.BUILD_SHARE, 0.45)),
+                                                "temp_directory": str(tmp_dir)})
+    try:
+        _run(con, regions, out)
+    finally:
+        con.close()
+        for p in (build_db, Path(str(build_db) + ".wal")):
+            p.unlink(missing_ok=True)
+
+
+def _run(con, regions: list[Path], out: Path) -> None:
     con.execute("set enable_progress_bar = false")
     con.execute("set preserve_insertion_order = false")  # lets large COPYs stream
     # A single thread means one hash-aggregate state instead of one per thread: on this machine's
@@ -530,38 +584,58 @@ def run() -> None:
     for n, ccns in enumerate(batches, 1):
         wanted = set(ccns)
         files_sql = "[" + ",".join(f"'{path}'" for fid, path in rate_files.items() if file_ccns.get(fid, set()) & wanted) + "]"
-        query = (code_hosp_query.replace("__FILES__", files_sql).replace("__CCNS__", ",".join(f"'{c}'" for c in ccns))
-                 .replace("__DIMS__", ", ".join(f"{e} as {k}_" for k, e in VARIANT_DIMS.items()))
-                 .replace("__VCOUNTS__", ", ".join(f"count(distinct {k}_) as n_{k}" for k in VARIANT_DIMS)))
+        ccn_list = ",".join(f"'{c}'" for c in ccns)
+        base_query = (code_hosp_query.replace("__FILES__", files_sql).replace("__CCNS__", ccn_list)
+                      .replace("__DIMS__", ", ".join(f"{e} as {k}_" for k, e in VARIANT_DIMS.items()))
+                      .replace("__VCOUNTS__", ", ".join(f"count(distinct {k}_) as n_{k}" for k in VARIANT_DIMS)))
         label = ("nullif(concat_ws(' · ', " + ", ".join(f"case when vg.n_{k} >= 2 then r.{k}_ end" for k in VARIANT_DIMS) + "), '')")
-        rollup = query.replace("__VARIANT__", "''").replace("__VJOIN__", "").replace("__VWHERE__", "")
-        variants = (query.replace("__VARIANT__", label).replace("__VWHERE__", "where variant is not null")
-                    .replace("__VJOIN__", "join vg using (ccn, code_type, code, setting_, billing)"))
-        # Each batch runs in a fresh, disk-backed connection so large hospitals spill cleanly and RAM resets every batch.
-        batch_db.unlink(missing_ok=True)
-        Path(str(batch_db) + ".wal").unlink(missing_ok=True)
-        bcon = duckdb.connect(str(batch_db), config={"memory_limit": resources.gb(max(resources.BUILD_SHARE, 0.50)),
-                                                     "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
-        try:
-            bcon.execute("set enable_progress_bar = false")
-            bcon.execute("set preserve_insertion_order = false")
-            bcon.execute("set threads = 1")
-            if medicare_file.exists():
-                bcon.execute(f"create view medicare as select * from '{medicare_file}'")
-            else:
-                bcon.execute("create table medicare (ccn varchar, drg varchar, description varchar, discharges int, "
-                             "avg_charge double, avg_total_payment double, avg_medicare_payment double, data_year varchar)")
-            bcon.execute("create table code_hosp_batch as " + rollup)
-            bcon.execute("insert into code_hosp_batch " + variants)
-            for ccn in ccns:
-                tmp = cache_dir / f"{ccn}.parquet.tmp"
-                bcon.execute(f"copy (select * from code_hosp_batch where ccn = '{ccn}') to '{tmp}' (format parquet, compression zstd)")
-                tmp.replace(cache_dir / f"{ccn}.parquet")   # data first, then the key that vouches for it
-                (cache_dir / f"{ccn}.key").write_text(fingerprint(ccn))
-        finally:
-            bcon.close()
+
+        def run_batch(chunks: int) -> None:
+            # Each batch runs in a fresh, disk-backed connection so large hospitals spill cleanly and RAM resets every batch.
+            # When a single hospital's rates exceed 300 MB (e.g. 133M-row UT/AZ files), partitioning by hash(code) % chunks
+            # keeps every (ccn, code_type, code) intact (bit-for-bit identical medians/variants) while cutting peak RAM by chunks x.
             batch_db.unlink(missing_ok=True)
             Path(str(batch_db) + ".wal").unlink(missing_ok=True)
+            bcon = duckdb.connect(str(batch_db), config={"memory_limit": resources.gb(max(resources.BUILD_SHARE, 0.50)),
+                                                         "temp_directory": str(paths.ensure(paths.DATA / "tmp"))})
+            try:
+                bcon.execute("set enable_progress_bar = false")
+                bcon.execute("set preserve_insertion_order = false")
+                bcon.execute("set threads = 1")
+                if medicare_file.exists():
+                    bcon.execute(f"create view medicare as select * from '{medicare_file}'")
+                else:
+                    bcon.execute("create table medicare (ccn varchar, drg varchar, description varchar, discharges int, "
+                                 "avg_charge double, avg_total_payment double, avg_medicare_payment double, data_year varchar)")
+                needle = f"and ccn in ({ccn_list})"
+                for k in range(chunks):
+                    q = base_query if chunks == 1 else base_query.replace(needle, f"{needle} and (hash(code) % {chunks} = {k})")
+                    rollup = q.replace("__VARIANT__", "''").replace("__VJOIN__", "").replace("__VWHERE__", "")
+                    variants = (q.replace("__VARIANT__", label).replace("__VWHERE__", "where variant is not null")
+                                .replace("__VJOIN__", "join vg using (ccn, code_type, code, setting_, billing)"))
+                    if k == 0:
+                        bcon.execute("create table code_hosp_batch as " + rollup)
+                    else:
+                        bcon.execute("insert into code_hosp_batch " + rollup)
+                    bcon.execute("insert into code_hosp_batch " + variants)
+                for ccn in ccns:
+                    tmp = cache_dir / f"{ccn}.parquet.tmp"
+                    bcon.execute(f"copy (select * from code_hosp_batch where ccn = '{ccn}') to '{tmp}' (format parquet, compression zstd)")
+                    tmp.replace(cache_dir / f"{ccn}.parquet")   # data first, then the key that vouches for it
+                    (cache_dir / f"{ccn}.key").write_text(fingerprint(ccn))
+            finally:
+                bcon.close()
+                batch_db.unlink(missing_ok=True)
+                Path(str(batch_db) + ".wal").unlink(missing_ok=True)
+
+        initial_chunks = 8 if batch_bytes[n - 1] > 300e6 else 1
+        for chunks in ([initial_chunks, 16] if initial_chunks > 1 else [1, 8, 16]):
+            try:
+                run_batch(chunks)
+                break
+            except duckdb.OutOfMemoryException:
+                if chunks == 16:
+                    raise
         print(f"code_hosp: batch {n}/{len(batches)} ({len(ccns)} hospitals)", flush=True)
     cached = ",".join(f"'{cache_dir / f'{ccn}.parquet'}'" for ccn in sorted(all_ccns))
     con.execute(f"create table code_hosp as select * from read_parquet([{cached}], union_by_name = true)")
