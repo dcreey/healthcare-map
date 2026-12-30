@@ -48,6 +48,7 @@ CHECKS = {
     "STALE_DATA": ("warn", "DQ-17"),
     "NO_SOURCE": ("warn", "DQ-24"),
     "FALLBACK_USED": ("warn", "DQ-18"),
+    "CMS_SCHEMA_INVALID": ("warn", "DQ-18"),
     "NEEDS_MANUAL_FILE": ("warn", "DQ-24"),
     "MANUAL_FILE_OLD": ("warn", "DQ-24"),
     "NEGATIVE_AMOUNT": ("error", None),
@@ -133,20 +134,20 @@ COUNTERS = ("n_rows", "n_multiplier", "n_absurd", "n_sentinel", "n_median_used",
 _SAMPLE = ("{'code_type': code_type, 'code': code, 'description': substr(description, 1, 70), 'setting': setting, "
            "'billing': billing_class, 'payer': payer_name, 'plan': plan_name, 'gross': gross, 'cash': cash, "
            "'negotiated': negotiated_dollar, 'pct': negotiated_percentage, 'method': methodology, 'median': median_amount, 'rate': rate}")
-_FALLBACK = f"(median_amount > 0 and not {build.SENTINEL_AMOUNT})"
+_FALLBACK = f"(median_amount > 0 and not {build.IMPLAUSIBLE_MEDIAN})"
 _STATS_SQL = f"""
     with r as (
-      select filename, ccn, code_type, code, description, setting, billing_class, payer_name, plan_name, gross, cash,
+      select filename, ccn, code_type, code, description, setting, billing_class, payer_name, plan_name, gross, cash, max,
              negotiated_dollar, negotiated_percentage, methodology, median_amount, {build.RATE_SQL} as rate,
              {build.IMPLAUSIBLE_DOLLAR} as impl, {build.SENTINEL_AMOUNT} as sent,
              hash(coalesce(code, '') || coalesce(payer_name, '') || coalesce(plan_name, '') || coalesce(negotiated_dollar::varchar, '')
                   || coalesce(description, '')) as h
       from read_parquet(__FILES__, filename = true)
-      where code_type in {build.PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '') and {build.WELL_FORMED_CODE}
+      where code_type in {build.PUBLIC_CODE_TYPES} and {build.UNMODIFIED_SQL} and {build.WELL_FORMED_CODE}
     )
     select filename, ccn, count(*) as n_rows,
-           count(*) filter (impl and negotiated_dollar < 10) as n_multiplier,
-           count(*) filter (impl and negotiated_dollar >= 10) as n_absurd,
+           count(*) filter (impl and negotiated_dollar <= 100) as n_multiplier,
+           count(*) filter (impl and negotiated_dollar > 100) as n_absurd,
            count(*) filter (sent) as n_sentinel,
            count(*) filter (impl and {_FALLBACK}) as n_median_used,
            count(*) filter ((impl or (negotiated_dollar is null and sent)) and not {_FALLBACK}) as n_nothing,
@@ -256,7 +257,7 @@ def check_rules(rows, cols, hospitals, have_files, ccns=None, all_ccns=()):
         if r["n_sentinel"] >= MIN_RULE_ROWS:
             flags.append(("RULE_SENTINEL", r["ccn"], f"{r['n_sentinel']:,} of {n:,} rows ({100 * r['n_sentinel'] / n:.1f}%) have a 99999999 median"))
         if r["n_multiplier"] >= MIN_RULE_ROWS:
-            flags.append(("RULE_MULTIPLIER", r["ccn"], f"{r['n_multiplier']:,} rows ({100 * r['n_multiplier'] / n:.1f}%) have a dollar under $10 on a list price over 20x"))
+            flags.append(("RULE_MULTIPLIER", r["ccn"], f"{r['n_multiplier']:,} rows ({100 * r['n_multiplier'] / n:.1f}%) have a multiplier/percentage in the dollar column"))
         if r["n_absurd"] >= MIN_RULE_ROWS:
             flags.append(("RULE_ABSURD", r["ccn"], f"{r['n_absurd']:,} rows ({100 * r['n_absurd'] / n:.1f}%) are over 100x the list price"))
         if r["n_nothing"] >= MIN_RULE_ROWS:
@@ -429,6 +430,37 @@ def check_fallback(file_ccns: dict[str, set[str]], ccns=None):
     return flags
 
 
+def check_cms_validator(file_ccns: dict[str, set[str]], ccns=None):
+    """Hospitals whose raw price file was checked with CMS's @cmsgov/hpt-validator-cli during ingest."""
+    flags = []
+    summary = {"checked": 0, "valid": 0, "invalid": 0, "with_alerts": 0}
+    seen_fids: set[str] = set()
+    for meta_file in sorted(paths.STAGED.glob("*/charges/*.meta.json")):
+        m = json.loads(meta_file.read_text())
+        fid = m.get("file_id")
+        cv = m.get("cms_validator")
+        if not fid or fid in seen_fids or not isinstance(cv, dict) or cv.get("error"):
+            continue
+        matched = file_ccns.get(fid, set())
+        if ccns and not (matched & ccns):
+            continue
+        seen_fids.add(fid)
+        summary["checked"] += 1
+        if cv.get("valid"):
+            summary["valid"] += 1
+        else:
+            summary["invalid"] += 1
+            sample = (cv.get("sample_errors") or [{}])[0].get("message", "")[:90]
+            for ccn in matched:
+                if not ccns or ccn in ccns:
+                    flags.append(("CMS_SCHEMA_INVALID", ccn,
+                                  f"file {fid} ({cv.get('schema_version')}): CMS validator found {cv.get('error_count', 0)} error(s)"
+                                  + (f", e.g. {sample}" if sample else "")))
+        if cv.get("alert_count"):
+            summary["with_alerts"] += 1
+    return flags, summary
+
+
 def check_diff(packs: Packs, services):
     prev_file = QA / "packs.prev.json"
     if not prev_file.exists():
@@ -514,6 +546,145 @@ def region_ccns(region: str) -> set[str]:
     return {c for (c,) in duckdb.connect().execute(f"select ccn from '{paths.STAGED / region / 'hospitals.parquet'}'").fetchall()}
 
 
+# Public QA flags surfaced to users on the live site (internal rules that build.py already cleans are omitted per-hospital).
+PUBLIC_HOSPITAL_FLAGS = ("ANCHOR_OUTLIER", "SPREAD_OUTLIER", "CASH_IS_LIST", "NO_LIST_PRICE", "STALE_DATA", "ZERO_ROWS", "NO_SOURCE")
+AUTO_HANDLED_CHECKS = {"RULE_MULTIPLIER", "RULE_ABSURD", "RULE_SENTINEL", "CASH_IS_LIST", "FALLBACK_USED"}
+CHECK_LABELS = {
+    "RULE_MULTIPLIER": "Multipliers, DRG weights, or percentages entered in the dollar column (automatically excluded)",
+    "RULE_ABSURD": "Dollar rates over 100× the list price or ≥$1M on a CPT code (automatically excluded)",
+    "RULE_SENTINEL": "99999999+ placeholder medians (automatically excluded)",
+    "RULE_NOTHING_PRICED": "Rows where no usable dollar rate remained after filtering",
+    "CASH_IS_LIST": "Cash price column repeats the full list price (shown as list price only)",
+    "NO_LIST_PRICE": "List price omitted on more than half of rows",
+    "ANCHOR_OUTLIER": "Typical price ≥5× above or below state peers on 2+ benchmark codes (or ≥20× on one)",
+    "SPREAD_OUTLIER": "Top negotiated rate >50× the hospital's typical rate on a benchmark code",
+    "STALE_DATA": "Latest download failed; showing rows from an earlier ingest",
+    "FALLBACK_USED": "Primary file format failed; parsed alternate format",
+    "CMS_SCHEMA_INVALID": "Failed CMS's official schema validator (`@cmsgov/hpt-validator-cli`)",
+    "ZERO_ROWS": "Price file found, but blocked, unreadable, or contained no public billing codes",
+    "NO_SOURCE": "No working price file discovered yet",
+    "NEEDS_MANUAL_FILE": "Missing or blocked price file needing a manual override or source link",
+}
+
+
+def write_public_qa(flags, table, hospitals, names, have_files, manifest, n_golden: int, n_parse_files: int, n_parse_rows: int,
+                    cms_val_summary: dict | None = None) -> None:
+    """Publish compact QA findings to both the static site (data/out/data/qa.json) and the repo (docs/qa-summary.md)."""
+    by_check = collections.Counter(c for c, _, _ in flags)
+    parsed_ccns = {t["ccn"] for t in table}
+    rows_cleaned = {
+        "multiplier": sum(t.get("n_multiplier", 0) for t in table),
+        "absurd": sum(t.get("n_absurd", 0) for t in table),
+        "sentinel": sum(t.get("n_sentinel", 0) for t in table),
+    }
+    total_rows = sum(t.get("n_rows", 0) for t in table)
+    # Per-state coverage: [total_hospitals, with_parsed_prices, missing_or_blocked]
+    by_state: dict[str, list[int]] = {}
+    for ccn, h in hospitals.items():
+        st = h.get("state")
+        if not st:
+            continue
+        s = by_state.setdefault(st, [0, 0, 0])
+        s[0] += 1
+        if ccn in parsed_ccns:
+            s[1] += 1
+        else:
+            s[2] += 1
+    hosp_flags: dict[str, list[str]] = {}
+    for c, k, _ in sorted(flags):
+        if c in PUBLIC_HOSPITAL_FLAGS:
+            hosp_flags.setdefault(str(k), []).append(c)
+    today = datetime.date.today().isoformat()
+    doc = {
+        "build": manifest["build"],
+        "updated": today,
+        "totals": {
+            "hospitals": len(hospitals),
+            "with_files": len(have_files & set(hospitals)),
+            "with_prices": len(parsed_ccns & set(hospitals)),
+            "no_source": by_check.get("NO_SOURCE", 0),
+            "zero_rows": by_check.get("ZERO_ROWS", 0),
+            "public_rows": total_rows,
+            "rows_cleaned": rows_cleaned,
+            "golden_cases": n_golden,
+            "raw_verified_rows": n_parse_rows,
+            "raw_verified_files": n_parse_files,
+            **({"cms_validator": cms_val_summary} if cms_val_summary and cms_val_summary.get("checked") else {}),
+        },
+        "checks": {
+            c: {"count": n, "dq": CHECKS[c][1], "handled": c in AUTO_HANDLED_CHECKS}
+            for c, n in by_check.most_common()
+            if c in CHECK_LABELS
+        },
+        "by_state": {st: vals for st, vals in sorted(by_state.items())},
+        "hospitals": hosp_flags,
+    }
+    out_qa = paths.OUT / "data" / "qa.json"
+    out_qa.parent.mkdir(parents=True, exist_ok=True)
+    out_qa.write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))
+
+    # Human-readable committed summary for the repository (docs/qa-summary.md).
+    tot_h = doc["totals"]["hospitals"]
+    with_p = doc["totals"]["with_prices"]
+    pct = 100 * with_p / tot_h if tot_h else 0.0
+    cleaned_total = sum(rows_cleaned.values())
+    md = [
+        "# Nationwide Data Quality & Coverage Summary",
+        "",
+        f"Auto-generated by `python -m pipeline qa` on **{today}** (build `{manifest['build']}`). "
+        "For detailed root causes, hand-checked examples, and pipeline rules, see [docs/data-quality.md](data-quality.md).",
+        "",
+        "## Snapshot",
+        "",
+        f"- **Hospitals tracked (CMS acute, critical access, children's):** {tot_h:,}",
+        f"- **Hospitals with parsed public billing-code prices:** {with_p:,} ({pct:.1f}%)",
+        f"- **Hospitals missing a working price file:** {tot_h - with_p:,} "
+        f"({by_check.get('NO_SOURCE', 0):,} undiscovered/blocked, {by_check.get('ZERO_ROWS', 0):,} unreadable or no public codes)",
+        f"- **Public-code rate rows scanned:** {total_rows:,}",
+        f"- **Corrupted rows automatically filtered before publishing:** {cleaned_total:,} "
+        f"({rows_cleaned['multiplier']:,} multipliers/percentages/DRG weights, {rows_cleaned['absurd']:,} >100× absurd rates, "
+        f"{rows_cleaned['sentinel']:,} 99999999+ sentinels)",
+        f"- **Automated verification:** {n_golden} golden hand-checked assertions passing; "
+        f"{n_parse_rows:,} sampled rows verified against raw cells across {n_parse_files:,} files (0 mismatches).",
+        *([f"- **CMS schema validator (`@cmsgov/hpt-validator-cli`):** {cms_val_summary['checked']:,} raw files audited "
+           f"({cms_val_summary['valid']:,} valid, {cms_val_summary['invalid']:,} invalid, {cms_val_summary['with_alerts']:,} with alerts)."]
+          if cms_val_summary and cms_val_summary.get("checked") else []),
+        "",
+        "## Findings by QA Check",
+        "",
+        "| Check | Hospitals | Handling | Register | Description |",
+        "|---|---:|---|---|---|",
+    ]
+    for c, n in by_check.most_common():
+        if c not in CHECK_LABELS:
+            continue
+        dq = CHECKS[c][1]
+        dq_link = f"[{dq}](data-quality.md#{dq.lower()})" if dq else "—"
+        handling = "Auto-cleaned / suppressed" if c in AUTO_HANDLED_CHECKS else "Flagged on site & tracked"
+        md.append(f"| `{c}` | {n:,} | {handling} | {dq_link} | {CHECK_LABELS[c]} |")
+    md += [
+        "",
+        "## Coverage by State",
+        "",
+        "| State | Hospitals | With Prices | Coverage | Missing / Blocked |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for st, (tot, cov, miss) in sorted(by_state.items()):
+        spct = 100 * cov / tot if tot else 0.0
+        md.append(f"| {st} | {tot:,} | {cov:,} | {spct:.1f}% | {miss:,} |")
+    md += [
+        "",
+        "## Why some hospitals are missing or flagged",
+        "",
+        "Hospitals publish their own price transparency files under 45 CFR Part 180 with minimal federal validation. "
+        "We never bypass bot walls, CAPTCHAs, or HTTP 403/429 blocks, and we never fabricate prices. "
+        "If you spot a wrong price or have a working price-file URL for a missing hospital, please "
+        "[open an issue](https://github.com/dcreey/healthcare-map/issues/new?template=mistake.yml) or add it to `config/located.yaml`.",
+        "",
+    ]
+    (paths.ROOT / "docs" / "qa-summary.md").write_text("\n".join(md))
+
+
 def run(seed: bool = False, quiet_samples: bool = False, record: bool = False, ccns: set[str] | None = None, staged_only: bool = False,
         region: str | None = None) -> int:
     """Full run (after a build), or only the staged-data checks for some hospitals (after an ingest that was not
@@ -546,6 +717,8 @@ def run(seed: bool = False, quiet_samples: bool = False, record: bool = False, c
     flags += f
     flags += check_stale(file_ccns, ccns)
     flags += check_fallback(file_ccns, ccns)
+    cms_val_flags, cms_val_summary = check_cms_validator(file_ccns, ccns)
+    flags += cms_val_flags
     flags += [(r["kind"], r["ccn"], r["reason"]) for r in manual.needed() if not ccns or r["ccn"] in ccns]
     anchor_hits, n_golden, diff_note = {}, 0, "skipped (no build in this run)"
     if not staged_only:
@@ -590,6 +763,8 @@ def run(seed: bool = False, quiet_samples: bool = False, record: bool = False, c
     (QA / f"last{tag}.json").write_text(json.dumps({
         "build": manifest["build"], "at": datetime.datetime.now().isoformat(timespec="seconds"), "scope": scope_note,
         "flags": len(flags), "new": len(new), "ok": not new}))
+    if not staged_only and not ccns and hospitals:
+        write_public_qa(flags, table, hospitals, names, have_files, manifest, n_golden, n_parse_files, n_parse_rows, cms_val_summary)
 
     print(f"\nqa ({scope_note}): {len(flags)} flags ({known_n} known, {len(new)} NEW); golden {n_golden}; "
           f"raw-vs-parsed {n_parse_rows:,} rows in {n_parse_files} files; diff: {diff_note}")

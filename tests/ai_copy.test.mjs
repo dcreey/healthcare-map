@@ -7,6 +7,7 @@ const app = createRequire(import.meta.url)("../web/app.js");
 const {
   STRINGS, AI_CHATS, AI_URL_MAX, AI_TEXT_MAX, aiMoney, aiTable, aiText, aiLinks,
   STATE_NAMES, DEFAULT_VIEW, defaultView, searchableStates, stateNames, zipToState, stateForZip, isOutOfCoverage,
+  hospitalQaFlags,
 } = app;
 
 test("money is rounded like the page: whole dollars, cents under $10", () => {
@@ -172,4 +173,15 @@ test("coverage copy has no hardcoded 5-state list in EN or ES", () => {
     assert.doesNotMatch(S.coverageNote("all 50 states and D.C.", true), /More states are on the way|Más estados vienen en camino/i);
     assert.match(S.outOfCoverage("12 states"), /12 states/);
   }
+});
+
+test("QA dialog strings exist in both English and Spanish and hospitalQaFlags filters cash_is_list", () => {
+  const enKeys = Object.keys(STRINGS.en.qa).sort(), esKeys = Object.keys(STRINGS.es.qa).sort();
+  assert.deepEqual(esKeys, enKeys);
+  assert.deepEqual(Object.keys(STRINGS.es.qa.flagNotes).sort(), Object.keys(STRINGS.en.qa.flagNotes).sort());
+  assert.deepEqual(Object.keys(STRINGS.es.qa.checkNames).sort(), Object.keys(STRINGS.en.qa.checkNames).sort());
+  const qa = { hospitals: { "140001": ["CASH_IS_LIST", "ANCHOR_OUTLIER"], "999999": ["CASH_IS_LIST"] } };
+  assert.deepEqual(hospitalQaFlags("140001", qa), ["ANCHOR_OUTLIER"]);
+  assert.deepEqual(hospitalQaFlags("999999", qa), []);
+  assert.deepEqual(hospitalQaFlags("000000", null), []);
 });

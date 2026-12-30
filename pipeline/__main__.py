@@ -28,6 +28,7 @@ def main() -> None:
     parser.add_argument("--ccn", help="manual: the hospital a hand-provided file belongs to")
     parser.add_argument("--file", help="manual: path of the file to provide")
     parser.add_argument("--no-samples", action="store_true", help="qa: do not print the sampled rows")
+    parser.add_argument("--no-cms-validate", action="store_true", help="ingest/refresh: skip running @cmsgov/hpt-validator-cli on raw files")
     parser.add_argument("--workers", type=int, default=ingest.WORKERS)
     args = parser.parse_args()
 
@@ -62,7 +63,8 @@ def refresh(args) -> None:
         hospitals.run(metro)
         discover.run(metro, locate_new=not args.no_locate)
         for attempt in (1, 2):
-            ingest.run(metro, keep_raw=args.keep_raw, force=args.force and attempt == 1, workers=args.workers)
+            ingest.run(metro, keep_raw=args.keep_raw, force=args.force and attempt == 1, workers=args.workers,
+                       run_cms_validate=not args.no_cms_validate)
     medicare.run()
     quality.run()
     sites.run()
@@ -99,7 +101,8 @@ def _run_steps(steps, args, metro, metros) -> None:
             for m in metros:
                 discover.run(m, locate_new=not args.no_locate)
         elif step == "ingest":
-            ingest.run_many(metros, keep_raw=args.keep_raw, force=args.force, workers=args.workers)
+            ingest.run_many(metros, keep_raw=args.keep_raw, force=args.force, workers=args.workers,
+                            run_cms_validate=not args.no_cms_validate)
             ran_ingest = True
         elif step == "medicare":
             medicare.run()

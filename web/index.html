@@ -150,10 +150,19 @@
     </div>
   </dialog>
 
+  <dialog id="qa-dialog" class="card" aria-labelledby="qa-title">
+    <button type="button" class="close" id="qa-close" aria-label="Close">×</button>
+    <div id="qa-body"></div>
+  </dialog>
+
   <footer class="footer">
     <p data-i18n="disclaimer">Prices are what hospitals say they charge or have agreed with insurers. They are not your bill: what you pay depends on your deductible, copay or coinsurance, and doctors may bill separately.</p>
     <p class="meta" id="data-meta"></p>
-    <p><a id="report-general" href="https://github.com/dcreey/healthcare-map/issues/new?template=mistake.yml" target="_blank" rel="noopener" data-i18n="reportGeneral">Spot a mistake? Report it</a></p>
+    <p class="footer-links">
+      <button type="button" class="link-btn" id="qa-link" data-i18n="qaLink">Data quality &amp; coverage</button>
+      <span aria-hidden="true"> · </span>
+      <a id="report-general" href="https://github.com/dcreey/healthcare-map/issues/new?template=mistake.yml" target="_blank" rel="noopener" data-i18n="reportGeneral">Spot a mistake? Report it</a>
+    </p>
   </footer>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.0/maplibre-gl.min.js"></script>

@@ -1,6 +1,6 @@
 # Medical Cost Map — data pipeline
 
-**Live: [medical-costs.usefulailab.org](https://medical-costs.usefulailab.org)** · Part of [Useful AI Lab](https://usefulailab.org/projects/medical-cost-map) · [Report a mistake](https://github.com/dcreey/healthcare-map/issues/new?template=mistake.yml)
+**Live: [medical-costs.usefulailab.org](https://medical-costs.usefulailab.org)** · Part of [Useful AI Lab](https://usefulailab.org/projects/medical-cost-map) · [Data quality & coverage](docs/qa-summary.md) · [Report a mistake](https://github.com/dcreey/healthcare-map/issues/new?template=mistake.yml)
 
 Turns hospital price transparency files into a static, queryable dataset. See `CONTEXT.md` for the product.
 
@@ -18,7 +18,7 @@ mise exec -- uv run pipeline estimate --metro chicago  # storage estimate per st
 
 The website is in `web/` (static; reads the JSON in `data/out/data/`). It's live at https://medical-costs.usefulailab.org (Cloudflare in front of Cloud Run; see `docs/cdn.md`).
 
-Cloud resources (GCS buckets, Cloud Run, service accounts) are managed with Terraform; see [docs/infrastructure.md](docs/infrastructure.md). What we can publish (CPT codes are AMA-copyrighted) is in [docs/data-licensing.md](docs/data-licensing.md).
+Cloud resources (GCS buckets, Cloud Run, service accounts) are managed with Terraform; see [docs/infrastructure.md](docs/infrastructure.md). What we can publish (CPT codes are AMA-copyrighted) is in [docs/data-licensing.md](docs/data-licensing.md). Hospital data-quality findings and coverage metrics are documented in [docs/data-quality.md](docs/data-quality.md) and [docs/qa-summary.md](docs/qa-summary.md).
 
 | Step | What it does | Output |
 | --- | --- | --- |
@@ -48,6 +48,6 @@ Config lives in `config/`:
 - `site_kinds.yaml`: which kinds of site (clinic, emergency department...) make sense for each service or code, so the map only shows relevant ones by default
 - `payers.yaml`: regex rules mapping raw payer/plan names to an insurer and product line
 
-Static output: `data/out/data/` has `index.json` (services), `codes.json` (every priced code), `hospitals.json`, `zip3.json`; `data/out/pack/` holds the prices, packed per 3-digit ZIP prefix into ~64 MB part files (`cpt`, `hcpcs`, `core`) that the browser reads by byte range, plus metadata files (description, category and where each code's slices are); `data/out/manifest/packs.json` lists the files that make up the current build (see `pipeline/pack.py`). The site only fetches hospitals near what's being searched, instead of one nationwide file. Every number is a published price or a median/min/max of published prices. Per-diem rates are counted but excluded from headline statistics.
+Static output: `data/out/data/` has `index.json` (services), `codes.json` (every priced code), `hospitals.json`, `zip3.json`, `qa.json` (nationwide coverage and per-hospital QA flags); `data/out/pack/` holds the prices, packed per 3-digit ZIP prefix into ~64 MB part files (`cpt`, `hcpcs`, `core`) that the browser reads by byte range, plus metadata files (description, category and where each code's slices are); `data/out/manifest/packs.json` lists the files that make up the current build (see `pipeline/pack.py`). The site only fetches hospitals near what's being searched, instead of one nationwide file. Every number is a published price or a median/min/max of published prices. Per-diem rates are counted but excluded from headline statistics.
 
 Set `DATA_ROOT` to move data elsewhere (e.g. a mounted bucket).

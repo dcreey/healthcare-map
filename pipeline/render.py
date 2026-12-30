@@ -8,11 +8,14 @@ including a cloud VM with no desktop: `python -m playwright install --with-deps 
 
 import asyncio
 import os
+import re
 import weakref
 
 ENABLED = os.environ.get("PIPELINE_RENDER", "1") != "0"
 BLOCK_MARKERS = ("just a moment", "access denied", "attention required", "verify you are human", "captcha",
                  "request unsuccessful", "pardon our interruption", "checking your browser", "enable javascript and cookies")
+_JSON_URL = re.compile(r"""https?://[^\s"'<>\\)]+""")
+_JSON_ESC_URL = re.compile(r"""https?:\\/\\/[^\s"'<>)]+""")
 _sems: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
 
 
@@ -20,9 +23,15 @@ def available() -> bool:
     if not ENABLED:
         return False
     try:
+        from pathlib import Path
+        from playwright.sync_api import sync_playwright  # noqa: F401
         import playwright.async_api  # noqa: F401
-        return True
-    except ImportError:
+        # Verify at least one Chromium binary is installed in Playwright's cache.
+        cache = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", Path.home() / "Library/Caches/ms-playwright"))
+        if not cache.exists():
+            cache = Path.home() / ".cache/ms-playwright"
+        return any(cache.glob("chromium*"))
+    except Exception:
         return False
 
 
@@ -36,22 +45,38 @@ async def render(url: str, settle: float = 3.0, timeout: float = 30.0) -> tuple[
         _sems[loop] = sem
     async with sem:
         requested: list[str] = []
+        response_tasks: list[asyncio.Task] = []
         try:
             async with async_playwright() as p:
                 browser = await p.chromium.launch(headless=True)
                 try:
                     page = await browser.new_page()
                     page.on("request", lambda r: requested.append(r.url))
+
+                    async def _sniff_json(resp):
+                        try:
+                            if "json" in (resp.headers.get("content-type") or "").lower():
+                                txt = await resp.text()
+                                for m in _JSON_URL.findall(txt):
+                                    requested.append(m)
+                                for m in _JSON_ESC_URL.findall(txt):
+                                    requested.append(m.replace("\\/", "/"))
+                        except Exception:
+                            pass
+
+                    page.on("response", lambda resp: response_tasks.append(asyncio.create_task(_sniff_json(resp))))
                     resp = await page.goto(url, wait_until="domcontentloaded", timeout=timeout * 1000)
                     try:
                         await page.wait_for_load_state("networkidle", timeout=settle * 1000 + 5000)
                     except Exception:
                         pass
                     await asyncio.sleep(settle)
+                    if response_tasks:
+                        await asyncio.gather(*response_tasks, return_exceptions=True)
                     html = await page.content()
                     status = resp.status if resp else 0
                     blocked = status in (401, 403, 429, 503) or any(m in html[:6000].lower() for m in BLOCK_MARKERS)
-                    return html, page.url, requested, blocked
+                    return html, page.url, list(dict.fromkeys(requested)), blocked
                 finally:
                     await browser.close()
         except Exception:

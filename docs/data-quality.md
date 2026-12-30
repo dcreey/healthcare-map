@@ -5,37 +5,40 @@ is wrong in them, how we found it, how much it affects us, and what the pipeline
 updated**: every new kind of error goes in as a new entry (next free `DQ-nn`), and the review process at the
 bottom says how to find them cheaply.
 
-Last updated: 2026-10-16. Scale figures are from the 2026-10-15 build (345 hospitals, about 407M parsed rate rows).
+Last updated: 2026-12-30. Live nationwide scorecard and per-state coverage are auto-generated in [docs/qa-summary.md](qa-summary.md) on every `pipeline qa` run and published to the site at `data/qa.json`.
 
 Status key: **handled** = the build deals with it. **written** = the rule is in the code but has not run on a full
 build yet. **open** = known, not yet dealt with. **source** = an error we can only report, not correct.
 
 | ID | What is wrong | Where | Status |
 |---|---|---|---|
-| [DQ-01](#dq-01) | Cash price column just repeats the list price | 38 hospitals (Pana, Vista East, ...) | handled |
+| [DQ-01](#dq-01) | Cash price column just repeats the list price | 344+ hospitals nationwide (Pana, Vista East, ...) | handled |
 | [DQ-02](#dq-02) | Doctor's (professional) row is the only "hospital" rate | Pana, and 9% of popular-code groups | handled |
 | [DQ-03](#dq-03) | Facility and professional rows blended in one price | whole data set, all codes | handled |
-| [DQ-04](#dq-04) | Rows with no billing class; doctor/hospital split only in the description | about a third of rows; Wyandot | open |
-| [DQ-05](#dq-05) | `999999999` "no data" placeholder in amount columns | Evanston (9,134 public-code rows), Wyandot (48,790) | built, checked by qa |
-| [DQ-06](#dq-06) | Medicare multipliers or fractions in the dollar column | 165 hospitals, 1.47M public-code rows (Ohio State, Methodist Northlake, Magruder, ...) | built, checked by qa |
-| [DQ-07](#dq-07) | Absurd dollar rates (hundreds of times the list price) | 61 hospitals, 22,790 rows (Mercy 6,194; Cleveland Clinic, Methodist Northlake, ...) | built, checked by qa |
-| [DQ-08](#dq-08) | Cash price only as a "Self Pay" payer row, no cash column | MacNeal (11 hospitals have Self Pay rows) | handled |
+| [DQ-04](#dq-04) | Rows with no billing class; doctor/hospital split only in the description or notes | about a third of rows; Wyandot, URMC (`| professional` in notes) | open |
+| [DQ-05](#dq-05) | `999999999` or `$0.01` placeholder amounts in `median_amount`, or `>100×` gross medians | Evanston, Wyandot, Baystate (`$0.01`), Trinity Grand Haven (`$51,937` on `$108` visit) | handled (`IMPLAUSIBLE_MEDIAN`) |
+| [DQ-06](#dq-06) | Medicare multipliers, DRG weights, or fractions in the dollar column (incl. `gross IS NULL`) | 1,500+ hospitals nationwide (Ohio State, Trinity Health, DMC/Tenet, Brookdale, ...) | handled (`IMPLAUSIBLE_DOLLAR`) |
+| [DQ-07](#dq-07) | Absurd dollar rates (over 100× the list price, or ≥$1M on a CPT code) | 80+ hospitals (Mercy, Heywood `$2,468` on `$22` venipuncture, Hackensack, ...) | handled (`IMPLAUSIBLE_DOLLAR`) |
+| [DQ-08](#dq-08) | Cash price only as a "Self Pay" payer row, no cash column | MacNeal and others | handled |
 | [DQ-09](#dq-09) | Plan with no payer name | Northwest Health Porter (18,699 rows, plan "NODE ChampVA") | open |
 | [DQ-10](#dq-10) | The same code listed twice with wildly different prices | Wyandot (`PR` vs `PBB` rows) | source |
 | [DQ-11](#dq-11) | Duplicate rows | Vista East (x3), Evanston (x2), most files | handled |
 | [DQ-12](#dq-12) | Cash price above list price | 16 hospitals, 66,949 rows | open |
 | [DQ-13](#dq-13) | Dollar rate more than 5x the list price | 162 hospitals, 1.09M rows | open |
-| [DQ-14](#dq-14) | Percent-of-charges rates with no dollar amount | about 1.8M rows | open |
+| [DQ-14](#dq-14) | Percent-of-charges rates with no dollar amount | millions of rows nationwide | open |
 | [DQ-15](#dq-15) | Header lists places that are not hospitals, other states, repeated names | Blessing, St. John's, UH, ... | handled |
 | [DQ-16](#dq-16) | Wrong address or ZIP in the file header | Valley West, Alton, Aurora Kenosha, Proctor, Springfield | handled |
-| [DQ-17](#dq-17) | Files that fail to download or parse | Silver Cross (403), Saint Anthony (layout), Marianjoy (hung) | open |
-| [DQ-18](#dq-18) | Encoding and format variants | Ohio State (not UTF-8), `code \| 1` headers, zipped CSV | handled |
+| [DQ-17](#dq-17) | Files that fail to download or parse | PARA 403s, Akamai/Radware bot walls, Hudson 429s, non-standard CSVs | open (flagged on site) |
+| [DQ-18](#dq-18) | Encoding and format variants | Ohio State (not UTF-8), `code | 1` headers, zipped CSV, CSV fallback | handled |
 | [DQ-19](#dq-19) | HTML entities in the hospital's own wording | `D&amp;C` | handled |
 | [DQ-20](#dq-20) | `setting` ("inpatient", "outpatient", "both") used loosely | 19% of rows say "both" | handled |
-| [DQ-21](#dq-21) | One code on several chargemaster lines with different prices, blended into one | 214 hospitals; 18% of groups on popular codes | mitigated (pooled range shown) |
-| [DQ-22](#dq-22) | Encounter-level or case rates listed against a single item code | 51 hospitals off by 2+ anchor codes (OSF Saint Francis, Mount Carmel East/Saint Ann's, Anderson, ...) | open |
-| [DQ-23](#dq-23) | List price missing on most rows | 81 hospitals (OSF, SSM St. Mary's, UChicago Medicine AdventHealth, ...) | open |
-| [DQ-24](#dq-24) | Hospitals with no price file found | 62 of 345 hospitals (57 never matched, 5 failing to download) | open |
+| [DQ-21](#dq-21) | One code on several chargemaster lines with different prices, blended into one | 214+ hospitals | mitigated (pooled range shown) |
+| [DQ-22](#dq-22) | Encounter-level or case rates listed against a single item code | ~700 hospitals flagged on 2+ anchors or ≥20× on one | open (flagged on site) |
+| [DQ-23](#dq-23) | List price missing on most rows | ~640 hospitals nationwide | open (flagged on site) |
+| [DQ-24](#dq-24) | Hospitals with no price file found | ~870 of ~4,600 hospitals nationwide (see [qa-summary.md](qa-summary.md)) | open |
+| [DQ-25](#dq-25) | Percentages (`53.56`, `100`) and DRG weights (`0.65`, `0.78`) in `negotiated_dollar` | Elmore, Dorminy, Jasper Memorial, Aurelia Osborn Fox, SUNY Downstate, Trinity Health | handled (`IMPLAUSIBLE_DOLLAR`) |
+| [DQ-26](#dq-26) | 5-digit CPT/HCPCS codes in `DRG` columns truncated to 3-digit `MS-DRG`s | Otto Kaiser (`87118` → `MS-DRG 871`), Memorial (`450235`), and others | handled (`RATES_SQL`) |
+| [DQ-27](#dq-27) | Non-MRF `.model.json` matched, `modifiers='NULL'/'NA'` QA drift, CPTs labeled `CDM` | UNC Health ×5 (`.model.json`), KU Health ×4 + Straith (`NULL`/`NA`), Exceptional ×5 (`CDM`) | handled / open |
 
 ## DQ-01
 **Cash price column repeats the list price.** `standard_charge | discounted_cash` equals `standard_charge | gross` on
@@ -262,6 +265,22 @@ property, and DoltHub's 2021 chargemaster URLs. Still missing in California: 41 
 (Cottage, PIH, Enloe, Torrance Memorial, Contra Costa; the sites share one access-denied front end).
 Status: open.
 
+## DQ-25
+**Percentages and DRG weights in `negotiated_dollar`, including when `gross` is missing.** Found in the 50-state hand audit (2026-12-30):
+- *Percentages in the dollar column:* Jasper Memorial (`111303`) puts `53.56` and `62.4` in `negotiated_dollar` with `methodology = 'percent of total billed charges'` and `negotiated_percentage = NULL` against a `$1,346.50` CT scan (`CPT 70486`). Elmore Community (`010097`) and Dorminy (`110073`) put `95` or `100` in `negotiated_dollar` on `MS-DRG 871` with notes `"100% OF MEDICARE DRG"` — hiding a valid `$16,060.80` `median_amount`. Aurelia Osborn Fox (`330085`) lists `$31.01` on a `$32,673` `MS-DRG 871`.
+- *Multipliers when `gross IS NULL`:* Trinity Health (`160069` MercyOne Dubuque, `150076` St Joseph Plymouth) and DMC/Tenet Michigan (`230104` Harper University, `230277` Huron Valley-Sinai) omit `gross` while placing `$0.22–$9.72` multipliers or DRG weights in `negotiated_dollar` alongside `$11,000–$39,000` `cash`/`max` charges. The original `IMPLAUSIBLE_DOLLAR` only checked `gross`, letting ~1.89M rows across 347 flagged hospitals slip through.
+Handling: `IMPLAUSIBLE_DOLLAR` in `pipeline/build.py` now compares `< $10` rates against `coalesce(gross, cash)` (and `< $5` against `max >= $500` when both are null), rejects `<= $100` percentages on non-HCPCS `percent of total billed charges` rows where `negotiated_percentage IS NULL` and list/cash > `15×`, rejects all inpatient `MS-DRG`/`APR-DRG` rates `<= $100`, and lowers the `> 100× gross` cap to `$2,000` on non-HCPCS rows with `gross >= $10` (catching `$2,468` on `$22` venipunctures without touching `$0.01`/`$1.00` placeholder list prices). `IMPLAUSIBLE_MEDIAN` applies parallel guards to `median_amount` (`<= $0.05` placeholders like Baystate's `$0.01`, DRGs `<= $100`, and non-HCPCS `> 100× gross` medians like Trinity Grand Haven's `$51,936.78` on `$108` CPT 99213).
+
+## DQ-26
+**5-digit CPT/HCPCS codes in `DRG` columns truncated to 3-digit `MS-DRG`s.** Found in the 50-state hand audit (2026-12-30): Otto Kaiser Memorial (`451364`), Memorial Hospital (`450235`), and several other hospitals place 5-digit CPT/HCPCS codes (e.g., `87118`, `A4649`, `82525`) inside a column labeled `DRG`. `RATES_SQL` previously ran `regexp_extract(raw_code, '([0-9]{1,3})', 1)`, silently truncating `87118` (a $49 microbiology culture) to `MS-DRG 871` (sepsis, ~$15,000).
+Handling: `RATES_SQL` now requires `regexp_full_match(t.raw_code, '^\D*[0-9]{1,3}\D*$')` before normalizing an `MS-DRG` code; longer numeric strings are left intact and rejected by `WELL_FORMED_CODE`.
+
+## DQ-27
+**Discovery and QA-filter edge cases.** Found in the 50-state hand audit (2026-12-30):
+- *Adobe AEM `.model.json` matched as MRF:* 5 UNC Health hospitals (`340041`, `340060`, `340061`, `340114`, `341311`) matched `standard-charges.model.json`. Fixed by adding `\.model\.json` to `_WEB_APP_DATA` in `pipeline/discover.py`.
+- *`modifiers = 'NULL'` / `'NA'` drift:* University of Kansas Health System (`170040`, `170049`, `170109`, `170191`) writes literal `'NULL'` and Straith (`230071`) writes `'NA'` in `modifiers`. `build.py` already treated them as unmodified, but `qa.py` still filtered `modifiers = ''`, causing 5 false `ZERO_ROWS` flags. Fixed by sharing `build.UNMODIFIED_SQL`.
+- *CPTs labeled as `CDM`:* 5 Exceptional Community Hospitals (`030152`, `030154`, `030155`, `030196`, `370247`) label 2,415 CPT/HCPCS codes as `code_type = 'CDM'`. Left as `ZERO_ROWS` (source error) rather than guessing `CDM` vs `CPT`.
+
 ## Verification log
 Dated checks of our numbers against the hospitals' own files. Add a line whenever a file is checked by hand.
 
@@ -274,6 +293,7 @@ Dated checks of our numbers against the hospitals' own files. Add a line wheneve
 | 2026-10-16 | Ohio State (CSV, 497 MB), CPT 70486 | Multipliers read as dollars (DQ-06). |
 | 2026-10-16 | Mercy (CSV, 1.87M lines), CPT 0076T | Source error copied (DQ-07). |
 | 2026-10-16 | Northwestern Memorial (JSON, 5.0 GB, 118,403 items), CPT 27447, 70486, 45378, 99283, MS-DRG 807 | List and cash match to the cent on all items. Insurer medians match within 1% where one line exists (27447: $19,972 raw vs $19,971.68; 70486: $1,862 vs $1,861.50; 807: $9,328 vs $9,391). Two-line codes are blended (DQ-21). Out-of-network lines are 100% of list price, which is what a non-contracted plan sees; they are excluded from the typical rate. CPT 59400 not in the file. |
+| 2026-12-30 | Full 50-state QA audit (5,404 NEW flags across 13 checks): Otto Kaiser (`451364`), Baystate Franklin (`220016`), Elmore (`010097`), Dorminy (`110073`), Jasper Memorial (`111303`), MercyOne Dubuque (`160069`), Harper University (`230104`), Trinity Grand Haven (`230174`), Heywood (`220095`), KU Health (`170040`–`170191`), UNC Health (`340041`–`341311`), `prostate-removal#0` | Found and fixed DQ-25 (null-gross multipliers, percentages/DRG weights in `negotiated_dollar`, `$0.01` & `>100×` `median_amount`), DQ-26 (5-digit CPTs truncated to 3-digit MS-DRGs), and DQ-27 (`.model.json` + `modifiers='NULL'/'NA'` QA sync). Verified `prostate-removal#0` median shift ($11,836 → $7,082) was expected expansion from 6 states (CA-heavy) to all 50 states. Remaining reviewed source/blocked flags recorded in `config/qa_known.yaml` and surfaced in `docs/qa-summary.md` + `data/qa.json`. |
 
 The Northwestern file is kept at `data/raw/northwestern/` (git-ignored) with the extracted rows in `spotcheck_raw_rows.json`.
 

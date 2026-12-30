@@ -161,13 +161,21 @@ def wikidata_places() -> list[dict]:
 
 
 def dolthub_places(state: str) -> list[dict]:
-    """DoltHub's community hospital price table: each hospital's price-file address as of 2021 (stale as a file, but the
-    site it sits on is usually still the hospital's or its system's)."""
+    """DoltHub's community hospital price tables (master 2021 + v3): each hospital's site and price-file link."""
     def fetch():
+        rows = []
         r = httpx.get("https://www.dolthub.com/api/v1alpha1/dolthub/hospital-price-transparency/master", timeout=60,
                       params={"q": f"select name, url, city from hospitals where state = '{state}'"})
         r.raise_for_status()
-        return r.json()["rows"]
+        rows.extend(r.json()["rows"])
+        try:
+            r3 = httpx.get("https://www.dolthub.com/api/v1alpha1/dolthub/hospital-price-transparency-v3/main", timeout=60,
+                           params={"q": f"select name, homepage_url as url, city from hospitals where state = '{state}' and homepage_url is not null"})
+            if r3.status_code == 200:
+                rows.extend(r3.json().get("rows", []))
+        except httpx.HTTPError:
+            pass
+        return rows
     return _cached(f"dolthub_{state}.json", fetch)
 
 

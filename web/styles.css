@@ -271,3 +271,22 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .ai-see summary { cursor: pointer; color: var(--accent); font-size: 13px; margin: 4px 0; }
 .ai-see pre { max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 4px 0 0; }
 .offscreen { position: fixed; left: -9999px; top: 0; opacity: 0; }
+
+/* Data quality & coverage dialog + per-hospital QA notice */
+.footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.footer-links .link-btn { font-size: inherit; }
+#qa-body { padding: 20px 20px 16px; overflow-y: auto; max-height: 88vh; }
+#qa-body h2 { margin: 0 32px 4px 0; font-size: 20px; }
+#qa-body h3 { margin: 14px 0 6px; font-size: 15px; }
+.qa-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 10px 0 12px; }
+.qa-stat { background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; }
+.qa-stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.qa-stat span { font-size: 12px; color: var(--muted); }
+.qa-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 10px; }
+.qa-table th, .qa-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.qa-table td.num, .qa-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qa-notice { font-size: 13px; background: var(--bg); border-left: 3px solid var(--mid); border-radius: 0 8px 8px 0; padding: 8px 12px; margin: 10px 0; }
+.qa-notice strong { display: block; margin-bottom: 2px; }
+.qa-notice ul { margin: 4px 0 4px 18px; padding: 0; }
+.qa-notice li { margin: 2px 0; }
+.qa-notice .link-btn { font-size: 12px; }

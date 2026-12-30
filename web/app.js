@@ -132,6 +132,50 @@ const STRINGS = {
     siteGuess: "We worked out what kind of place this is from its name, so it may be labelled wrongly.",
     reportMistake: "Report a mistake",
     reportGeneral: "Spot a mistake? Report it",
+    qaLink: "Data quality & coverage",
+    qa: {
+      title: "Data quality & coverage",
+      intro: "Hospitals publish their own price transparency files with minimal federal validation. Our automated QA checks every file on every build, filters obvious source-file corruption, and flags unusual files here so you know what you're looking at.",
+      updated: (d) => `Last checked ${d}.`,
+      statCovered: (pct) => `Hospitals with prices (${pct}%)`,
+      statCleaned: "Corrupted rows filtered out",
+      statMissing: "Missing or blocked files",
+      checksHeading: "What our automated checks found",
+      colCheck: "Check", colHospitals: "Hospitals", colStatus: "Handling",
+      handled: "Auto-cleaned", flagged: "Flagged",
+      statesToggle: "Coverage by state",
+      colState: "State", colCovered: "With prices", colMissing: "Missing",
+      docsText: "Full issue register, hand-audit log, and open-source pipeline code:",
+      docsRegister: "Data quality register (GitHub)",
+      docsSummary: "Full QA summary (GitHub)",
+      unavailable: "Quality summary is not available for this build yet.",
+      cardHeading: "Data quality note for this hospital's file",
+      cardMore: "See nationwide data quality & coverage",
+      flagNotes: {
+        ANCHOR_OUTLIER: "Some prices in this hospital's file are unusually far from nearby hospitals — its file may list whole-visit rates on individual codes or unusual fee schedules. Double-check with the hospital.",
+        SPREAD_OUTLIER: "Some benchmark codes in this hospital's file show an unusually wide spread between plans (top rates more than 50× the typical rate).",
+        NO_LIST_PRICE: "This hospital's file omits standard list prices on more than half of rows, so some automated checks could not run.",
+        STALE_DATA: "This hospital's latest price file could not be downloaded; prices shown are from an earlier copy.",
+        ZERO_ROWS: "A price file was found, but it was blocked, unreadable, or contained no standard public billing codes.",
+        NO_SOURCE: "We could not find a working price file for this hospital yet.",
+      },
+      checkNames: {
+        RULE_MULTIPLIER: "Multipliers, DRG weights, or percentages entered in the dollar column",
+        RULE_ABSURD: "Dollar rates >100× list price or ≥$1M on a CPT code",
+        RULE_SENTINEL: "99999999+ placeholder medians",
+        RULE_NOTHING_PRICED: "Rows with no usable dollar rate after filtering",
+        CASH_IS_LIST: "Cash column repeats list price (shown as list price only)",
+        NO_LIST_PRICE: "List price missing on >50% of rows",
+        ANCHOR_OUTLIER: "Benchmark prices ≥5× from state peers on 2+ codes",
+        SPREAD_OUTLIER: "Top insurer rate >50× typical rate on a benchmark code",
+        STALE_DATA: "Using earlier copy after download failure",
+        FALLBACK_USED: "Read alternate file format after primary failed",
+        CMS_SCHEMA_INVALID: "Failed CMS's official schema validator",
+        ZERO_ROWS: "Price file unreadable, blocked, or no public billing codes",
+        NO_SOURCE: "No price file found yet",
+        NEEDS_MANUAL_FILE: "Missing or blocked file needing a manual link",
+      },
+    },
     sitePriceCaveat: "These are the hospital file's prices. A clinic or other site may bill differently.",
     dataMetaSites: (n) => ` Plus ${n} other places those files cover.`,
     combinedTitle: "Hospital fee + doctor's fee",
@@ -342,6 +386,50 @@ const STRINGS = {
     siteGuess: "Deducimos qué tipo de lugar es por su nombre, así que puede estar mal clasificado.",
     reportMistake: "Informar de un error",
     reportGeneral: "¿Ve un error? Infórmenos",
+    qaLink: "Calidad y cobertura de datos",
+    qa: {
+      title: "Calidad y cobertura de datos",
+      intro: "Los hospitales publican sus propios archivos de transparencia de precios con muy poca validación federal. Nuestro control automatizado revisa cada archivo en cada actualización, filtra errores obvios de origen y marca archivos inusuales para que sepa qué está viendo.",
+      updated: (d) => `Última revisión: ${d}.`,
+      statCovered: (pct) => `Hospitales con precios (${pct}%)`,
+      statCleaned: "Filas corruptas filtradas",
+      statMissing: "Archivos faltantes o bloqueados",
+      checksHeading: "Lo que encontraron nuestras revisiones",
+      colCheck: "Revisión", colHospitals: "Hospitales", colStatus: "Tratamiento",
+      handled: "Corregido", flagged: "Marcado",
+      statesToggle: "Cobertura por estado",
+      colState: "Estado", colCovered: "Con precios", colMissing: "Faltantes",
+      docsText: "Registro completo de problemas, auditoría manual y código abierto:",
+      docsRegister: "Registro de calidad de datos (GitHub)",
+      docsSummary: "Resumen completo de QA (GitHub)",
+      unavailable: "El resumen de calidad aún no está disponible para esta versión.",
+      cardHeading: "Nota de calidad de datos del archivo de este hospital",
+      cardMore: "Ver calidad y cobertura nacional",
+      flagNotes: {
+        ANCHOR_OUTLIER: "Algunos precios en el archivo de este hospital están muy lejos de hospitales cercanos; puede listar tarifas de visita completa en códigos individuales o tablas inusuales. Confirme con el hospital.",
+        SPREAD_OUTLIER: "Algunos códigos de referencia en el archivo de este hospital muestran una diferencia inusualmente amplia entre planes (tarifas máximas más de 50× la típica).",
+        NO_LIST_PRICE: "El archivo de este hospital omite el precio de lista en más de la mitad de las filas, por lo que algunas comprobaciones automáticas no pudieron ejecutarse.",
+        STALE_DATA: "No se pudo descargar el archivo más reciente de este hospital; los precios mostrados son de una copia anterior.",
+        ZERO_ROWS: "Se encontró un archivo de precios, pero estaba bloqueado, no se pudo leer o no contenía códigos públicos estándar.",
+        NO_SOURCE: "Todavía no encontramos un archivo de precios funcional para este hospital.",
+      },
+      checkNames: {
+        RULE_MULTIPLIER: "Multiplicadores, pesos DRG o porcentajes en la columna de dólares",
+        RULE_ABSURD: "Tarifas >100× el precio de lista o ≥$1M en un código CPT",
+        RULE_SENTINEL: "Medianas marcador 99999999+",
+        RULE_NOTHING_PRICED: "Filas sin tarifa útil tras filtrar",
+        CASH_IS_LIST: "La columna de efectivo repite el precio de lista (solo se muestra lista)",
+        NO_LIST_PRICE: "Falta el precio de lista en >50% de las filas",
+        ANCHOR_OUTLIER: "Precios de referencia ≥5× respecto al estado en 2+ códigos",
+        SPREAD_OUTLIER: "Tarifa máxima >50× la tarifa típica en un código de referencia",
+        STALE_DATA: "Usando copia anterior tras fallo de descarga",
+        FALLBACK_USED: "Se leyó el formato alternativo tras fallar el principal",
+        CMS_SCHEMA_INVALID: "No pasó el validador oficial de esquema de CMS",
+        ZERO_ROWS: "Archivo ilegible, bloqueado o sin códigos públicos",
+        NO_SOURCE: "Aún sin archivo de precios encontrado",
+        NEEDS_MANUAL_FILE: "Archivo faltante o bloqueado que requiere enlace manual",
+      },
+    },
     sitePriceCaveat: "Estos son los precios del archivo del hospital. Una clínica u otro sitio puede facturar distinto.",
     dataMetaSites: (n) => ` Más otros ${n} lugares que esos archivos cubren.`,
     combinedTitle: "Tarifa del hospital + tarifa del médico",
@@ -876,10 +964,12 @@ function haversineMiles(a, b) {
 // --- loading -------------------------------------------------------------------------
 
 async function init() {
-  const [index, hospitals, meta, zip3, manifest] = await Promise.all([
+  const [index, hospitals, meta, zip3, manifest, qa] = await Promise.all([
     getJSON("index.json"), getJSON("hospitals.json"), getJSON("meta.json"), getJSON("zip3.json"),
     fetchJSON("manifest/packs.json", { cache: "no-cache" }),
+    getJSON("qa.json").catch(() => null),
   ]);
+  state.qa = qa;
   state.packs = manifest.packs;
   state.services = index.services.filter((s) => s.reviewed);
   state.hospitals = expandSites(hospitals.filter((h) => h.lat != null));
@@ -1457,6 +1547,97 @@ function openFaq(section) {
   box.open = section === "sites";
   $("faq").showModal();
   if (section === "sites") box.scrollIntoView({ block: "start" });
+}
+
+const QA_DOCS_URL = "https://github.com/dcreey/healthcare-map/blob/main/docs/data-quality.md";
+const QA_SUMMARY_URL = "https://github.com/dcreey/healthcare-map/blob/main/docs/qa-summary.md";
+
+/** Hospital-level QA flags to surface inside the hospital detail card (cash_is_list already has its own inline note). */
+function hospitalQaFlags(ccn, qa = state.qa) {
+  return (qa?.hospitals?.[ccn] || []).filter((f) => f !== "CASH_IS_LIST");
+}
+
+function openQa() {
+  const Q = STRINGS[state.lang].qa, body = $("qa-body"), qa = state.qa;
+  const num = (n) => Number(n || 0).toLocaleString(state.lang === "es" ? "es-US" : "en-US");
+  body.innerHTML = "";
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  const h2 = el("h2", null, Q.title);
+  h2.id = "qa-title";
+  body.append(h2, el("p", "addr", Q.intro));
+  if (!qa) {
+    body.append(el("p", "source", Q.unavailable));
+  } else {
+    const t = qa.totals || {};
+    const pct = t.hospitals ? (100 * t.with_prices / t.hospitals).toFixed(1) : "0.0";
+    const cleaned = (t.rows_cleaned?.multiplier || 0) + (t.rows_cleaned?.absurd || 0) + (t.rows_cleaned?.sentinel || 0);
+    if (qa.updated) body.append(el("p", "source", Q.updated(date(qa.updated))));
+    const stats = el("div", "qa-stats");
+    for (const [val, lbl] of [
+      [`${num(t.with_prices)} / ${num(t.hospitals)}`, Q.statCovered(pct)],
+      [num(cleaned), Q.statCleaned],
+      [num((t.no_source || 0) + (t.zero_rows || 0)), Q.statMissing],
+    ]) {
+      const card = el("div", "qa-stat");
+      card.append(el("b", null, val), el("span", null, lbl));
+      stats.append(card);
+    }
+    body.append(stats);
+
+    const checks = Object.entries(qa.checks || {}).filter(([k]) => k !== "NEEDS_MANUAL_FILE");
+    if (checks.length) {
+      body.append(el("h3", null, Q.checksHeading));
+      const tbl = el("table", "qa-table");
+      tbl.innerHTML = `<thead><tr><th></th><th class="num"></th><th></th></tr></thead><tbody></tbody>`;
+      const ths = tbl.querySelectorAll("th");
+      ths[0].textContent = Q.colCheck; ths[1].textContent = Q.colHospitals; ths[2].textContent = Q.colStatus;
+      const tb = tbl.querySelector("tbody");
+      for (const [code, info] of checks) {
+        const tr = document.createElement("tr");
+        const td0 = el("td", null, Q.checkNames[code] || code);
+        if (info.dq) {
+          td0.append(" ", Object.assign(document.createElement("a"), {
+            href: `${QA_DOCS_URL}#${info.dq.toLowerCase()}`, target: "_blank", rel: "noopener", textContent: `(${info.dq})`,
+          }));
+        }
+        tr.append(td0, el("td", "num", num(info.count)), el("td", null, info.handled ? Q.handled : Q.flagged));
+        tb.append(tr);
+      }
+      body.append(tbl);
+    }
+
+    const states = Object.entries(qa.by_state || {});
+    if (states.length) {
+      const det = el("details", "faq-sites");
+      det.append(el("summary", null, Q.statesToggle));
+      const tbl = el("table", "qa-table");
+      tbl.innerHTML = `<thead><tr><th></th><th class="num"></th><th class="num"></th></tr></thead><tbody></tbody>`;
+      const ths = tbl.querySelectorAll("th");
+      ths[0].textContent = Q.colState; ths[1].textContent = Q.colCovered; ths[2].textContent = Q.colMissing;
+      const tb = tbl.querySelector("tbody");
+      for (const [st, [tot, cov, miss]] of states) {
+        const tr = document.createElement("tr");
+        const spct = tot ? Math.round(100 * cov / tot) : 0;
+        tr.append(el("td", null, STATE_NAMES[st] || st), el("td", "num", `${num(cov)} / ${num(tot)} (${spct}%)`), el("td", "num", num(miss)));
+        tb.append(tr);
+      }
+      det.append(tbl);
+      body.append(det);
+    }
+  }
+  const links = el("p", "source", Q.docsText + " ");
+  links.append(
+    Object.assign(document.createElement("a"), { href: QA_SUMMARY_URL, target: "_blank", rel: "noopener", textContent: Q.docsSummary }),
+    " · ",
+    Object.assign(document.createElement("a"), { href: QA_DOCS_URL, target: "_blank", rel: "noopener", textContent: Q.docsRegister }),
+  );
+  body.append(links);
+  $("qa-dialog").showModal();
 }
 
 // --- insurance filter ------------------------------------------------------------------
@@ -2373,6 +2554,24 @@ function openCard(ccn) {
     body.append(note);
   }
   if (item.notes) body.append(el("div", "note", item.notes));
+  const qaFlags = hospitalQaFlags(pid);
+  if (qaFlags.length) {
+    const Q = S.qa;
+    const box = el("div", "qa-notice");
+    box.append(el("strong", null, Q.cardHeading));
+    const ul = document.createElement("ul");
+    for (const f of qaFlags) {
+      if (Q.flagNotes[f]) ul.append(el("li", null, Q.flagNotes[f]));
+    }
+    if (ul.children.length) {
+      box.append(ul);
+      const more = el("button", "link-btn", Q.cardMore);
+      more.type = "button";
+      more.addEventListener("click", () => { closeCard(); openQa(); });
+      box.append(more);
+      body.append(box);
+    }
+  }
   body.append(el("div", "note", S.notYourBill));
   if (parts.some((p) => p.rec)) body.append(aiBox(aiCardView(h, parts)));
   const src = el("p", "source", S.source(date(first?.rec.source_date || h.source_date)) + " ");
@@ -3035,6 +3234,9 @@ function bindUI() {
   $("faq-link").addEventListener("click", openFaq);
   $("faq-close").addEventListener("click", () => $("faq").close());
   $("faq").addEventListener("click", (e) => { if (e.target === $("faq")) $("faq").close(); });
+  $("qa-link")?.addEventListener("click", openQa);
+  $("qa-close")?.addEventListener("click", () => $("qa-dialog").close());
+  $("qa-dialog")?.addEventListener("click", (e) => { if (e.target === $("qa-dialog")) $("qa-dialog").close(); });
 }
 
 if (typeof document !== "undefined") {
@@ -3047,5 +3249,6 @@ if (typeof document !== "undefined") {
   module.exports = {
     STRINGS, AI_CHATS, AI_URL_MAX, AI_TEXT_MAX, aiMoney, aiTable, aiText, aiLinks,
     STATE_NAMES, DEFAULT_VIEW, defaultView, searchableStates, stateNames, zipToState, stateForZip, isOutOfCoverage,
+    hospitalQaFlags,
   };
 }

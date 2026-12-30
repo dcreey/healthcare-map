@@ -35,15 +35,32 @@ NAME_THRESHOLD = 92
 STREET_THRESHOLD = 80
 
 _STOPWORDS = {
-    "the", "of", "inc", "llc", "dba", "hospital", "hospitals", "medical", "center", "centre",
-    "campus", "and", "a", "an", "at", "health", "healthcare", "system",
+    "the", "of", "inc", "llc", "dba", "hospital", "hospitals", "hosp", "hospi", "medical", "med", "center", "centre",
+    "ctr", "campus", "and", "a", "an", "at", "health", "healthcare", "system",
 }
 _STREET_ABBR = {
     "street": "st", "avenue": "ave", "av": "ave", "road": "rd", "drive": "dr", "boulevard": "blvd",
-    "parkway": "pkwy", "highway": "hwy", "lane": "ln", "court": "ct", "place": "pl",
+    "parkway": "pkwy", "prkw": "pkwy", "prkwy": "pkwy", "pkway": "pkwy",
+    "highway": "hwy", "freeway": "fwy", "expressway": "expy", "route": "rte", "rt": "rte",
+    "lane": "ln", "court": "ct", "place": "pl", "township": "twp", "twnshp": "twp",
     "north": "n", "south": "s", "east": "e", "west": "w", "one": "1",
     "northeast": "ne", "northwest": "nw", "southeast": "se", "southwest": "sw", "circle": "cir", "trail": "trl",
     "terrace": "ter", "suite": "ste", "building": "bldg", "medical": "med", "center": "ctr",
+    "first": "1st", "second": "2nd", "third": "3rd", "fourth": "4th", "fifth": "5th",
+    "sixth": "6th", "seventh": "7th", "eighth": "8th", "ninth": "9th", "tenth": "10th",
+    "eleventh": "11th", "twelfth": "12th", "thirteenth": "13th", "fourteenth": "14th", "fifteenth": "15th",
+    "sixteenth": "16th", "seventeenth": "17th", "eighteenth": "18th", "nineteenth": "19th", "twentieth": "20th",
+}
+_STREET_SUFFIXES = {"st", "ave", "rd", "dr", "blvd", "pkwy", "hwy", "fwy", "expy", "rte", "ln", "ct", "pl", "cir", "trl", "ter"}
+_SPECIALTY_FACILITY = re.compile(
+    r"\b(?:rehab|rehabilitation|behavioral|psychiatric|psych|post[- ]acute|ambsurg|ambulatory surgery|surgery center|endoscopy)\b",
+    re.I,
+)
+_GENERIC_NAMES = {
+    "good samaritan", "memorial", "methodist", "baptist", "mercy", "presbyterian", "community", "general", "regional",
+    "alliance", "jackson", "holy cross", "saint mary", "saint marys", "saint luke", "saint lukes", "saint joseph",
+    "saint josephs", "saint francis", "saint vincent", "saint anthony", "saint elizabeth", "saint john", "saint johns",
+    "samaritan", "university", "providence", "adventist", "sacred heart", "trinity", "children", "childrens",
 }
 
 
@@ -246,41 +263,128 @@ def normalize_name(name: str) -> str:
     return " ".join(w for w in s.split() if w not in _STOPWORDS)
 
 
+def _strip_street_suffix(street: str) -> str:
+    words = [w for w in street.split() if w not in _STREET_SUFFIXES]
+    return " ".join(words) if words else street
+
+
 def parse_address(addr: str) -> tuple[str, str, str]:
     """Return (house number, normalized street, zip5) from a one-line or CMS street address."""
-    zip5 = (re.findall(r"\b(\d{5})(?:-\d{4})?\b", addr) or [""])[-1]
-    street = addr.split(",")[0].lower()
+    zip5 = (re.findall(r"\b(\d{5})(?:-?\d{4})?\b", addr) or [""])[-1]
+    # Some files prepend a hospital name ("Essentia Health Fargo, 3000 32nd Ave S") or CMS has a PO Box before the street
+    # ("P O BOX 1990, 10 EAST 31ST, KEARNEY NE"): pick the first comma-segment that looks like a street address.
+    segs = [s.strip(" \"'") for s in addr.split(",") if s.strip(" \"'")]
+    street = segs[0] if segs else ""
+    if len(segs) > 1 and (re.match(r"^(?:p\.?\s*o\.?\s*)?box\b", street, re.I) or not re.match(r"^(?:[nsew]\.?\s+)?\d", street, re.I)):
+        for seg in segs[1:]:
+            if re.match(r"^(?:[nsew]\.?\s+)?\d", seg, re.I):
+                street = seg
+                break
+    street = street.lower()
+    # Collapse punctuated compound directionals ("N.E." -> "ne", "S.W." -> "sw") before stripping punctuation.
+    street = re.sub(r"\b([nsew])\.\s*([nsew])\.?\b", r"\1\2", street)
+    # Separate house number glued to directional ("320W 18th St" -> "320 w 18th st").
+    street = re.sub(r"^(\d+)([nsew])\b", r"\1 \2", street)
     street = re.sub(r"[^a-z0-9 ]+", " ", street)
     words = [_STREET_ABBR.get(w, w) for w in street.split()]
-    number = words[0] if words and words[0].isdigit() else ""
-    return number, " ".join(words[1:] if number else words), zip5
+    # Handle leading directional before house number ("W 800 Fifth Avenue" -> number="800", street="w 5th ave").
+    if len(words) >= 2 and words[0] in ("n", "s", "e", "w") and words[1].isdigit():
+        number = words[1]
+        words = [words[0], *words[2:]]
+    elif words and words[0].isdigit():
+        number = words[0]
+        words = words[1:]
+    else:
+        number = ""
+    return number, " ".join(words), zip5
+
+
+def _probe_states(probe: dict) -> set[str]:
+    states: set[str] = set()
+    if probe.get("license_state"):
+        st = probe["license_state"].strip().upper()
+        if len(st) == 2:
+            states.add(st)
+    for a in probe.get("addresses") or []:
+        for m in re.findall(r"(?:,|\s)([A-Z]{2})\s+\d{4,9}\b", a):
+            states.add(m)
+    return states
+
+
+def _specialty_mismatch(probe_names: list[str], h_norm_name: str) -> bool:
+    """True when the file clearly names a rehab/behavioral/specialty/ASC facility, but the CMS hospital does not."""
+    if not probe_names or _SPECIALTY_FACILITY.search(h_norm_name):
+        return False
+    primary = [n for n in probe_names[:2] if n]
+    return bool(primary) and all(_SPECIALTY_FACILITY.search(n) for n in primary)
 
 
 def match_mrf(probe: dict, hospitals: list[dict]) -> list[tuple[str, str, float]]:
     """Return [(ccn, method, score)] for the metro hospitals an MRF covers."""
     matches = {}
-    probe_words = {w for n in (probe.get("hospital_name"), *(probe.get("locations") or []), probe.get("location_name")) if n
-                   for w in normalize_name(n).split() if len(w) > 2}
-    raw = probe.get("addresses") or []
+    primary_names = [n for n in (probe.get("hospital_name"), probe.get("location_name")) if n]
+    all_names = [n for n in (probe.get("hospital_name"), *(probe.get("locations") or []), probe.get("location_name")) if n]
+    probe_words = {w for n in all_names for w in normalize_name(n).split() if len(w) > 2}
+    states = _probe_states(probe)
+    # Some files put multiple addresses in one string separated by newlines; split those out first.
+    raw = [part.strip() for a in (probe.get("addresses") or []) for part in a.splitlines() if part.strip()]
     # Some files split one address across entries ("6535 Nemours Parkway", "Orlando, FL 32827"): try neighbours joined too.
     for addr in [*raw, *(f"{a}, {b}" for a, b in zip(raw, raw[1:]))]:
         number, street, zip5 = parse_address(addr)
+        core_street = _strip_street_suffix(street)
         for h in hospitals:
+            if _specialty_mismatch(primary_names, h["norm_name"]):
+                continue
             same_town = bool(number and number == h["number"] and h.get("city") and h["city"].lower() in addr.lower())
+            same_state_exact_street = bool(
+                number and number == h["number"] and core_street and core_street == _strip_street_suffix(h["street"])
+                and states and h["state"].upper() in states
+            )
             loose = not zip5 or h["zip5"] != zip5   # no ZIP in the file's address, or a ZIP that differs from CMS's
-            if loose and not same_town:
-                continue  # the street number and the city must both agree
-            if loose and not (probe_words & set(h["norm_name"].split())):
-                continue  # and the file must share a word with the hospital's name: a system lists addresses of places that are not its own hospitals
+            if loose and not (same_town or same_state_exact_street):
+                continue  # the street number and the city (or exact same-state street) must agree
             if number and h["number"] and number != h["number"]:
                 continue  # same street, different building
             score = fuzz.token_set_ratio(street, h["street"])
-            if zip5 and h["zip5"] != zip5 and score < 90:
-                continue  # the file's ZIP differs from CMS's (one of them is wrong): only a very close street will do
+            # Same house number + same city + same core street name (ignoring St vs Ave / Rd vs Pkwy) when ZIP differs.
+            if (same_town or same_state_exact_street) and core_street and core_street == _strip_street_suffix(h["street"]):
+                score = max(score, 95)
+            shares_word = bool(probe_words & set(h["norm_name"].split()))
+            # When ZIP is missing/truncated (e.g. "NY 1177"), an exact same-town street match handles renamed hospitals;
+            # when two different 5-digit ZIPs conflict, still require a shared name word so co-located hospitals don't cross-match.
+            if loose and not shares_word and not (not zip5 and same_town and score >= 95):
+                continue
+            if zip5 and h["zip5"] != zip5 and score < (80 if (same_town and shares_word) else 90):
+                continue  # the file's ZIP differs from CMS's (one of them is wrong): require a close street
             if number and number == h["number"]:
                 score = max(score, 95)
             if score >= STREET_THRESHOLD and score > matches.get(h["ccn"], ("", 0))[1]:
                 matches[h["ccn"]] = ("address", score)
+    # Some health systems (e.g. UCI Health) put their system HQ's street address in every satellite hospital's MRF header,
+    # causing address matching to attribute satellite files to the flagship hospital instead of the named satellite.
+    if len(matches) == 1 and states and probe.get("hospital_name"):
+        matched_ccn = next(iter(matches))
+        h_by_ccn = {h["ccn"]: h for h in hospitals}
+        matched_h = h_by_ccn.get(matched_ccn)
+        norm_hdr = normalize_name(probe["hospital_name"])
+        norm_loc = normalize_name(probe.get("location_name") or "") or norm_hdr
+        # Only override an address match when BOTH hospital_name and location_name point to the same different hospital
+        # (and neither already names the address-matched hospital or its city).
+        if (
+            matched_h and norm_hdr and fuzz.ratio(norm_hdr, matched_h["norm_name"]) < 75
+            and fuzz.ratio(norm_loc, matched_h["norm_name"]) < 75
+            and (not matched_h.get("city") or matched_h["city"].lower() not in (probe["hospital_name"] + " " + (probe.get("location_name") or "")).lower())
+        ):
+            exact_named = [
+                h["ccn"] for h in hospitals
+                if h["ccn"] != matched_ccn and h["state"].upper() in states
+                and not _specialty_mismatch(primary_names, h["norm_name"])
+                and len(h["norm_name"].split()) >= 2 and h["norm_name"] not in _GENERIC_NAMES
+                and fuzz.ratio(norm_hdr, h["norm_name"]) >= 96
+                and fuzz.ratio(norm_loc, h["norm_name"]) >= 96
+            ]
+            if len(exact_named) == 1:
+                matches = {exact_named[0]: ("name", 100.0)}
     if len(matches) > 1:
         # A file named for one hospital (Nicklaus Children's) lists the addresses of its satellites inside other hospitals
         # (Broward Health Medical Center): those hospitals have their own files.
@@ -292,18 +396,41 @@ def match_mrf(probe: dict, hospitals: list[dict]) -> list[tuple[str, str, float]
     if not matches:
         # The file's address didn't match (CMS addresses can be stale) or is missing: fall back to a
         # strict name match, limited to the file's ZIP codes, or to its license state if it has none.
-        zips = {parse_address(a)[2] for a in probe.get("addresses") or []} - {""}
-        names = [n for n in (probe.get("hospital_name"), *(probe.get("locations") or []), probe.get("location_name")) if n]
+        zips = {parse_address(a)[2] for a in raw} - {""}
         for h in hospitals:
+            if _specialty_mismatch(primary_names, h["norm_name"]):
+                continue
             if zips and h["zip5"] not in zips:
                 continue
             if not zips and probe.get("license_state") and probe["license_state"].upper() != h["state"].upper():
                 continue
             # Within a ZIP, a subset match ("Valley West" in "NM Valley West Hospital") is safe enough.
             scorer = fuzz.token_set_ratio if zips else fuzz.token_sort_ratio
-            score = max((scorer(normalize_name(n), h["norm_name"]) for n in names), default=0)
+            score = max((scorer(normalize_name(n), h["norm_name"]) for n in all_names), default=0)
             if score >= NAME_THRESHOLD:
                 matches[h["ccn"]] = ("name", score)
+    if not matches and raw:
+        # Cross-ZIP same-state fallback for hospitals that moved campuses, use a PO Box ZIP in CMS, or publish their
+        # system's HQ address in the MRF header: require an exact full-name match (token_sort_ratio >= 94) in the same
+        # state, plus either the same city or a distinctive multi-word name unique within the state.
+        addr_blob = " ".join(raw).lower()
+        norm_probe_names = [normalize_name(n) for n in all_names if normalize_name(n)]
+        candidates = []
+        for h in hospitals:
+            if _specialty_mismatch(primary_names, h["norm_name"]):
+                continue
+            if not states or h["state"].upper() not in states:
+                continue
+            score = max((fuzz.token_sort_ratio(pn, h["norm_name"]) for pn in norm_probe_names), default=0)
+            if score < 94:
+                continue
+            same_city = bool(h.get("city") and len(h["city"]) >= 3 and h["city"].lower() in addr_blob)
+            distinctive = len(h["norm_name"].split()) >= 2 and h["norm_name"] not in _GENERIC_NAMES
+            if same_city or distinctive:
+                candidates.append((h["ccn"], score))
+        if len(candidates) == 1:
+            ccn, score = candidates[0]
+            matches[ccn] = ("name", score)
     return [(ccn, method, round(score, 1)) for ccn, (method, score) in matches.items()]
 
 
@@ -332,19 +459,26 @@ async def para_files(client, html: str) -> list[str]:
 
 VENDOR_HOSTS = ("accureg.net", "para-hcfs.com", "nthrive.com", "finthrive.com", "hospitalpricedisclosure.com", "cloudfront.net",
                 "wsimg.com", "blob.core.windows.net", "optimizely.com", "sharepoint.com", "amazonaws.com", "zixcentral.com",
-                "panaceainc.com", "hospitalpriceindex.com", "hospitalportal.net", "revenuemasters.com", "yourcareeverywhere.com", "claraprice.net", "hyvehealthcare.com", "eskycity.net", "core.secure.ehc.com")
-_FILE = re.compile(r"\.(?:csv|json|zip)(?:\?|#|$)|/MRFDownload/", re.I)   # Panacea's download links have no extension
+                "panaceainc.com", "hospitalpriceindex.com", "hospitalportal.net", "revenuemasters.com", "yourcareeverywhere.com",
+                "claraprice.net", "hyvehealthcare.com", "eskycity.net", "core.secure.ehc.com",
+                "craneware.com", "cdmpricing.com", "hospitalpricetransparencyfiles.com", "pricetransparency.healthcare", "slicedhealth.io")
+_FILE = re.compile(r"\.(?:csv|json|zip)(?:\?|#|$)|/MRFDownload/|/charges/mrf(?:\?|#|$)|HospitalPriceDisclosure\.com/download\.aspx\?", re.I)
 _MRF_HINT = re.compile(r"standard[-_ ]?charge|charge[-_ ]?master|mrf|machine|price|pricing|\d{9}", re.I)
-_NOT_MRF = re.compile(r"shoppable|drg|average|estimat|financial|policy|brochure|sample|template|dictionary", re.I)
-_WEB_APP_DATA = re.compile(r"/_next/data/|/page-data/", re.I)   # a site's own page data (Next.js, Gatsby), not a price file
-_PRICE_PAGE = re.compile(r"price|pricing|transparen|standard[-_ ]?charges|machine[-_ ]readable|charge[-_ ]?master|chargemaster|cost", re.I)
+_NOT_MRF = re.compile(r"shoppable|drg|average|estimat|financial|policy|brochure|sample|template|dictionary|config\.json", re.I)
+_WEB_APP_DATA = re.compile(r"/_next/data/|/page-data/|/wp-json/|\.model\.json(?:\?|#|$)", re.I)   # a site's own page data (Next.js, Gatsby, Adobe AEM), not a price file
+_PRICE_PAGE = re.compile(r"price|pricing|transparen|standard[-_ ]?charges|machine[-_ ]?readable|charge[-_ ]?master|chargemaster|cost", re.I)
 
 
+_CRANEWARE_PORTAL = re.compile(r"cdmpricing\.com/([0-9a-f]{32})", re.I)
+_HPD_DEFAULT = re.compile(r"https?://(?:www\.)?hospitalpricedisclosure\.com/default\.aspx\?(pi=[^\"'\s&<>]+)", re.I)
+_URLDEFENSE_V3 = re.compile(r"urldefense\.com/v3/__(https?:[^_]+?)__;", re.I)
 _PARA_REPORT = re.compile(r"para-hcfs\.com/PTT/FinalLinks/Reports\.aspx\?dbName=", re.I)
 
 
 def unwrap_link(url: str) -> str:
-    """Email-security and tracking wrappers (zixcentral, safelinks, ...) carry the real address in a `u`/`url` parameter."""
+    """Email-security and tracking wrappers (zixcentral, safelinks, Proofpoint urldefense) carry the real address."""
+    if m := _URLDEFENSE_V3.search(url):
+        return re.sub(r"^(https?):/([^/])", r"\1://\2", m.group(1))
     q = parse_qs(urlparse(url).query)
     for key in ("u", "url"):
         if key in q and q[key][0].startswith("http") and urlparse(url).netloc != urlparse(q[key][0]).netloc:
@@ -398,6 +532,10 @@ async def find_files(client, page: str, depth: int = 2, seen: set | None = None)
     hrefs = [unwrap_link(normalize_url(h, base)) for h in dict.fromkeys(re.findall(r"(?:href|src|data-href|data-url)=[\"']([^\"'#]+)", html, re.I))]
     hrefs += [u for u in dict.fromkeys(re.findall(r"https?:[^\"'\s<>)\\]+", html)) if u not in hrefs]
     files = [u for u in hrefs if _PARA_REPORT.search(u)]
+    files += [f"https://apim.services.craneware.com/api-pricing-transparency/api/public/{cid}/charges/mrf"
+              for cid in dict.fromkeys(_CRANEWARE_PORTAL.findall(html + " " + base))]
+    files += [f"https://hospitalpricedisclosure.com/download.aspx?{pi}"
+              for pi in dict.fromkeys(_HPD_DEFAULT.findall(html))]
     files += [u for u in hrefs if _FILE.search(u) and not _WEB_APP_DATA.search(u) and not _NOT_MRF.search(u.rsplit("/", 1)[-1])
              and (_MRF_HINT.search(u.rsplit("/", 1)[-1]) or any(v in u for v in VENDOR_HOSTS))]
     files += await para_files(client, html)
@@ -410,6 +548,10 @@ async def find_files(client, page: str, depth: int = 2, seen: set | None = None)
             more = [unwrap_link(normalize_url(h, base2)) for h in dict.fromkeys(re.findall(r"(?:href|src|data-href|data-url)=[\"']([^\"'#]+)", html2, re.I))]
             hrefs += [u for u in dict.fromkeys(more + requested) if u not in hrefs]
             files += [u for u in hrefs if _PARA_REPORT.search(u)]
+            files += [f"https://apim.services.craneware.com/api-pricing-transparency/api/public/{cid}/charges/mrf"
+                      for cid in dict.fromkeys(_CRANEWARE_PORTAL.findall(html2 + " " + base2 + " " + " ".join(requested)))]
+            files += [f"https://hospitalpricedisclosure.com/download.aspx?{pi}"
+                      for pi in dict.fromkeys(_HPD_DEFAULT.findall(html2))]
             files += [u for u in hrefs if _FILE.search(u) and not _WEB_APP_DATA.search(u) and not _NOT_MRF.search(u.rsplit("/", 1)[-1])
                       and (_MRF_HINT.search(u.rsplit("/", 1)[-1]) or any(v in u for v in VENDOR_HOSTS))]
             files += await para_files(client, html2)

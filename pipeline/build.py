@@ -65,12 +65,29 @@ SELF_PAY_RE = "(?i)^\\s*(self.?pay|uninsured)\\s*$"
 # - a CPT code at $1,000,000 or more needs no list price to be wrong: Mercy's knee replacement and delivery carry
 #   $4,036,081 on rows with no list price at all (found by `pipeline qa`). HCPCS is exempt (a few gene therapies cost that).
 # Such a row falls back to the file's median_amount where there is one, else it prices nothing.
-IMPLAUSIBLE_DOLLAR = ("coalesce((negotiated_dollar < 10 and gross > 20 * negotiated_dollar) or "
-                      "(gross > 0 and negotiated_dollar >= 10000 and negotiated_dollar > 100 * gross) or "
-                      "(code_type = 'CPT' and negotiated_dollar >= 1000000), false)")
+IMPLAUSIBLE_DOLLAR = (
+    "coalesce("
+    "(negotiated_dollar < 10 and coalesce(nullif(gross, 0), nullif(cash, 0)) > 20 * negotiated_dollar) or "
+    "(negotiated_dollar < 5 and gross is null and cash is null and max >= 500 and max > 20 * negotiated_dollar) or "
+    "(code_type in ('CPT', 'MS-DRG', 'APR-DRG') and negotiated_dollar <= 100 and methodology = 'percent of total billed charges' "
+    "and negotiated_percentage is null and coalesce(nullif(gross, 0), nullif(cash, 0)) > 15 * negotiated_dollar) or "
+    "(code_type in ('MS-DRG', 'APR-DRG') and negotiated_dollar <= 100) or "
+    "(gross > 0 and negotiated_dollar >= 10000 and negotiated_dollar > 100 * gross) or "
+    "(code_type <> 'HCPCS' and gross >= 10 and negotiated_dollar >= 2000 and negotiated_dollar > 100 * gross) or "
+    "(code_type = 'CPT' and negotiated_dollar >= 1000000), false)"
+)
 # A median_amount of 999999999 (or any run of nines) is "no data", not an amount (Evanston: 163,934 cells).
 SENTINEL_AMOUNT = ("(median_amount >= 99999999 and median_amount = round(median_amount) and "
                    "regexp_full_match(cast(cast(median_amount as bigint) as varchar), '9+'))")
+# Also reject $0.01 placeholder medians (Baystate), <= $100 DRG medians, and >100x-gross whole-encounter medians on CPTs.
+IMPLAUSIBLE_MEDIAN = (
+    f"coalesce(({SENTINEL_AMOUNT}) or "
+    "(median_amount <= 0.05 and (code_type <> 'HCPCS' or coalesce(nullif(gross, 0), nullif(cash, 0)) > 20)) or "
+    "(code_type <> 'HCPCS' and median_amount < 1 and coalesce(nullif(gross, 0), nullif(cash, 0)) > 20) or "
+    "(code_type in ('MS-DRG', 'APR-DRG') and median_amount <= 100) or "
+    "(code_type <> 'HCPCS' and gross >= 10 and median_amount >= 2000 and median_amount > 100 * gross) or "
+    "(code_type = 'CPT' and median_amount >= 1000000), false)"
+)
 # A CPT code can cover several things a hospital prices separately (one side or both, with or without contrast,
 # complete or limited, screening or diagnostic, 2D or 3D). Each cue below reads one of those from a line's own
 # description. A dimension only splits a hospital's price levels where its lines disagree on it (at least two
@@ -96,9 +113,11 @@ WELL_FORMED_CODE = ("case code_type when 'CPT' then regexp_full_match(code, '[0-
                     "when 'HCPCS' then regexp_full_match(code, '[A-Z][0-9]{4}') "
                     "when 'MS-DRG' then regexp_full_match(code, '[0-9]{3}') "
                     "when 'APR-DRG' then regexp_full_match(code, '[0-9]{3}(-[1-4])?') end")
+# Blank or literal "NULL"/"NA"/"N/A" modifiers count as unmodified (KU Health uses "NULL", Straith uses "NA"). Shared with qa.py.
+UNMODIFIED_SQL = "(modifiers is null or upper(trim(modifiers)) in ('', 'NULL', 'NA', 'N/A'))"
 # The dollar a row prices at: its negotiated dollar amount, else the median the file reports (percent-of-charges rates).
 RATE_SQL = (f"case when negotiated_dollar > 0 and not {IMPLAUSIBLE_DOLLAR} then negotiated_dollar "
-            f"when (negotiated_dollar is null or {IMPLAUSIBLE_DOLLAR}) and median_amount > 0 and not {SENTINEL_AMOUNT} then median_amount end")
+            f"when (negotiated_dollar is null or {IMPLAUSIBLE_DOLLAR}) and median_amount > 0 and not {IMPLAUSIBLE_MEDIAN} then median_amount end")
 VARIANT_CODE_OK = "regexp_matches(code, '^[0-9]') and not regexp_matches(code, '^8[0-9]{4}')"
 # Hospitals whose cash column just repeats the list price (cash == list on 95%+ of at least 30 rows). Set in run():
 # that is a field filled in, not a cash price, so it is published as no cash price (list price only).
@@ -146,7 +165,10 @@ copy (
     from exploded
   )
   select distinct f.ccn, t.file_id, t.code_type,
-         case when t.code_type = 'MS-DRG' then lpad(regexp_extract(t.raw_code, '([0-9]{{1,3}})', 1), 3, '0')
+         case when t.code_type = 'MS-DRG' then
+                case when regexp_full_match(t.raw_code, '^\\D*[0-9]{{1,3}}\\D*$')
+                     then lpad(regexp_extract(t.raw_code, '([0-9]{{1,3}})', 1), 3, '0')
+                     else t.raw_code end
               -- APR-DRG prices differ several-fold by severity (SOI 1-4): keep it, as "NNN-S".
               when t.code_type = 'APR-DRG' then
                 lpad(regexp_extract(t.raw_code, '^\\D*([0-9]{{1,3}})', 1), 3, '0')
@@ -435,12 +457,12 @@ def _run(con, regions: list[Path], out: Path) -> None:
             -- through this (materialized) CTE made the temp spill exceed 40 GB.
             select ccn, code_type, code, setting, billing_class, modifiers, gross, cash, min, max, payer_name, plan_name,
                    insurer, product, negotiated_dollar, methodology, source_date, description,
-                   {RATE_SQL} as rate,
+                   {RATE_SQL} as rate, {IMPLAUSIBLE_DOLLAR} as impl,
                    p10_amount, p90_amount, __DIMS__
             from read_parquet(__FILES__)
             )
           )
-          where code_type in {PUBLIC_CODE_TYPES} and (modifiers is null or modifiers = '')
+          where code_type in {PUBLIC_CODE_TYPES} and {UNMODIFIED_SQL}
             and ccn in (__CCNS__)
             -- Only well-formed codes: hospital files contain junk like "G0/16" in code columns.
             and {WELL_FORMED_CODE}
@@ -461,7 +483,7 @@ def _run(con, regions: list[Path], out: Path) -> None:
                  min(min) filter (min > 0) as min_rate,
                  max(max) filter (max > 0) as max_rate,
                  count(*) filter (priced) as n_rates,
-                 count(*) filter (priced and (negotiated_dollar is null or {IMPLAUSIBLE_DOLLAR})) as n_estimated,
+                 count(*) filter (priced and (negotiated_dollar is null or impl)) as n_estimated,
                  count(*) filter (negotiated_dollar > 0 and methodology = 'per diem') as n_per_diem,
                  min(rate) filter (priced) as neg_min,
                  quantile_cont(rate, 0.25) filter (priced) as neg_p25,

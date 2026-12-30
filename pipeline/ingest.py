@@ -35,7 +35,7 @@ import ijson
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from . import files, paths, resources
+from . import cms_validate, files, paths, resources
 from .discover import USER_AGENT
 from .metro import Metro
 
@@ -634,7 +634,7 @@ def prefetch(url: str, work: Path) -> None:
     (work / "ready.json").write_text(json.dumps({"url": url, "plain": plain.name, "download_bytes": n}))
 
 
-def _parse_file(url: str, fid: str, work: Path, tmp: Path, meta: dict) -> None:
+def _parse_file(url: str, fid: str, work: Path, tmp: Path, meta: dict, run_cms_validate: bool = True) -> None:
     """Download one file (unless already prefetched) and parse it to `tmp`, recording what was learned in `meta`."""
     ready = work / "ready.json"
     got = json.loads(ready.read_text()) if ready.exists() else {}
@@ -664,6 +664,11 @@ def _parse_file(url: str, fid: str, work: Path, tmp: Path, meta: dict) -> None:
         raise ValueError(f"not a price file ({meta['format']})")
     if not meta["rows"]:
         raise ValueError("no price rows found in the file")
+    # Run CMS's official schema validator while the raw file is still on disk (zero extra bandwidth).
+    if run_cms_validate and cms_validate.available():
+        res = cms_validate.validate_file(plain, meta["format"])
+        if res is not None:
+            meta["cms_validator"] = res
 
 
 COMPACT_ORDER = "codes[1].code, payer_name, plan_name"   # similar rows side by side: far smaller Parquet
@@ -709,7 +714,7 @@ def compact_all(metros: list[Metro]) -> None:
     print(f"compact: {before / 1e9:.1f} GB -> {after / 1e9:.1f} GB", flush=True)
 
 
-def ingest_one(src: dict, charges_dir: str, raw_dir: str, keep_raw: bool) -> dict:
+def ingest_one(src: dict, charges_dir: str, raw_dir: str, keep_raw: bool, run_cms_validate: bool = True) -> dict:
     fid = file_id(src["mrf_url"])
     out = Path(charges_dir) / f"{fid}.parquet"
     work = paths.ensure(Path(raw_dir) / fid)
@@ -725,7 +730,7 @@ def ingest_one(src: dict, charges_dir: str, raw_dir: str, keep_raw: bool) -> dic
     try:
         for url in urls:
             try:
-                _parse_file(url, fid, work, tmp, meta)
+                _parse_file(url, fid, work, tmp, meta, run_cms_validate=run_cms_validate)
             except Exception as e:  # one bad file must not stop the run
                 tmp.unlink(missing_ok=True)
                 tmp.with_suffix(".src.parquet").unlink(missing_ok=True)
@@ -768,8 +773,8 @@ def is_current(src: dict, meta_path: Path) -> bool:
     return all(meta.get(k) == src.get(k) for k in keys)
 
 
-def run(metro: Metro, keep_raw: bool = False, force: bool = False, workers: int = WORKERS) -> None:
-    run_many([metro], keep_raw=keep_raw, force=force, workers=workers)
+def run(metro: Metro, keep_raw: bool = False, force: bool = False, workers: int = WORKERS, run_cms_validate: bool = True) -> None:
+    run_many([metro], keep_raw=keep_raw, force=force, workers=workers, run_cms_validate=run_cms_validate)
 
 
 def _todo(metro: Metro, force: bool) -> tuple[list[dict], Path, Path, int]:
@@ -788,7 +793,7 @@ def _todo(metro: Metro, force: bool) -> tuple[list[dict], Path, Path, int]:
     return todo, charges, raw, len(sources)
 
 
-def run_many(metros: list[Metro], keep_raw: bool = False, force: bool = False, workers: int = WORKERS) -> None:
+def run_many(metros: list[Metro], keep_raw: bool = False, force: bool = False, workers: int = WORKERS, run_cms_validate: bool = True) -> None:
     """Ingest one or more regions as a single pipeline. Downloads go region by region, in the order given, and a file is parsed
     as soon as it has arrived, so while the second region downloads the first is already being parsed. (Regions can instead
     run on separate machines: each ingest only writes under data/staged/{region}; see `stage-push` / `stage-pull`.)"""
@@ -818,7 +823,7 @@ def run_many(metros: list[Metro], keep_raw: bool = False, force: bool = False, w
         except Exception:
             pass   # the parser process tries again, and falls back to the other format
         try:
-            fut = pool.submit(ingest_one, s, str(charges), str(raw), keep_raw)
+            fut = pool.submit(ingest_one, s, str(charges), str(raw), keep_raw, run_cms_validate)
             fut.add_done_callback(lambda f: finished.put((metro, f)))
         except Exception as e:
             finished.put((metro, {"file_id": file_id(s["mrf_url"]), "seconds": 0.0, "error": f"submit failed: {e}"}))
