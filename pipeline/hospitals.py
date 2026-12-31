@@ -1,7 +1,4 @@
-"""Step 1: the metro's hospitals, from CMS Hospital General Information, geocoded.
-
-Output: staged/{metro}/hospitals.parquet, one row per CMS Certification Number (CCN).
-"""
+"""Step 1: fetch and geocode CMS Hospital General Information."""
 
 import csv
 import io
@@ -24,30 +21,24 @@ USER_AGENT = "medical-cost-map/0.1 (public price transparency research)"
 
 
 def fetch_zcta_gazetteer(client: httpx.Client | None = None) -> Path:
-    """Ensure the Census ZCTA gazetteer is present under data/raw/census/zcta_gazetteer.txt."""
     cached = paths.ensure(paths.RAW / "census") / "zcta_gazetteer.txt"
     if not cached.exists():
-        if client is not None:
-            data = client.get(ZCTA_GAZETTEER, timeout=120).raise_for_status().content
-        else:
-            data = httpx.get(ZCTA_GAZETTEER, follow_redirects=True, timeout=120).raise_for_status().content
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            files.write_bytes(cached, z.read(next(n for n in z.namelist() if n.endswith(".txt"))))  # atomic
+        resp = (client.get(ZCTA_GAZETTEER, timeout=120) if client is not None
+                else httpx.get(ZCTA_GAZETTEER, follow_redirects=True, timeout=120)).raise_for_status()
+        with zipfile.ZipFile(io.BytesIO(resp.content)) as z:
+            files.write_bytes(cached, z.read(next(n for n in z.namelist() if n.endswith(".txt"))))
     return cached
 
 
 def fetch_cms_list(client: httpx.Client) -> str:
-    """Download the current Hospital General Information CSV (cached by release date)."""
     meta = client.get(CMS_DATASET).raise_for_status().json()
     dest = paths.ensure(paths.RAW / "cms") / f"hospital_general_information_{meta['modified']}.csv"
     if not dest.exists():
-        url = meta["distribution"][0]["downloadURL"]
-        files.write_bytes(dest, client.get(url).raise_for_status().content)   # atomic: never a half-written cache
+        files.write_bytes(dest, client.get(meta["distribution"][0]["downloadURL"]).raise_for_status().content)
     return str(dest)
 
 
 def geocode(client: httpx.Client, rows: list[tuple], chunk_size: int = CENSUS_BATCH_LIMIT) -> dict[str, tuple[float, float]]:
-    """Batch-geocode (ccn, street, city, state, zip) rows with the free Census geocoder, chunked to stay under its 10k cap."""
     out: dict[str, tuple[float, float]] = {}
     for start in range(0, len(rows), chunk_size):
         batch = rows[start : start + chunk_size]
@@ -62,7 +53,6 @@ def geocode(client: httpx.Client, rows: list[tuple], chunk_size: int = CENSUS_BA
             timeout=300,
         ).raise_for_status()
         for rec in csv.reader(io.StringIO(resp.text)):
-            # id, input, match, exact/non_exact, matched address, "lon,lat", tiger id, side
             if len(rec) > 5 and rec[2] == "Match":
                 lon, lat = rec[5].split(",")
                 out[rec[0]] = (float(lat), float(lon))
@@ -74,13 +64,11 @@ _zcta_centroids: dict[str, tuple[float, float]] | None = None
 
 
 def zcta_centroids(client: httpx.Client) -> dict[str, tuple[float, float]]:
-    """5-digit ZIP -> (lat, lon) from Census's ZCTA gazetteer (cached locally)."""
     global _zcta_centroids
     if _zcta_centroids is not None:
         return _zcta_centroids
-    gaz = fetch_zcta_gazetteer(client)
     out: dict[str, tuple[float, float]] = {}
-    with gaz.open(encoding="utf-8", errors="replace") as f:
+    with fetch_zcta_gazetteer(client).open(encoding="utf-8", errors="replace") as f:
         hdr = [h.strip() for h in f.readline().split("\t")]
         i_geoid, i_lat, i_lon = hdr.index("GEOID"), hdr.index("INTPTLAT"), hdr.index("INTPTLONG")
         for line in f:
@@ -95,11 +83,6 @@ def zcta_centroids(client: httpx.Client) -> dict[str, tuple[float, float]]:
 
 
 def geocode_osm(client: httpx.Client, name: str, address: str, city: str, state: str, zip_: str) -> tuple[float, float] | None:
-    """Fallback for campuses the Census geocoder can't place: try the address, then the hospital name.
-
-    Nominatim's usage policy allows at most one request per second. If Nominatim returns 429/629,
-    stop querying it for the rest of this run so we fall back cleanly to ZCTA ZIP centroids.
-    """
     global _osm_blocked
     if _osm_blocked:
         return None
@@ -113,10 +96,7 @@ def geocode_osm(client: httpx.Client, name: str, address: str, city: str, state:
         if resp.status_code in (429, 629):
             _osm_blocked = True
             return None
-        if resp.status_code != 200:
-            continue
-        hits = resp.json()
-        if hits:
+        if resp.status_code == 200 and (hits := resp.json()):
             return float(hits[0]["lat"]), float(hits[0]["lon"])
     return None
 
@@ -153,13 +133,12 @@ def run(metro: Metro) -> None:
             con.execute("insert into h values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         [x["id"], x["name"], x["address"], x["city"], x["state"], x["zip"], x.get("county", ""),
                          x.get("phone", ""), x["type"], x.get("ownership", ""), bool(x.get("emergency")), None])
-        rows = con.execute("select ccn, address, city, state, zip from h").fetchall()
-        coords = geocode(client, rows) | metro.coordinates
-        zips = zcta_centroids(client)
-        for ccn, name, address, city, state, zip_ in con.execute(
-            "select ccn, name, address, city, state, zip from h"
-        ).fetchall():
-            if ccn not in coords:
+        all_rows = con.execute("select ccn, name, address, city, state, zip from h").fetchall()
+        coords = geocode(client, [(ccn, addr, city, st, z) for ccn, _, addr, city, st, z in all_rows]) | metro.coordinates
+        unresolved = [r for r in all_rows if r[0] not in coords]
+        if unresolved:
+            zips = zcta_centroids(client)
+            for ccn, name, address, city, state, zip_ in unresolved:
                 hit = geocode_osm(client, name, address, city, state, zip_) or zips.get(str(zip_ or "")[:5])
                 if hit:
                     coords[ccn] = hit

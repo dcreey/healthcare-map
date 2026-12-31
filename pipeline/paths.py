@@ -1,10 +1,4 @@
-"""Where pipeline data lives.
-
-DATA_ROOT defaults to ./data. Layout:
-  raw/     downloads as fetched; safe to delete, re-fetched on demand
-  staged/  normalized Parquet, the pipeline's working tables (per metro, plus _national/)
-  out/     static site output (JSON shards, open dataset)
-"""
+"""Pipeline directory layout (`DATA_ROOT` defaults to ./data)."""
 
 import os
 from pathlib import Path

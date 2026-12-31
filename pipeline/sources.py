@@ -1,14 +1,11 @@
-"""Places other than a hospital's own website that publish its price file: a system that posts every hospital's file under one
-predictable address (Kaiser), and public lists of links collected by others (TPAFS). `locate` asks these before it searches the
-web, so a hospital behind a bot-protected page can still be found, because the file itself is served openly.
-
-Every candidate is checked by reading the start of the file: a missing file on these sites answers 200 with a web page."""
+"""Alternative MRF and hospital-website sources (Kaiser, TPAFS, HIFLD, Wikidata, DoltHub)."""
 import asyncio
 import csv
 import datetime
+import io
+import json
 import re
 import time
-import io
 
 import httpx
 
@@ -17,7 +14,6 @@ from . import paths
 TPAFS_URL = "https://raw.githubusercontent.com/TPAFS/transparency-data/main/price_transparency/hospitals/machine_readable_links.csv"
 TPAFS_CACHE = paths.STAGED / "_locate" / "tpafs.csv"
 TPAFS_MAX_AGE_DAYS = 30
-TPAFS_STALE_BEFORE = "2022"   # the list was last collected in 2022: an address it gives is only a lead
 
 KAISER_FILE = ("https://healthy.kaiserpermanente.org/content/dam/kporg/final/documents/health-plan-documents/coverage-information/"
                "machine-readable/941105628-{slug}-standard-charges-{region}-en.csv")
@@ -44,7 +40,6 @@ def kaiser_slugs(name: str, city: str) -> list[str]:
 
 
 async def readable(client: httpx.AsyncClient, url: str) -> bool:
-    """True if the start of the file looks like a price file (CSV header or JSON), not a web page."""
     try:
         r = await client.get(url, headers={"Range": "bytes=0-399"})
     except httpx.HTTPError:
@@ -68,7 +63,6 @@ async def kaiser(client: httpx.AsyncClient, h: dict, taken: set[str]) -> str | N
 
 
 def tpafs_links() -> dict[str, str]:
-    """ccn -> address from TPAFS's list of hospitals' machine-readable file links (downloaded at most monthly)."""
     if not TPAFS_CACHE.exists() or time.time() - TPAFS_CACHE.stat().st_mtime > TPAFS_MAX_AGE_DAYS * 86400:
         try:
             r = httpx.get(TPAFS_URL, timeout=60, follow_redirects=True)
@@ -89,9 +83,7 @@ def tpafs_links() -> dict[str, str]:
 
 
 async def tpafs(client: httpx.AsyncClient, h: dict, links: dict[str, str], taken: set[str], matcher: list[dict]) -> str | None:
-    """TPAFS's address for this hospital, only if the file there is this hospital's (its own header names it) and was
-    updated in the last 18 months: the list dates from 2022 and many of its files have since been replaced."""
-    from . import discover   # circular at import time
+    from . import discover
     from .build import iso_date
     url = links.get(h["ccn"])
     if not url or url in taken:
@@ -103,19 +95,12 @@ async def tpafs(client: httpx.AsyncClient, h: dict, links: dict[str, str], taken
         return None
     cutoff = (datetime.date.today() - datetime.timedelta(days=548)).isoformat()
     updated = iso_date(probe.get("last_updated_on"))
-    if updated and updated < cutoff:
-        return None
-    return url
+    return None if updated and updated < cutoff else url
 
 
 async def known_source(client: httpx.AsyncClient, h: dict, links: dict[str, str], taken: set[str], matcher: list[dict]) -> str | None:
-    """A price-file address for this hospital from a publisher or list that needs no search, or None."""
     return await kaiser(client, h, taken) or await tpafs(client, h, links, taken, matcher)
 
-
-# --- hospital websites from other open databases ------------------------------------------------------
-# CMS's hospital list has no website column, so `locate` asks the open databases that do. A site they name is only a
-# candidate: it still has to publish a cms-hpt.txt, or a price file whose header names the hospital (locate.check_site).
 
 HIFLD_URL = "https://services.arcgis.com/tKsJAIiLjd90D5q2/arcgis/rest/services/hospitals_3_shapefile/FeatureServer/0/query"
 WIKIDATA_QUERY = ("SELECT ?hLabel ?site ?cityLabel WHERE { ?h wdt:P31/wdt:P279* wd:Q16917; wdt:P17 wd:Q30; wdt:P856 ?site. "
@@ -124,8 +109,6 @@ LOCATE_CACHE = paths.STAGED / "_locate"
 
 
 def _cached(name: str, fetch, max_age_days: int = 30):
-    """JSON from LOCATE_CACHE/name, fetched again when older than max_age_days; the old copy if a fetch fails."""
-    import json
     f = LOCATE_CACHE / name
     if not f.exists() or time.time() - f.stat().st_mtime > max_age_days * 86400:
         try:
@@ -139,7 +122,6 @@ def _cached(name: str, fetch, max_age_days: int = 30):
 
 
 def hifld_places(state: str) -> list[dict]:
-    """Hospitals in a state with a website, from the HIFLD Open hospitals layer (federal, built from state sources)."""
     def fetch():
         r = httpx.get(HIFLD_URL, timeout=60, params={
             "where": f"STATE='{state}' AND WEBSITE IS NOT NULL AND WEBSITE<>'NOT AVAILABLE'", "f": "json", "resultRecordCount": 2000,
@@ -150,7 +132,6 @@ def hifld_places(state: str) -> list[dict]:
 
 
 def wikidata_places() -> list[dict]:
-    """Every US hospital on Wikidata with an official website."""
     def fetch():
         r = httpx.get("https://query.wikidata.org/sparql", timeout=120, params={"query": WIKIDATA_QUERY, "format": "json"},
                       headers={"User-Agent": "medical-cost-map/0.1 (public price transparency research)"})
@@ -161,13 +142,11 @@ def wikidata_places() -> list[dict]:
 
 
 def dolthub_places(state: str) -> list[dict]:
-    """DoltHub's community hospital price tables (master 2021 + v3): each hospital's site and price-file link."""
     def fetch():
-        rows = []
         r = httpx.get("https://www.dolthub.com/api/v1alpha1/dolthub/hospital-price-transparency/master", timeout=60,
                       params={"q": f"select name, url, city from hospitals where state = '{state}'"})
         r.raise_for_status()
-        rows.extend(r.json()["rows"])
+        rows = list(r.json()["rows"])
         try:
             r3 = httpx.get("https://www.dolthub.com/api/v1alpha1/dolthub/hospital-price-transparency-v3/main", timeout=60,
                            params={"q": f"select name, homepage_url as url, city from hospitals where state = '{state}' and homepage_url is not null"})
@@ -180,25 +159,19 @@ def dolthub_places(state: str) -> list[dict]:
 
 
 def database_sites(h: dict, hifld: list[dict], wikidata: list[dict], dolthub: list[dict] = ()) -> list[str]:
-    """Websites other open databases give for this hospital: HIFLD by ZIP and name, Wikidata and DoltHub by name and town."""
     from rapidfuzz import fuzz
     from .discover import normalize_name
     from .locate import hospital_site
-    name = normalize_name(h["name"])
-    found = []
-    for r in hifld:
-        if (r.get("ZIP") or "")[:5] == (h["zip"] or "")[:5] and fuzz.token_set_ratio(name, normalize_name(r.get("NAME") or "")) >= 80:
-            found.append(r["WEBSITE"])
-    for r in wikidata:
-        if fuzz.token_set_ratio(name, normalize_name(r["name"])) >= 88 and (not r["city"] or r["city"].lower() == h["city"].lower()):
-            found.append(r["site"])
-    for r in dolthub:
-        if r.get("url") and fuzz.token_set_ratio(name, normalize_name(r["name"])) >= 88 and (r.get("city") or "").lower() == h["city"].lower():
-            found.append(r["url"])
+    name, city = normalize_name(h["name"]), h["city"].lower()
+    found = [r["WEBSITE"] for r in hifld if (r.get("ZIP") or "")[:5] == (h["zip"] or "")[:5]
+             and fuzz.token_set_ratio(name, normalize_name(r.get("NAME") or "")) >= 80]
+    found += [r["site"] for r in wikidata if fuzz.token_set_ratio(name, normalize_name(r["name"])) >= 88
+              and (not r["city"] or r["city"].lower() == city)]
+    found += [r["url"] for r in dolthub if r.get("url") and fuzz.token_set_ratio(name, normalize_name(r["name"])) >= 88
+              and (r.get("city") or "").lower() == city]
     hosts = []
     for url in found:
         url = url.strip()
-        host = hospital_site(url if "//" in url else "https://" + url)
-        if host and host not in hosts:
+        if (host := hospital_site(url if "//" in url else "https://" + url)) and host not in hosts:
             hosts.append(host)
     return hosts

@@ -1,18 +1,4 @@
-"""Hospital quality signals, national (not metro-specific).
-
-CMS Care Compare overall star rating is already pulled per metro in hospitals.py
-(Hospital General Information's "Hospital overall rating" column). This module adds:
-
-- HCAHPS summary star rating (patient experience), measure H_STAR_RATING.
-- PSI-90: CMS's patient-safety composite (measure PSI_90), applies to nearly every hospital.
-- Hip/knee replacement complication rate (measure COMP_HIP_KNEE), procedure-specific.
-
-Both come from CMS Provider Data Catalog datasets ("Patient survey (HCAHPS) - Hospital",
-"Complications and Deaths - Hospital"): U.S. government work, public domain. See
-docs/data-licensing.md. Unlike Leapfrog's Hospital Safety Grade, nothing here needs a license.
-
-Output: staged/_national/quality.parquet (the build step joins by CCN).
-"""
+"""National hospital quality signals (HCAHPS + PSI-90 + hip/knee complications)."""
 
 import duckdb
 import httpx
@@ -24,12 +10,10 @@ COMPLICATIONS_META = "https://data.cms.gov/provider-data/api/1/metastore/schemas
 
 
 def _fetch(client: httpx.Client, meta_url: str, name: str) -> str:
-    """Download a Provider Data Catalog CSV, cached by its dataset's modified date."""
     meta = client.get(meta_url).raise_for_status().json()
     dest = paths.ensure(paths.RAW / "cms") / f"{name}_{meta['modified']}.csv"
     if not dest.exists():
-        url = meta["distribution"][0]["downloadURL"]
-        files.write_bytes(dest, client.get(url, timeout=120).raise_for_status().content)   # atomic: never a half-written cache
+        files.write_bytes(dest, client.get(meta["distribution"][0]["downloadURL"], timeout=120).raise_for_status().content)
     return str(dest)
 
 

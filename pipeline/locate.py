@@ -1,21 +1,11 @@
-"""Step 2b: find the websites of hospitals that `discover` has no price file for.
-
-`discover` only knows the sites listed under `domains:` in config/metros/*.yaml, so a hospital whose website is not on
-the list (most independent and critical-access hospitals) is invisible to it. This step searches the web for each
-uncovered hospital, checks the candidate sites for a `cms-hpt.txt` (the file every hospital must publish, 45 CFR 180.50)
-and, failing that, for a direct link to the price file on the hospital's price-transparency page.
-
-What it finds goes to config/located.yaml (reviewable, committed), which `Metro.load` merges into the metro's domains and
-direct price-file URLs. `discover` then reads and matches them like any other site, and drops a located entry whose hospital
-still has no matched file. Hospitals not found are remembered for 28 days (staged/_locate/cache.json) so a monthly run
-does not search for them again every time. Runs for a new state too: add config/metros/{state}.yaml and run `discover`.
-"""
+"""Step 2b: find websites and price-file links for uncovered hospitals."""
 
 import asyncio
 import contextlib
 import datetime
 import fcntl
 import json
+import math
 import re
 import urllib.parse
 
@@ -49,7 +39,6 @@ NOT_A_HOSPITAL_SITE = (
     "vitals.com", "sharecare.com", "doximity.com", "hipaaspace.com", "opencorporates.com", "guidestar.org",
     "charitynavigator.org", "dnb.com", "zoominfo.com", "bloomberg.com", "crunchbase.com",
 )
-FILE_LINK = re.compile(r"""href=["']([^"']*?(?:standard[-_ ]?charges?|machine[-_ ]readable|chargemaster|price[-_ ]?list)[^"']*?\.(?:csv|json|zip))["']""", re.I)
 STOP = {"hospital", "hospitals", "medical", "center", "centre", "health", "healthcare", "system", "memorial", "regional",
         "community", "general", "inc", "llc", "the", "of", "and", "campus", "dba", "county", "district"}
 
@@ -59,36 +48,27 @@ def tokens(text: str) -> set[str]:
 
 
 class Throttled(Exception):
-    """The search engine asked us to slow down (or refused): not the same as a query that found nothing."""
+    pass
 
 
 def search(client: httpx.Client, query: str) -> list[str]:
-    """Result URLs for a query from DuckDuckGo's HTML page ([] when it found nothing). Raises Throttled when the engine
-    rate-limits or blocks us, and httpx.HTTPError when it cannot be reached."""
     r = client.post("https://html.duckduckgo.com/html/", data={"q": query}, timeout=25)
     if r.status_code in (202, 403, 418, 429, 503) or (r.status_code == 200 and re.search(r"anomaly|captcha|unusual traffic", r.text, re.I)):
         raise Throttled(f"HTTP {r.status_code}")
     if r.status_code != 200:
         raise httpx.HTTPError(f"HTTP {r.status_code}")
-    urls = []
-    for link in re.findall(r'class="result__a" href="([^"]+)"', r.text):
-        m = re.search(r"uddg=([^&]+)", link)
-        urls.append(urllib.parse.unquote(m.group(1)) if m else link)
-    return urls
+    return [urllib.parse.unquote(m.group(1)) if (m := re.search(r"uddg=([^&]+)", link)) else link
+            for link in re.findall(r'class="result__a" href="([^"]+)"', r.text)]
 
 
 class Searcher:
-    """One search at a time for the whole run, a polite gap between them, and a pause that grows each time the engine pushes
-    back, before giving up for the rest of the run. The calls are blocking, so they run in a thread: a slow answer must not
-    freeze the other hospitals' lookups (and their time limits)."""
-    GAP = 3.0                  # seconds between searches
-    PAUSES = (30, 60, 120)     # waits after successive pushbacks; a fourth in a row ends the search for this run
+    GAP = 3.0
+    PAUSES = (30, 60, 120)
 
     def __init__(self, client: httpx.Client):
         self.client, self.lock, self.dead, self.strikes = client, asyncio.Lock(), False, 0
 
     async def __call__(self, query: str) -> list[str] | None:
-        """Result URLs ([] for none), or None once the search is out of action for this run."""
         async with self.lock:
             while not self.dead:
                 await asyncio.sleep(self.GAP)
@@ -102,33 +82,26 @@ class Searcher:
                     self.strikes += 1
                     continue
                 except httpx.HTTPError:
-                    return []   # this query failed (a timeout): the next one may not
+                    return []
                 self.strikes = 0
                 return urls
         return None
 
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
-OSM_AGENT = "medical-cost-map/0.1 (public price transparency research)"   # Overpass refuses requests with no named agent
-
-
-OVERTURE_RELEASE = "2026-12-16.0"   # fallback if S3 release listing is unreachable; see s3://overturemaps-us-west-2/release/
+OSM_AGENT = "medical-cost-map/0.1 (public price transparency research)"
+OVERTURE_RELEASE = "2026-12-16.0"
 _overture_release_cache: str | None = None
 
 
 def latest_overture_release() -> str:
-    """Return the newest Overture Maps release prefix on S3, falling back to OVERTURE_RELEASE."""
     global _overture_release_cache
     if _overture_release_cache:
         return _overture_release_cache
     try:
-        r = httpx.get(
-            "https://overturemaps-us-west-2.s3.amazonaws.com/?list-type=2&prefix=release/&delimiter=/",
-            timeout=15,
-        )
+        r = httpx.get("https://overturemaps-us-west-2.s3.amazonaws.com/?list-type=2&prefix=release/&delimiter=/", timeout=15)
         r.raise_for_status()
-        rels = sorted(set(re.findall(r"release/(\d{4}-\d{2}-\d{2}\.\d+)", r.text)))
-        if rels:
+        if rels := sorted(set(re.findall(r"release/(\d{4}-\d{2}-\d{2}\.\d+)", r.text))):
             _overture_release_cache = rels[-1]
             return _overture_release_cache
     except Exception:
@@ -138,7 +111,6 @@ def latest_overture_release() -> str:
 
 
 def state_bbox(state: str, pad: float = 0.5) -> tuple[float, float, float, float] | None:
-    """Compute (min_lon, min_lat, max_lon, max_lat) ± `pad` degrees from a state's geocoded hospitals.parquet."""
     parquet_files = sorted(paths.STAGED.glob("*/hospitals.parquet"))
     if not parquet_files:
         return None
@@ -150,28 +122,18 @@ def state_bbox(state: str, pad: float = 0.5) -> tuple[float, float, float, float
     if not row or row[0] is None:
         return None
     min_lon, min_lat, max_lon, max_lat = row
-    return (
-        max(-180.0, round(min_lon - pad, 4)),
-        max(-90.0, round(min_lat - pad, 4)),
-        min(180.0, round(max_lon + pad, 4)),
-        min(90.0, round(max_lat + pad, 4)),
-    )
+    return (max(-180.0, round(min_lon - pad, 4)), max(-90.0, round(min_lat - pad, 4)),
+            min(180.0, round(max_lon + pad, 4)), min(90.0, round(max_lat + pad, 4)))
 
 
 def overture_places(state: str) -> list[dict]:
-    """Overture Maps health-related places in a state that list a website, cached as staged/_locate/overture_{state}_broad.parquet.
-    Overture's places (open data: Meta, Microsoft, Foursquare and others) carry a `websites` field that CMS's hospital lists lack.
-    Hospitals are often tagged as clinics or medical centers, and clinics and doctors as hospitals, so any health-related place
-    counts only when it sits next to a CMS hospital and shares a word with its name (see overture_sites)."""
     cache = CACHE_FILE.parent / f"overture_{state}_broad.parquet"
     if not cache.exists() and (box := state_bbox(state)):
         x0, y0, x1, y1 = box
         cache.parent.mkdir(parents=True, exist_ok=True)
         con = duckdb.connect()
-        con.execute("set memory_limit = '3GB'")
-        con.execute("install httpfs; load httpfs; set s3_region = 'us-west-2'")
-        rel = latest_overture_release()
-        src = f"s3://overturemaps-us-west-2/release/{rel}/theme=places/type=place/*"
+        con.execute("set memory_limit = '3GB'; install httpfs; load httpfs; set s3_region = 'us-west-2'")
+        src = f"s3://overturemaps-us-west-2/release/{latest_overture_release()}/theme=places/type=place/*"
         con.execute(f"""copy (select names.primary as name, websites[1] as website, (bbox.ymin + bbox.ymax) / 2 as lat, (bbox.xmin + bbox.xmax) / 2 as lon, confidence
             from read_parquet('{src}', hive_partitioning = 1)
             where bbox.xmin between {x0} and {x1} and bbox.ymin between {y0} and {y1} and websites is not null
@@ -185,12 +147,9 @@ def overture_places(state: str) -> list[dict]:
 
 
 def overture_sites(h: dict, places: list[dict]) -> list[str]:
-    """Websites of Overture places within 1.5 km of the hospital whose name shares a word with it, closest first."""
     if h.get("lat") is None or h.get("lon") is None:
         return []
-    import math
-    want = tokens(h["name"])
-    out = []
+    want, out = tokens(h["name"]), []
     for p in places:
         d = 111_000 * math.hypot(p["lat"] - h["lat"], (p["lon"] - h["lon"]) * math.cos(math.radians(h["lat"])))
         if d <= 1500 and want & tokens(p["name"] or "") and (host := hospital_site(p["website"])):
@@ -199,7 +158,6 @@ def overture_sites(h: dict, places: list[dict]) -> list[str]:
 
 
 def osm_sites(client: httpx.Client, h: dict) -> list[str]:
-    """Websites OpenStreetMap lists for hospitals within 700 m of this hospital's coordinates (an open, keyless source)."""
     if h.get("lat") is None or h.get("lon") is None:
         return []
     q = (f'[out:json][timeout:25];(node["amenity"="hospital"](around:700,{h["lat"]},{h["lon"]});'
@@ -219,7 +177,6 @@ def osm_sites(client: httpx.Client, h: dict) -> list[str]:
 
 
 def guessed_sites(h: dict) -> list[str]:
-    """Domains a small hospital plausibly uses, built from its name and town (no search needed)."""
     name = [t for t in re.findall(r"[a-z]+", h["name"].lower()) if t not in ("inc", "llc", "dba", "the", "of", "and")]
     core = [t for t in name if t not in STOP] or name
     city = re.sub(r"[^a-z]", "", h["city"].lower())
@@ -230,38 +187,28 @@ def guessed_sites(h: dict) -> list[str]:
 
 def hospital_site(url: str) -> str | None:
     host = urllib.parse.urlparse(url).netloc.lower().removeprefix("www.")
-    if not host or any(host == d or host.endswith("." + d) for d in NOT_A_HOSPITAL_SITE):
-        return None
-    return host
+    return None if not host or any(host == d or host.endswith("." + d) for d in NOT_A_HOSPITAL_SITE) else host
 
 
 def candidates(urls: list[str], hospital: dict) -> list[tuple[str, list[str]]]:
-    """Distinct hospital-looking sites from search results, those whose name shares a word with the hospital first,
-    each with the result pages found on it."""
-    want = tokens(hospital["name"]) | tokens(hospital["city"])
-    sites: dict[str, list[str]] = {}
+    want, sites = tokens(hospital["name"]) | tokens(hospital["city"]), {}
     for u in urls:
-        if (host := hospital_site(u)):
+        if host := hospital_site(u):
             sites.setdefault(host, []).append(u)
     return sorted(sites.items(), key=lambda kv: -len(want & tokens(kv[0].replace(".", " "))))[:4]
 
 
 async def check_site(client: httpx.AsyncClient, host: str, pages: list[str], hospital: dict, matcher_hospitals: list[dict], crawl: bool = True):
-    """('domain', host) if the site publishes a cms-hpt.txt; ('mrf', url) if one of its pages links straight to a price
-    file whose header matches this hospital; else None."""
     _, records, _ = await discover.fetch_hpt(client, host)
     fallback = None
     if records:
-        # A system's index can exist without listing this hospital (it may have been renamed or added since): accept the
-        # domain at once only if some listed location shares words with the hospital's name, else look at its pages too.
         want = tokens(hospital["name"])
-        if not crawl or len(want & set().union(*(tokens(r.get("location-name", "")) for r in records))) >= 2 and any(
-                len(want & tokens(r.get("location-name", ""))) >= 2 for r in records):
+        if not crawl or any(len(want & tokens(r.get("location-name", ""))) >= 2 for r in records):
             return "domain", host
         fallback = ("domain", host)
-    sem = asyncio.Semaphore(2)
     if not crawl and not pages:
-        return None   # a guessed domain: its cms-hpt.txt or nothing, no crawling a site that may not even exist
+        return None
+    sem = asyncio.Semaphore(2)
     for page in pages[:3] or [f"https://{host}/"]:
         for url in await discover.find_files(client, page):
             probe = await discover.probe_mrf(client, sem, url)
@@ -270,17 +217,28 @@ async def check_site(client: httpx.AsyncClient, host: str, pages: list[str], hos
     return fallback
 
 
-def uncovered(metro: Metro) -> list[dict]:
-    """Hospitals of this metro with no working price file in any region's index, minus closed ones and those searched recently."""
-    con = duckdb.connect()
-    covered = {c for (c,) in con.execute(
+def _covered_ccns(con=None) -> set[str]:
+    return {c for (c,) in (con or duckdb.connect()).execute(
         f"select distinct ccn from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200").fetchall()}
-    cache_file = CACHE_FILE
-    cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
+
+
+def _load_cache() -> dict:
+    return json.loads(CACHE_FILE.read_text()) if CACHE_FILE.exists() else {}
+
+
+def _save_cache(cache: dict) -> None:
+    CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CACHE_FILE.write_text(json.dumps(cache, indent=1, sort_keys=True))
+
+
+def uncovered(metro: Metro) -> list[dict]:
+    con = duckdb.connect()
+    skip = _covered_ccns(con) | closed_ccns().keys() | unavailable_ccns().keys()
+    cache = _load_cache()
     cutoff = (datetime.date.today() - datetime.timedelta(days=RETRY_DAYS)).isoformat()
     rows = con.execute(f"select ccn, name, address, city, state, zip, lat, lon from '{paths.STAGED / metro.id / 'hospitals.parquet'}' order by name").fetchall()
     return [dict(zip(("ccn", "name", "address", "city", "state", "zip", "lat", "lon"), r)) for r in rows
-            if r[0] not in covered and r[0] not in closed_ccns() and r[0] not in unavailable_ccns() and cache.get(r[0], {}).get("at", "") < cutoff]
+            if r[0] not in skip and cache.get(r[0], {}).get("at", "") < cutoff]
 
 
 def load_located() -> dict:
@@ -391,8 +349,7 @@ def run(metro: Metro, log=print) -> int:
     found = asyncio.run(_locate(todo, matcher, log))
     with _state_lock():
         doc = load_located()
-        cache_file = CACHE_FILE
-        cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
+        cache = _load_cache()
         today, added = datetime.date.today().isoformat(), 0
         for ccn, res in found.items():
             if res and res[0] == "blocked":
@@ -409,8 +366,7 @@ def run(metro: Metro, log=print) -> int:
             else:
                 doc.setdefault("mrfs", {}).setdefault(metro.id, {})[ccn] = value
                 added += 1
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(json.dumps(cache, indent=1, sort_keys=True))
+        _save_cache(cache)
         save_located(doc)
     log(f"locate: {sum(1 for r in found.values() if r and r[0] != 'blocked')} of {len(found)} found, "
         f"{sum(1 for r in found.values() if r and r[0] == 'blocked')} not searched (search blocked)")
@@ -418,31 +374,25 @@ def run(metro: Metro, log=print) -> int:
 
 
 def prune(metro: Metro, log=print) -> None:
-    """After discovery: drop located entries whose hospital still has no matched price file, and remember that."""
     with _state_lock():
-        doc = load_located()
-        covered = {c for (c,) in duckdb.connect().execute(
-            f"select distinct ccn from read_parquet('{paths.STAGED}/*/mrf_index.parquet') where http_status = 200").fetchall()}
-        cache_file = CACHE_FILE
-        cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
-        dropped = 0
+        doc, covered, cache, dropped = load_located(), _covered_ccns(), _load_cache(), 0
+        today = datetime.date.today().isoformat()
         domains = doc.get("domains", {}).get(metro.id, {})
         for host in list(domains):
             if not any(c in covered for c in domains[host]):
                 for c in domains[host]:
-                    cache[c] = {"at": datetime.date.today().isoformat(), "result": f"no match via {host}"}
+                    cache[c] = {"at": today, "result": f"no match via {host}"}
                 del domains[host]
                 dropped += 1
         mrfs = doc.get("mrfs", {}).get(metro.id, {})
         for ccn in [c for c in mrfs if c not in covered]:
-            cache[ccn] = {"at": datetime.date.today().isoformat(), "result": "no match via a direct link"}
+            cache[ccn] = {"at": today, "result": "no match via a direct link"}
             del mrfs[ccn]
             dropped += 1
         for key in ("domains", "mrfs"):
             if key in doc and not doc[key].get(metro.id):
                 doc[key].pop(metro.id, None)
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(json.dumps(cache, indent=1, sort_keys=True))
+        _save_cache(cache)
         save_located(doc)
     if dropped:
         log(f"locate: dropped {dropped} located entries that matched no hospital")

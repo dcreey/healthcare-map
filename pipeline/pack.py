@@ -1,22 +1,4 @@
-"""Packed static output: a few thousand big files instead of millions of tiny ones.
-
-Price data used to be one JSON file per (code, ZIP3): ~1M files for two states, ~17M nationwide.
-Now every ZIP3 has a handful of pack files, and the browser reads just the byte range it needs.
-
-  pack/{kind}/{zip3}-{part}-{hash}.bin   concatenated price JSON, one slice per code (or service)
-  pack/meta/{bucket}-{hash}.json         {meta_key: description, category, ..., z} for ~1/256 of the codes
-  manifest/packs.json                    {"build", "packs": {kind: {zip3: [part hash, ...]}, "meta": {bucket: hash}}}
-
-kind is `cpt`, `hcpcs` or `core` (MS-DRG, APR-DRG and the curated services). A part holds at most
-PART_BYTES, so a dense ZIP3 (Cleveland's CPT data is ~180 MB) spills into several parts. Part and
-metadata names carry a hash of their content, so they are immutable: they can be cached forever and
-a page that loaded an older manifest keeps reading consistent bytes.
-
-A code's metadata says where its slices are: z = {zip3: [part, offset, length]}. There is no index
-file to download. Metadata is needed anyway when someone picks a code, so locating the prices costs
-no extra round trip. The previous build's files are kept (and pruned the build after), so a
-browser holding last build's manifest still works while the new one is rolling out.
-"""
+"""Packed static output: ZIP3 byte-range packs + bucketed metadata."""
 
 import datetime
 import hashlib
@@ -93,7 +75,6 @@ class Packer:
         self.by_zip3.setdefault(zip3, {"packs": {}, "locs": {}})["packs"][kind] = hashes
 
     def add_cached_zip3(self, zip3: str, packs: dict[str, list[str]], locs: dict[str, list[int]]) -> None:
-        """Take a ZIP3 as an earlier build wrote it (its part files are already in pack/): no slices to re-pack."""
         for kind, hashes in packs.items():
             self.packs[kind][zip3] = hashes
         for key, flat in locs.items():
@@ -101,16 +82,13 @@ class Packer:
         self.by_zip3[zip3] = {"packs": packs, "locs": locs}
 
     def z(self, key: str) -> dict[str, list[int]]:
-        """Where a key's slices are: {zip3: [part, offset, length]}."""
         flat = self.locs.get(key, ())
-        found = {f"{flat[i]:03d}": [flat[i + 1], flat[i + 2], flat[i + 3]] for i in range(0, len(flat), 4)}
-        return dict(sorted(found.items()))   # the same bytes whichever ZIP3s came from the cache
+        return dict(sorted({f"{flat[i]:03d}": [flat[i + 1], flat[i + 2], flat[i + 3]] for i in range(0, len(flat), 4)}.items()))
 
     def add_meta(self, key: str, doc: dict) -> None:
         self.metas.setdefault(bucket_of(key), {})[key] = dumps(doc | {"z": self.z(key)})
 
     def finish(self) -> dict:
-        """Write the metadata buckets and the manifest, then delete files older than last build's."""
         folder = self.pack / "meta"
         folder.mkdir(parents=True, exist_ok=True)
         meta = {}
@@ -127,7 +105,7 @@ class Packer:
             if path.is_file() and path.suffix in (".bin", ".json", ".tmp") and path.name not in keep:
                 path.unlink()
         self.manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        if self.manifest_path.exists():  # kept for `pipeline qa`'s rebuild diff; outside out/, so never published
+        if self.manifest_path.exists():
             prev = self.manifest_path.parents[2] / "qa" / "packs.prev.json"
             prev.parent.mkdir(parents=True, exist_ok=True)
             prev.write_bytes(self.manifest_path.read_bytes())
@@ -136,7 +114,6 @@ class Packer:
 
 
 def _hashes(manifest: dict) -> set[str]:
-    """File names a manifest refers to."""
     names = set()
     for kind, by_key in manifest["packs"].items():
         for key, value in by_key.items():
@@ -148,9 +125,7 @@ def _hashes(manifest: dict) -> set[str]:
 
 
 def repack_loose(out: Path, root: Path) -> dict:
-    """Convert loose shards (code/{TYPE}/{code}/{zip3}.json, service/{id}/{zip3}.json, and their meta.json)
-    from an earlier build into packs, without re-running the build. Slices are copied byte for byte."""
-    by_zip3: dict[str, list[tuple[str, str, Path]]] = {}  # zip3 -> (kind, meta key, file)
+    by_zip3: dict[str, list[tuple[str, str, Path]]] = {}
     metas: dict[str, dict] = {}
     for type_dir in sorted((out / "code").iterdir()):
         for code_dir in sorted(type_dir.iterdir()):
@@ -181,7 +156,6 @@ def repack_loose(out: Path, root: Path) -> dict:
 
 
 def add_on_locations(service_meta: dict, packer: Packer) -> None:
-    """Give each add-on the locations of its code's slices, so ticking it needs no metadata fetch."""
     for a in service_meta.get("add_ons") or []:
         c = a["codes"][0]
         a["z"] = packer.z(meta_key(c["type"], c["code"]))

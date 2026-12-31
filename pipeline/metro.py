@@ -5,22 +5,19 @@ import yaml
 from . import paths
 
 
-def closed_ccns() -> dict[str, str]:
-    """Hospitals CMS still lists that have closed (`closed_hospitals:` in any config/metros/*.yaml), with the reason.
-    They are left out of the site, of discovery and of QA."""
-    out: dict[str, str] = {}
+def _metro_ccn_map(key: str) -> dict[str, object]:
+    out: dict[str, object] = {}
     for f in sorted((paths.CONFIG / "metros").glob("*.yaml")):
-        out |= {str(k): v for k, v in (yaml.safe_load(f.read_text()).get("closed_hospitals") or {}).items()}
+        out |= {str(k): v for k, v in (yaml.safe_load(f.read_text()).get(key) or {}).items()}
     return out
+
+
+def closed_ccns() -> dict[str, str]:
+    return _metro_ccn_map("closed_hospitals")
 
 
 def unavailable_ccns() -> dict[str, dict]:
-    """Hospitals with no price file to be had, as a person decided (`unavailable_hospitals:` in config/metros/*.yaml): each has
-    `status` ("not possible": nothing exists or can be reached; "missing": none found yet) and a `reason`."""
-    out: dict[str, dict] = {}
-    for f in sorted((paths.CONFIG / "metros").glob("*.yaml")):
-        out |= {str(k): v for k, v in (yaml.safe_load(f.read_text()).get("unavailable_hospitals") or {}).items()}
-    return out
+    return _metro_ccn_map("unavailable_hospitals")
 
 
 @dataclass(frozen=True)
@@ -41,14 +38,16 @@ class Metro:
     @classmethod
     def load(cls, metro_id: str) -> "Metro":
         cfg = yaml.safe_load((paths.CONFIG / "metros" / f"{metro_id}.yaml").read_text())
-        located = (yaml.safe_load((paths.CONFIG / "located.yaml").read_text()) if (paths.CONFIG / "located.yaml").exists() else None) or {}
+        located_path = paths.CONFIG / "located.yaml"
+        located = (yaml.safe_load(located_path.read_text()) if located_path.exists() else None) or {}
+        base_domains = cfg.get("domains") or []
         found_domains = list((located.get("domains") or {}).get(metro_id, {}))
         return cls(
             id=cfg["id"],
             name=cfg["name"],
             counties=cfg["counties"],
             hospital_types=cfg["hospital_types"],
-            domains=[*(cfg.get("domains") or []), *[d for d in found_domains if d not in (cfg.get("domains") or [])]],
+            domains=[*base_domains, *[d for d in found_domains if d not in base_domains]],
             coordinates={k: tuple(v) for k, v in cfg.get("coordinates", {}).items()},
             mrf_overrides=cfg.get("mrf_overrides", {}),
             extra_hospitals=cfg.get("extra_hospitals", []),

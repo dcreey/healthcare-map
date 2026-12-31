@@ -1,24 +1,14 @@
-"""Estimate raw and Parquet storage per state and for the whole US.
-
-Sample: every price file seen by discovery (including other states' files from
-multi-state systems' cms-hpt.txt), matched by address to the national CMS list
-so each file gets a hospital type. Ratios come from files actually ingested:
-  download -> payload (unzipped)    for gzip/zip containers
-  payload  -> Parquet               by format (csv/json)
-Mean size per hospital type x hospital count per state = the estimate.
-"""
+"""Estimate raw and Parquet storage per state and nationwide."""
 
 import json
-from pathlib import Path
 
 import duckdb
+import httpx
 
 from . import paths
 from .discover import match_mrf, normalize_name, parse_address
 from .hospitals import fetch_cms_list
 from .metro import Metro
-
-import httpx
 
 # Federal hospitals are exempt from the price transparency rule.
 EXCLUDED_TYPES = ("Acute Care - Veterans Administration", "Acute Care - Department of Defense")
@@ -34,13 +24,13 @@ def run(metro: Metro) -> None:
         from read_csv('{src}', all_varchar = true)
         where "Hospital Type" not in {EXCLUDED_TYPES}""")
     hospitals = [
-        {"ccn": ccn, "state": st, "zip5": z[:5], "number": parse_address(a)[0], "street": parse_address(a)[1],
-         "norm_name": normalize_name(n)}
+        {"ccn": ccn, "state": st, "zip5": z[:5], "number": num, "street": street, "norm_name": normalize_name(n)}
         for ccn, n, a, st, z in con.execute("select ccn, name, address, state, zip from us").fetchall()
+        for num, street, _ in (parse_address(a),)
     ]
 
     # Ratios from ingested files.
-    metas = [json.loads(p.read_text()) for p in Path(paths.STAGED).glob("*/charges/*.meta.json")]
+    metas = [json.loads(p.read_text()) for p in paths.STAGED.glob("*/charges/*.meta.json")]
     metas = [m for m in metas if not m.get("error") and m.get("payload_bytes")]
     con.execute("create table ingested (format varchar, download_bytes bigint, payload_bytes bigint, parquet_bytes bigint, rows bigint)")
     con.executemany("insert into ingested values (?, ?, ?, ?, ?)",

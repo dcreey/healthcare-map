@@ -185,3 +185,52 @@ test("QA dialog strings exist in both English and Spanish and hospitalQaFlags fi
   assert.deepEqual(hospitalQaFlags("999999", qa), []);
   assert.deepEqual(hospitalQaFlags("000000", null), []);
 });
+
+
+test("money handles non-finite/missing values and sub-$10 rounding cleanly", () => {
+  assert.equal(app.money(null), "—");
+  assert.equal(app.money(undefined), "—");
+  assert.equal(app.money(NaN), "—");
+  assert.equal(app.money(Infinity), "—");
+  assert.equal(app.money(-Infinity), "—");
+  assert.equal(app.money(9.5), "$9.50");
+  assert.equal(app.money(1234.56), "$1,235");
+});
+
+test("parseMapParam rejects missing or blank components instead of coercing to 0", () => {
+  assert.deepEqual(app.parseMapParam("41.88,-87.63,10.5"), { center: [-87.63, 41.88], zoom: 10.5 });
+  assert.equal(app.parseMapParam(""), null);
+  assert.equal(app.parseMapParam("41.88,-87.63"), null);
+  assert.equal(app.parseMapParam("41.88,-87.63,"), null);
+  assert.equal(app.parseMapParam("41.88,,10"), null);
+  assert.equal(app.parseMapParam("41.88,-87.63,Infinity"), null);
+  assert.equal(app.parseMapParam("41.88,-87.63,10,extra"), null);
+});
+
+test("every entry shows its date", () => {
+  const { date, aiSourceDates } = app;
+  const formatted = date("2025-07-01");
+  assert.match(formatted, /2025/);
+  assert.equal(date(""), "");
+  assert.equal(date(null), "");
+  assert.equal(date("2025"), "2025");
+
+  for (const lang of ["en", "es"]) {
+    const S = STRINGS[lang];
+    const withDate = S.source(formatted);
+    assert.ok(withDate.includes(formatted));
+    const withoutDate = S.source(date(null));
+    assert.doesNotMatch(withoutDate, /published \.|publicado el \./);
+    assert.match(withoutDate, /unknown|desconocida/i);
+
+    const cardWithDate = S.ai.cardSource("2025-07-01", "https://example.test/mrf.json");
+    assert.match(cardWithDate, /2025-07-01/);
+    const cardNoDate = S.ai.cardSource(null, null);
+    assert.doesNotMatch(cardNoDate, /published \?|publicado \?/);
+    assert.match(cardNoDate, /unknown|desconocida/i);
+  }
+
+  assert.equal(aiSourceDates([{ source_date: "2025-07-01" }]), "2025-07-01");
+  assert.equal(aiSourceDates([{ source_date: "2025-01-15" }, { source_date: "2025-07-01" }]), "2025-01-15 – 2025-07-01");
+  assert.equal(aiSourceDates([{}, { source_date: "invalid" }]), null);
+});

@@ -98,16 +98,12 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .summary:empty { display: none; }
 .summary { background: var(--accent-soft); border-radius: var(--radius); padding: 12px 14px; }
 .summary h2 { margin: 0 0 4px; font-size: 18px; }
-.switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
-.switch button { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
-.switch button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
 .summary .big { font-size: 22px; font-weight: 700; }
 .summary p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
 
 .results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.results li.row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.results li.row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); display: grid; grid-template-columns: 1fr auto; align-items: stretch; }
 .results li.row:hover { border-color: var(--accent); }
-.results li.row { display: grid; grid-template-columns: 1fr auto; align-items: stretch; }
 .results li.row > button.main-btn {
   width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
   display: grid; grid-template-columns: 12px 1fr; gap: 8px; align-items: center;
@@ -121,15 +117,13 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .results .name { font-weight: 600; }
 .results .sub { color: var(--muted); font-size: 13px; }
 .results .ratings { display: block; color: var(--muted); font-size: 11px; letter-spacing: -0.2px; }
-.results .ratings > span { display: inline-block; white-space: nowrap; margin-right: 8px; }   /* "Patients ★★★★☆" wraps as a unit, never between the label and its stars */
+.results .ratings > span { display: inline-block; white-space: nowrap; margin-right: 8px; }
 .results .price { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .results .price small { display: block; max-width: 84px; margin-left: auto; font-weight: 400; color: var(--muted); font-size: 12px; }
 .results .empty { color: var(--muted); font-size: 14px; padding: 8px 2px; }
 .results .group-title { color: var(--muted); font-size: 13px; font-weight: 600; padding: 10px 2px 2px; }
 .results li.dim > button { opacity: .85; }
 .results .radius-note { color: var(--muted); font-size: 13px; padding: 4px 2px; }
-.headline .breakdown { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; color: var(--muted); }
-.headline .breakdown li + li { margin-top: 1px; }
 .best-value { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--low); color: #fff; font-size: 11px; font-weight: 700; vertical-align: middle; }
 
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--none); }
@@ -158,9 +152,9 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .card { border: 0; border-radius: 14px; padding: 0; width: min(560px, calc(100vw - 24px)); max-height: 88vh; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 .card::backdrop { background: rgba(10, 14, 20, .45); }
 .card .close { position: absolute; top: 8px; right: 10px; border: 0; background: transparent; color: var(--muted); font-size: 28px; cursor: pointer; line-height: 1; }
-#card-body { padding: 20px 20px 16px; overflow-y: auto; max-height: 88vh; }
-#card-body h2 { margin: 0 32px 2px 0; font-size: 20px; }
-#card-body .addr { color: var(--muted); margin: 0 0 10px; font-size: 14px; }
+#card-body, #faq-body, #qa-body { padding: 20px 20px 16px; overflow-y: auto; max-height: 88vh; }
+#card-body h2, #faq-body h2, #qa-body h2 { margin: 0 32px 2px 0; font-size: 20px; }
+#card-body .addr, #faq-body .addr { color: var(--muted); margin: 0 0 10px; font-size: 14px; }
 .quality { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
 .headline { border-radius: var(--radius); background: var(--accent-soft); padding: 12px 14px; margin-bottom: 12px; }
 .headline .what { font-size: 14px; color: var(--muted); }
@@ -187,9 +181,6 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .footer { background: var(--surface); border-top: 1px solid var(--line); padding: 8px 16px; font-size: 13px; color: var(--muted); }
 .footer p { margin: 2px 0; }
 
-#faq-body { padding: 20px 20px 16px; overflow-y: auto; max-height: 88vh; }
-#faq-body h2 { margin: 0 32px 2px 0; font-size: 20px; }
-#faq-body .addr { color: var(--muted); margin: 0 0 10px; font-size: 14px; }
 .faq-list { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 20px; }
 .faq-list li { break-inside: avoid; }
 .faq-item {
@@ -199,7 +190,6 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 }
 .faq-item:hover, .faq-item:focus-visible { background: var(--accent-soft); text-decoration: underline; }
 @media (max-width: 480px) { .faq-list { columns: 1; } }
-
 
 @media (max-width: 800px) {
   .layout { grid-template-columns: 1fr; grid-template-rows: auto 45vh; }
@@ -212,24 +202,17 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
   .f-within { order: 4; } .f-sort { order: 5; } .hospital-filter { order: 6; }
 }
 
-/* Emergency departments, behavioral health and rehab sites: tagged in the list, and a toggle to hide them. */
-.kind-switch { margin-top: 8px; }
 .kind-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 600; vertical-align: middle; white-space: nowrap; }
 .site-note { margin: 6px 0; font-size: 14px; }
 .site-note .link-btn { font-size: inherit; }
 
-/* The combined hospital + doctor section: the total, with its parts spelled out beneath. */
 .combined .breakdown { color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 2px; }
 .combined td strong { font-size: 1.05em; }
 
-.kind-switch .link-btn { margin-left: 4px; font-size: 13px; }
-.kind-note { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
-.kind-note .link-btn { font-size: inherit; }
 .faq-sites { margin: 10px 0 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .faq-sites summary { cursor: pointer; font-weight: 600; }
 .faq-sites .addr { margin: 8px 0; }
 
-/* Search button beside the box, and the nudge to pick a procedure. */
 .combo-row { display: flex; gap: 8px; }
 .combo-row input { flex: 1; min-width: 0; }
 .search-actions { margin: 4px 0 6px; }
@@ -238,12 +221,10 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .pick-note { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 var(--radius) var(--radius) 0; font-weight: 600; }
 .pick-note .link-btn { font-weight: 600; }
 
-/* Where to look: needed before a search, and the line saying what the list leaves out. */
 .region-note { margin: 0; padding: 8px 12px; border-left: 3px solid var(--high); background: var(--surface); border-radius: 0 var(--radius) var(--radius) 0; font-size: 14px; }
 .filter-line { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .filters select.needed, .filters input.needed { border-color: var(--high); }
 
-/* Facility types: one button that opens a multi-select. */
 .kind-menu { position: relative; }
 .kind-btn { width: 100%; text-align: left; font: inherit; font-size: 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
 .kind-btn:hover, .kind-btn[aria-expanded="true"] { border-color: var(--accent); }
@@ -259,7 +240,6 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 
 .setting-switch { margin: 8px 0 4px; }
 
-/* Copy for AI: one small row under the summary and in each hospital card. */
 .ai-list { margin: 8px 0 0; }
 .ai-copy { margin: 10px 0 0; font-size: 14px; }
 .ai-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
@@ -272,11 +252,8 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .ai-see pre { max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 4px 0 0; }
 .offscreen { position: fixed; left: -9999px; top: 0; opacity: 0; }
 
-/* Data quality & coverage dialog + per-hospital QA notice */
 .footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .footer-links .link-btn { font-size: inherit; }
-#qa-body { padding: 20px 20px 16px; overflow-y: auto; max-height: 88vh; }
-#qa-body h2 { margin: 0 32px 4px 0; font-size: 20px; }
 #qa-body h3 { margin: 14px 0 6px; font-size: 15px; }
 .qa-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 10px 0 12px; }
 .qa-stat { background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; }

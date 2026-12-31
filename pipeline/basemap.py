@@ -1,20 +1,4 @@
-"""Self-hosted base map: vector map tiles, fonts and icons for the website.
-
-  out/_basemap_full/usa.pmtiles      map tiles nationwide (Protomaps build of OpenStreetMap), not published
-  out/_basemap/tiles/usa-{tag}-{nn}.bin  that archive cut into 128 MB pieces, which are published
-  out/_basemap/usa.json              build info and the list of pieces, read by the site
-  out/_basemap/assets/fonts/...      glyphs for map labels (Protomaps basemaps-assets)
-  out/_basemap/assets/sprites/...    map icons
-
-The site reads the archive's byte ranges straight from the site bucket with HTTP range requests,
-so there is no tile server and no third-party map service, and a visitor's browser only
-downloads the tiles it actually renders regardless of the archive's total size. It is published
-in pieces because CDNs cache files only up to a size (512 MB on Cloudflare's free plan): web/app.js
-maps each byte range onto the pieces. {tag} changes with the archive's content, so a cache never
-mixes pieces from two builds, and the pieces can be cached forever. The previous build's pieces are
-kept too, for pages still open on it. Tiles don't need rebuilding with every data run; `--force` refreshes
-them (monthly is plenty).
-"""
+"""Self-hosted base map: split Protomaps vector tiles, fonts, and sprites."""
 
 import datetime
 import hashlib
@@ -46,8 +30,6 @@ def latest_build(client: httpx.Client) -> str:
 
 
 def split(tiles, out, info: dict, previous: list[str]) -> dict:
-    """Cut the archive into CHUNK-sized pieces named by its content. Keeps the `previous` build's pieces
-    (pages still open on it) and drops older ones."""
     digest = hashlib.sha256()
     with tiles.open("rb") as f:
         for block in iter(lambda: f.read(1 << 24), b""):
@@ -80,45 +62,38 @@ def _cluster_for(state: str | None, lat: float, lon: float) -> str:
     return "conus"
 
 
+def _expand_box(w: float, s: float, e: float, n: float, margin: tuple[float, float]) -> list[float]:
+    return [
+        max(-180.0, round(w - margin[0], 3)),
+        max(-90.0, round(s - margin[1], 3)),
+        min(180.0, round(e + margin[0], 3)),
+        min(90.0, round(n + margin[1], 3)),
+    ]
+
+
+def _outside(box: list[float], ref: tuple[float, float, float, float] | list[float]) -> bool:
+    w, s, e, n = box
+    rw, rs, re_, rn = ref
+    return w < rw or s < rs or e > re_ or n > rn
+
+
 def cluster_boxes(hospitals: list[dict] | None = None, bounds: list[list[float]] | None = None,
                   margin: tuple[float, float] = MARGIN) -> dict[str, list[float]]:
-    """Per-cluster [w, s, e, n] bounding boxes expanded by `margin` (lon, lat degrees).
-
-    Splits hospitals into CONUS+DC, Alaska and Hawaii so `pmtiles extract --region` covers only the
-    areas with hospitals instead of Canada, Mexico and the North Pacific. Falls back to `bounds`
-    ([[s, w], [n, e]] from meta.json) as a single CONUS box if no geocoded hospitals are provided.
-    """
     pts: dict[str, list[tuple[float, float]]] = {}
     for h in hospitals or []:
         st = h.get("state")
-        if h.get("lat") is not None and h.get("lon") is not None:
-            lat, lon = float(h["lat"]), float(h["lon"])
-            pts.setdefault(_cluster_for(st, lat, lon), []).append((lat, lon))
-        for site in h.get("sites") or []:
-            if site.get("lat") is not None and site.get("lon") is not None:
-                lat, lon = float(site["lat"]), float(site["lon"])
-                pts.setdefault(_cluster_for(site.get("state") or st, lat, lon), []).append((lat, lon))
-    boxes: dict[str, list[float]] = {}
-    for name in ("conus", "ak", "hi"):
-        coords = pts.get(name)
-        if not coords:
-            continue
-        lats = [c[0] for c in coords]
-        lons = [c[1] for c in coords]
-        boxes[name] = [
-            max(-180.0, round(min(lons) - margin[0], 3)),
-            max(-90.0, round(min(lats) - margin[1], 3)),
-            min(180.0, round(max(lons) + margin[0], 3)),
-            min(90.0, round(max(lats) + margin[1], 3)),
-        ]
+        for rec in (h, *(h.get("sites") or [])):
+            if rec.get("lat") is not None and rec.get("lon") is not None:
+                lat, lon = float(rec["lat"]), float(rec["lon"])
+                pts.setdefault(_cluster_for(rec.get("state") or st, lat, lon), []).append((lat, lon))
+    boxes = {
+        name: _expand_box(min(c[1] for c in coords), min(c[0] for c in coords),
+                          max(c[1] for c in coords), max(c[0] for c in coords), margin)
+        for name in ("conus", "ak", "hi") if (coords := pts.get(name))
+    }
     if not boxes and bounds:
         (s, w), (n, e) = bounds
-        boxes["conus"] = [
-            max(-180.0, round(w - margin[0], 3)),
-            max(-90.0, round(s - margin[1], 3)),
-            min(180.0, round(e + margin[0], 3)),
-            min(90.0, round(n + margin[1], 3)),
-        ]
+        boxes["conus"] = _expand_box(w, s, e, n, margin)
     return boxes
 
 
@@ -128,39 +103,28 @@ def _box_ring(box: list[float]) -> list[list[float]]:
 
 
 def region_geojson(boxes: dict[str, list[float]]) -> dict:
-    """GeoJSON Polygon (one cluster) or MultiPolygon (multiple clusters) for `pmtiles extract --region`."""
     if not boxes:
         raise ValueError("at least one cluster bounding box is required")
     rings = [_box_ring(box) for box in boxes.values()]
-    if len(rings) == 1:
-        return {"type": "Polygon", "coordinates": [rings[0]]}
-    return {"type": "MultiPolygon", "coordinates": [[ring] for ring in rings]}
+    return {"type": "Polygon", "coordinates": [rings[0]]} if len(rings) == 1 else {"type": "MultiPolygon", "coordinates": [[r] for r in rings]}
 
 
 def region_expanded(info: dict, wanted: dict[str, list[float]]) -> bool:
-    """True if `wanted` covers any cluster or area outside what `usa.json` recorded."""
     if not wanted:
         return False
     recorded = info.get("regions")
     if isinstance(recorded, dict) and recorded:
-        for cluster, (w, s, e, n) in wanted.items():
-            prev = recorded.get(cluster)
-            if not prev or len(prev) != 4:
-                return True
-            rw, rs, re_, rn = prev
-            if w < rw or s < rs or e > re_ or n > rn:
-                return True
-        return False
+        return any(not (prev := recorded.get(cluster)) or len(prev) != 4 or _outside(box, prev)
+                   for cluster, box in wanted.items())
     old_bbox = info.get("bbox")
     if isinstance(old_bbox, str) and old_bbox:
         try:
-            rw, rs, re_, rn = (float(x) for x in old_bbox.split(","))
+            ref = tuple(float(x) for x in old_bbox.split(","))
+            if len(ref) != 4:
+                return True
         except ValueError:
             return True
-        for w, s, e, n in wanted.values():
-            if w < rw or s < rs or e > re_ or n > rn:
-                return True
-        return False
+        return any(_outside(box, ref) for box in wanted.values())
     return True
 
 
@@ -217,7 +181,8 @@ def run(force: bool = False) -> None:
                     if keep:
                         dest = assets / rel
                         dest.parent.mkdir(parents=True, exist_ok=True)
-                        dest.write_bytes(tar.extractfile(m).read())
+                        with tar.extractfile(m) as src:
+                            dest.write_bytes(src.read())
 
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
     print(f"basemap: {tiles.name} {tiles.stat().st_size / 1e6:,.0f} MB in {len(info['parts'])} pieces, "

@@ -1,10 +1,4 @@
-"""Render a page in a headless browser, for hospital price pages that build their file links with JavaScript.
-
-Used by `discover.find_files` only after a plain fetch found nothing. It does not try to get past bot protection: it runs
-the browser as it comes (no disguise), and if the answer is a challenge or "access denied" page it reports the page as
-blocked and stops, so the hospital goes on the manual-file list (`python -m pipeline manual`). Runs anywhere Chromium does,
-including a cloud VM with no desktop: `python -m playwright install --with-deps chromium`.
-"""
+"""Headless Chromium renderer for JS-driven hospital price pages (no bot-evasion)."""
 
 import asyncio
 import os
@@ -24,7 +18,6 @@ def available() -> bool:
         return False
     try:
         from pathlib import Path
-        from playwright.sync_api import sync_playwright  # noqa: F401
         import playwright.async_api  # noqa: F401
         # Verify at least one Chromium binary is installed in Playwright's cache.
         cache = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", Path.home() / "Library/Caches/ms-playwright"))

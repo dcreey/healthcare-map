@@ -6,9 +6,6 @@ from pathlib import Path
 from . import basemap, build, manual as manual_mod, discover, estimate, hospitals, ingest, medicare, pack, paths, qa, quality, resources, sites, storage
 from .metro import Metro
 
-# hospitals/discover/ingest/estimate collect data for one region config
-# (config/metros/*.yaml) and need --metro. medicare/quality/sites/build/basemap/push/pull operate on the
-# whole staged/out tree, unioned across every region already collected, and don't.
 REGION_STEPS = ["hospitals", "discover", "ingest"]
 STEPS = [*REGION_STEPS, "medicare", "quality", "sites", "build", "basemap"]
 EXTRA = ["estimate", "push", "prune", "pull", "repack", "qa", "refresh", "manual", "stage-push", "stage-pull", "compact"]
@@ -50,12 +47,6 @@ def main() -> None:
 
 
 def refresh(args) -> None:
-    """The whole pipeline, for every region in config/metros/, then publish: what to run once a month.
-
-    Per region: the CMS hospital list, discovery (configured sites, then a web search for hospitals still without a price
-    file), ingest of the files that changed (twice: the second pass retries downloads that failed). Then national Medicare
-    benchmarks, quality ratings, site classification, build, QA, and, only if QA passes (no NEW flag), publish. A new state
-    is one new config/metros/{state}.yaml. Exits 1 if QA finds something to review; nothing is published then."""
     import duckdb
     for metro_id in sorted(p.stem for p in (paths.CONFIG / "metros").glob("*.yaml")):
         print(f"\n===== {metro_id} =====", flush=True)
@@ -137,9 +128,6 @@ def _run_steps(steps, args, metro, metros) -> None:
         elif step == "estimate":
             estimate.run(metro)
 
-    # Every run that changes data is followed by QA, even one that touched a single metro: a build gets the full
-    # check; an ingest not followed by a build gets the staged-data checks for that metro's hospitals. Failing QA
-    # (a NEW flag) makes the command exit 1, and `push` will not publish a build that has not passed.
     if "qa" not in steps and (ran_build or ran_ingest):
         code = 0
         if ran_build:

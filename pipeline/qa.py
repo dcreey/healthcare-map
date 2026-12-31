@@ -1,24 +1,4 @@
-"""`pipeline qa`: look for errors in hospitals' price files before they reach the site.
-
-Everything here reads what the pipeline already has (staged rates, built packs, hospitals.json), so it
-runs without downloading anything. Checks, cheapest first:
-
-  rules     per hospital, how many rows the build's data-sanity rules (pipeline/build.py) fire on, and how
-            many of those end up priced from the file's median or priced nothing; plus zero rows parsed,
-            negative amounts, list price missing on most rows
-  anchors   per hospital, how far its typical price for ~30 popular codes is from the other hospitals' (same
-            code, setting and kind of bill), from the built packs
-  golden    tests/golden/cases.yaml: hand-checked cases (Pana, MacNeal, Evanston, Mercy, ...) asserted on
-            the built output
-  diff      services' hospital counts and medians against the previous build (data/qa/packs.prev.json)
-  samples   three parsed rows per hospital (one seeded random, the lowest and the highest rate relative to the
-            list price, after the rules) for a person to read
-
-A flag is (check, hospital). One listed in config/qa_known.yaml (with the DQ entry it belongs to) is
-known; anything else prints as NEW and fails the run (exit 1). `--seed-known` records every current flag
-as known (first run only; review the list first). The full report goes to data/qa/, never data/out/.
-Raw-cell versus parsed-cell checks need the raw rows kept at ingest: not built yet (docs/data-quality.md).
-"""
+"""`pipeline qa`: audit staged rates and built packs before publishing."""
 
 import collections
 import csv
@@ -33,7 +13,7 @@ from pathlib import Path
 import duckdb
 import yaml
 
-from . import build, manual, paths, resources
+from . import build, manual, pack, paths, resources
 from .ingest import file_id
 from .metro import closed_ccns
 from .pack import bucket_of
@@ -73,11 +53,7 @@ ANCHOR_FACTOR = 5  # a typical price this many times above or below the median o
 MIN_PEERS = 10
 
 
-# --- reading the built packs --------------------------------------------------------------------------------------
-
 class Packs:
-    """Read-only view of a built generation (data/out/pack + a manifest): the code and service slices."""
-
     def __init__(self, manifest: dict):
         self.man = manifest["packs"] if "packs" in manifest else manifest
         self.maps: dict[str, mmap.mmap] = {}
@@ -98,17 +74,15 @@ class Packs:
         return self.metas[b].get(key)
 
     def code_records(self, code_type, code, variants=False):
-        meta = self.meta(f"{code_type}/{code}")
-        kind = {"CPT": "cpt", "HCPCS": "hcpcs"}.get(code_type, "core")
+        meta, kind = self.meta(f"{code_type}/{code}"), pack.kind_of(code_type)
         for zip3, loc in (meta or {}).get("z", {}).items():
             for r in self._slice(kind, zip3, loc)["hospitals"]:
                 if variants or not r.get("variant"):
                     yield r
 
     def service_components(self, sid):
-        meta = self.meta(f"svc/{sid}")
         out = collections.defaultdict(list)
-        for zip3, loc in (meta or {}).get("z", {}).items():
+        for zip3, loc in (self.meta(f"svc/{sid}") or {}).get("z", {}).items():
             for i, c in enumerate(self._slice("core", zip3, loc)["components"]):
                 out[i].extend(c["hospitals"])
         return out
@@ -118,10 +92,7 @@ def typical(rec):
     return (rec.get("products") or {}).get("commercial") or rec.get("neg_median")
 
 
-# --- checks -------------------------------------------------------------------------------------------------------
-
-def rate_files(con) -> list[str]:
-    """One rates file per file_id, first region wins: the same set `build` aggregates."""
+def rate_files(con=None) -> list[str]:
     seen: dict[str, str] = {}
     for region in sorted(p for p in paths.STAGED.iterdir() if p.is_dir() and not p.name.startswith("_")):
         for f in sorted((region / "rates").glob("*.parquet")):
@@ -165,23 +136,15 @@ def rules_version() -> str:
 
 
 def file_fingerprint(path: Path) -> str:
-    """Identifies the content of one rates file without reading it: its charges file's validators, the rates
-    version it was built with, and its size."""
-    region = path.parent.parent
-    meta_file = region / "charges" / f"{path.stem}.meta.json"
+    meta_file = path.parent.parent / "charges" / f"{path.stem}.meta.json"
     meta = json.loads(meta_file.read_text()) if meta_file.exists() else {}
     key = [meta.get(k) for k in ("etag", "last_modified", "content_length", "parser_version", "rows", "payload_bytes", "last_updated_on")]
-    key += [build.rates_version()]   # not the rates file's own size or time: those differ when it is rebuilt on another machine
+    key += [build.rates_version()]
     return hashlib.sha1(json.dumps(key).encode()).hexdigest()[:16]
 
 
 def rule_stats(con, ccns=None, file_ccns=None):
-    """Per hospital: rows, what each build rule fires on, and three sample rows (a seeded random one, the lowest and the
-    highest rate relative to list price). Computed per rates file and cached by the file's fingerprint
-    (staged/_qa/rule_cache.json), so a run only reads the files that changed since the last one. Returns
-    (rows, cols, (files recomputed, files cached))."""
-    version = rules_version()
-    files = rate_files(con)
+    version, files = rules_version(), rate_files(con)
     ids = {Path(f).stem: f for f in files}
     fps = {i: file_fingerprint(Path(f)) for i, f in ids.items()}
     cache_file = CACHE_DIR / "rule_cache.json"
@@ -189,8 +152,6 @@ def rule_stats(con, ccns=None, file_ccns=None):
     if cache.get("rules_version") != version:
         cache = {"rules_version": version, "files": {}}
     entries = cache["files"]
-    # Rates are derived and not kept in the bucket, so a file can have cached stats and no rates file here: its stats stand
-    # while its charges file is unchanged (the fingerprint is made from the charges file's meta, on any machine).
     charges = {
         f.stem: f
         for r in paths.STAGED.iterdir()
@@ -202,15 +163,13 @@ def rule_stats(con, ccns=None, file_ccns=None):
         if i not in ids and i in charges:
             fps[i] = file_fingerprint(charges[i].parent.parent / "rates" / f"{i}.parquet")
     wanted = [i for i in {*ids, *(j for j in entries if j in charges)} if not ccns or (file_ccns or {}).get(i, set()) & ccns]
-    # Re-scan a shared MRF file if a newly added state linked another CCN to it since its stats were cached.
     stale = [i for i in wanted if entries.get(i, {}).get("fp") != fps[i]
              or (file_ccns and i in ids and entries.get(i, {}).get("ccns")
                  and not file_ccns.get(i, set()).issubset(entries[i]["ccns"]))]
     if [i for i in stale if i not in ids]:
         raise SystemExit("qa: stats for files without a rates file are out of date; run `pipeline build` (it builds the rates it needs)")
     if stale:
-        sql = _STATS_SQL.replace("__FILES__", "[" + ",".join(f"'{ids[i]}'" for i in stale) + "]")
-        cur = con.execute(sql)
+        cur = con.execute(_STATS_SQL.replace("__FILES__", "[" + ",".join(f"'{ids[i]}'" for i in stale) + "]"))
         cols = [d[0] for d in cur.description]
         for i in stale:
             entries[i] = {"fp": fps[i], "ccns": {}}
@@ -221,8 +180,6 @@ def rule_stats(con, ccns=None, file_ccns=None):
         del entries[i]
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_file.write_text(json.dumps(cache, default=str))
-    # The slim list of what each rates file looked like when last checked: enough to see which files changed
-    # since, from any machine, without the data.
     (CACHE_DIR / "fingerprints.json").write_text(json.dumps({"rules_version": version, "files": {i: e["fp"] for i, e in sorted(entries.items())}}, separators=(",", ":")))
 
     merged: dict[str, dict] = {}
@@ -235,8 +192,7 @@ def rule_stats(con, ccns=None, file_ccns=None):
             for c in COUNTERS:
                 m[c] += st[c]
             for kind, pick in (("random", min), ("low", min), ("high", max)):
-                k, smp = st[f"k_{kind}"], st[f"s_{kind}"]
-                cur = m[f"k_{kind}"]
+                k, smp, cur = st[f"k_{kind}"], st[f"s_{kind}"], m[f"k_{kind}"]
                 if k is not None and (cur is None or (k < cur if pick is min else k > cur)):
                     m[f"k_{kind}"], m[f"s_{kind}"] = k, smp
     cols = ["ccn", *COUNTERS, "s_random", "s_low", "s_high"]
@@ -277,10 +233,6 @@ def check_rules(rows, cols, hospitals, have_files, ccns=None, all_ccns=()):
 
 
 def check_anchors(packs: Packs, state_of: dict[str, str] | None = None):
-    """Per anchor code, setting and kind of bill (roll-up records only): hospitals whose typical price is far from
-    the median of the hospitals in the same state (prices differ by region: California's run well above Ohio's, so one
-    national median flags a whole state). A state with fewer than MIN_PEERS hospitals for a code falls back to all of them.
-    A hospital is flagged when it is an outlier on at least two anchors."""
     state_of = state_of or {}
     hits, spread = collections.defaultdict(list), collections.defaultdict(list)
     for code_type, code in ANCHORS:
@@ -293,7 +245,7 @@ def check_anchors(packs: Packs, state_of: dict[str, str] | None = None):
                 groups[(r["setting"], r.get("billing", "any"))].append((r["ccn"], t))
         for (setting, billing), everyone in groups.items():
             if len(everyone) < MIN_PEERS or (code_type != "MS-DRG" and setting == "inpatient"):
-                continue  # an outpatient code's "inpatient" row is a different, small population
+                continue
             by_state = collections.defaultdict(list)
             for ccn, t in everyone:
                 by_state[state_of.get(ccn)].append((ccn, t))
@@ -306,7 +258,6 @@ def check_anchors(packs: Packs, state_of: dict[str, str] | None = None):
                                           f"{code_type} {code} {setting}: ${t:,.0f} vs {where}median ${med:,.0f} ({t / med:.1f}x)"))
     flagged = []
     for ccn, v in sorted(hits.items()):
-        # Two different anchor codes, or one that is off by 20x: a single code at 5x is just a pricey hospital.
         if len({c for c, _, _ in v}) >= 2 or max(x for _, x, _ in v) >= 20:
             worst = sorted(v, key=lambda x: -x[1])[:3]
             flagged.append(("ANCHOR_OUTLIER", ccn, f"{len({c for c, _, _ in v})} anchor codes: " + "; ".join(m for _, _, m in worst)))
@@ -315,15 +266,12 @@ def check_anchors(packs: Packs, state_of: dict[str, str] | None = None):
 
 
 def check_golden(packs: Packs, hospitals):
-    """Assert tests/golden/cases.yaml on the built output. Each case: a record (ccn, code, setting, billing) or a
-    hospital field, with `expect` entries: eq, approx [value, tolerance], lt, gt, absent, present, max_over_gross."""
     cases = yaml.safe_load(GOLDEN.read_text()) if GOLDEN.exists() else []
     flags = []
     for case in cases:
         failures = []
         if "hospital_field" in case:
-            got = (hospitals.get(case["ccn"]) or {}).get(case["hospital_field"])
-            recs = [{case["hospital_field"]: got}]
+            recs = [{case["hospital_field"]: (hospitals.get(case["ccn"]) or {}).get(case["hospital_field"])}]
         else:
             recs = [r for r in packs.code_records(case["code_type"], case["code"])
                     if r["ccn"] == case["ccn"] and r["setting"] == case.get("setting", r["setting"])
@@ -333,12 +281,7 @@ def check_golden(packs: Packs, hospitals):
         for field, rule in (case.get("expect") or {}).items():
             for r in recs:
                 v = r.get(field)
-                if isinstance(rule, dict):
-                    (op, arg), = rule.items()
-                elif rule in ("absent", "present"):
-                    op, arg = rule, None
-                else:
-                    op, arg = "eq", rule
+                op, arg = next(iter(rule.items())) if isinstance(rule, dict) else (rule, None) if rule in ("absent", "present") else ("eq", rule)
                 ok = {"eq": lambda: v == arg, "lt": lambda: v is not None and v < arg, "gt": lambda: v is not None and v > arg,
                       "absent": lambda: v is None, "present": lambda: v is not None,
                       "approx": lambda: v is not None and abs(v - arg[0]) <= arg[1],
@@ -354,14 +297,7 @@ NUM_FIELDS = ("gross", "cash", "min", "max", "negotiated_dollar", "negotiated_pe
 
 
 def _numbers(raw) -> list[float]:
-    """Every number in a raw sample: a CSV row's cells, or a JSON item (a string)."""
     out = []
-
-    def add(v):
-        try:
-            out.append(float(str(v).replace("$", "").replace(",", "").strip()))
-        except ValueError:
-            pass
 
     def walk(x):
         if isinstance(x, dict):
@@ -371,15 +307,16 @@ def _numbers(raw) -> list[float]:
             for v in x:
                 walk(v)
         elif x is not None:
-            add(x)
+            try:
+                out.append(float(str(x).replace("$", "").replace(",", "").strip()))
+            except ValueError:
+                pass
 
     walk(json.loads(raw) if isinstance(raw, str) else raw)
     return out
 
 
 def check_parse(file_ccn: dict[str, str], ccns=None):
-    """Mechanical raw-versus-parsed check on the samples `ingest` saved: every parsed number must be one of the
-    raw numbers of the item or row it came from. A mismatch means a column was mapped to the wrong field."""
     flags, files, rows_checked = [], 0, 0
     for qa_file in sorted(paths.STAGED.glob("*/qa/*.json")):
         ccn = file_ccn.get(qa_file.stem)
@@ -390,7 +327,7 @@ def check_parse(file_ccn: dict[str, str], ccns=None):
         bad = []
         for smp in doc["samples"]:
             if smp.get("truncated") or (smp.get("nums") is None and isinstance(smp["raw"], dict) and len(smp["raw"]) >= 600):
-                continue   # an older sample cut off at 600 cells: the number may be in a cell that was not kept
+                continue
             nums = smp["nums"] if smp.get("nums") is not None else _numbers(smp["raw"])
             for row in smp["parsed"]:
                 rows_checked += 1
@@ -403,42 +340,31 @@ def check_parse(file_ccn: dict[str, str], ccns=None):
     return flags, files, rows_checked
 
 
-def check_stale(file_ccns: dict[str, set[str]], ccns=None):
-    """Files whose latest download failed and whose rows are the previous ingest's (restored from a backup, or
-    parsed by an older parser): the price shown may be out of date, so it is a flag, not silence."""
-    flags = []
-    for meta_file in sorted(paths.STAGED.glob("*/charges/*.meta.json")):
-        m = json.loads(meta_file.read_text())
-        if not m.get("restored_from_backup"):
-            continue
-        for ccn in file_ccns.get(m["file_id"], set()):
-            if not ccns or ccn in ccns:
-                flags.append(("STALE_DATA", ccn, f"file {m['file_id']}: latest download failed ({m.get('last_error', '')[:60]}); "
-                                                 f"rows are from the earlier ingest ({m.get('last_updated_on')}), stale since {m.get('stale_since', 'unknown')}"))
-    return flags
+def _load_charge_metas() -> list[dict]:
+    return [json.loads(p.read_text()) for p in sorted(paths.STAGED.glob("*/charges/*.meta.json"))]
 
 
-def check_fallback(file_ccns: dict[str, set[str]], ccns=None):
-    """Hospitals whose preferred file (the JSON) could not be read, so its other format (the CSV) was used."""
-    flags = []
-    for meta_file in sorted(paths.STAGED.glob("*/charges/*.meta.json")):
-        m = json.loads(meta_file.read_text())
-        if m.get("fallback_used"):
-            for ccn in file_ccns.get(m["file_id"], set()):
-                if not ccns or ccn in ccns:
-                    flags.append(("FALLBACK_USED", ccn, f"file {m['file_id']}: preferred file failed ({m.get('primary_error', '')[:90]}); read its {m.get('format')} copy instead"))
-    return flags
+def check_stale(file_ccns: dict[str, set[str]], ccns=None, metas: list[dict] | None = None):
+    return [
+        ("STALE_DATA", ccn, f"file {m['file_id']}: latest download failed ({m.get('last_error', '')[:60]}); "
+                            f"rows are from the earlier ingest ({m.get('last_updated_on')}), stale since {m.get('stale_since', 'unknown')}")
+        for m in (metas if metas is not None else _load_charge_metas()) if m.get("restored_from_backup")
+        for ccn in file_ccns.get(m["file_id"], set()) if not ccns or ccn in ccns
+    ]
 
 
-def check_cms_validator(file_ccns: dict[str, set[str]], ccns=None):
-    """Hospitals whose raw price file was checked with CMS's @cmsgov/hpt-validator-cli during ingest."""
-    flags = []
-    summary = {"checked": 0, "valid": 0, "invalid": 0, "with_alerts": 0}
-    seen_fids: set[str] = set()
-    for meta_file in sorted(paths.STAGED.glob("*/charges/*.meta.json")):
-        m = json.loads(meta_file.read_text())
-        fid = m.get("file_id")
-        cv = m.get("cms_validator")
+def check_fallback(file_ccns: dict[str, set[str]], ccns=None, metas: list[dict] | None = None):
+    return [
+        ("FALLBACK_USED", ccn, f"file {m['file_id']}: preferred file failed ({m.get('primary_error', '')[:90]}); read its {m.get('format')} copy instead")
+        for m in (metas if metas is not None else _load_charge_metas()) if m.get("fallback_used")
+        for ccn in file_ccns.get(m["file_id"], set()) if not ccns or ccn in ccns
+    ]
+
+
+def check_cms_validator(file_ccns: dict[str, set[str]], ccns=None, metas: list[dict] | None = None):
+    flags, summary, seen_fids = [], {"checked": 0, "valid": 0, "invalid": 0, "with_alerts": 0}, set()
+    for m in metas if metas is not None else _load_charge_metas():
+        fid, cv = m.get("file_id"), m.get("cms_validator")
         if not fid or fid in seen_fids or not isinstance(cv, dict) or cv.get("error"):
             continue
         matched = file_ccns.get(fid, set())
@@ -491,22 +417,27 @@ def load_known() -> dict[tuple[str, str], dict]:
     return {(e["check"], str(e["ccn"])): e for e in yaml.safe_load(KNOWN.read_text()) or []}
 
 
-def record_new(new, names):
-    """Append the NEW flags to config/qa_known.yaml (after a person has read them)."""
-    entries = yaml.safe_load(KNOWN.read_text()) or []
-    entries += [{"check": c, "ccn": str(k), "dq": CHECKS[c][1], "note": names.get(k.split(":")[0], "")} for c, k, _ in sorted(new) if c != "GOLDEN_FAIL"]
+def _write_known(entries: list[dict]) -> None:
     KNOWN.write_text("# Flags `pipeline qa` has seen and a person has reviewed (check + hospital). Each cites the DQ entry in\n"
                      "# docs/data-quality.md it belongs to; remove an entry once the underlying problem is fixed.\n"
                      + yaml.safe_dump(entries, sort_keys=False, width=120))
+
+
+def _known_entries(flags, names) -> list[dict]:
+    return [{"check": c, "ccn": str(k), "dq": CHECKS[c][1], "note": names.get(k.split(":")[0], "")}
+            for c, k, _ in sorted(flags) if c != "GOLDEN_FAIL"]
+
+
+def record_new(new, names):
+    """Append the NEW flags to config/qa_known.yaml (after a person has read them)."""
+    entries = (yaml.safe_load(KNOWN.read_text()) or []) + _known_entries(new, names)
+    _write_known(entries)
     print(f"recorded {len(new)} more known flags")
 
 
 def seed_known(flags, names):
-    entries = [{"check": c, "ccn": str(k), "dq": CHECKS[c][1], "note": names.get(k.split(":")[0], "")} for c, k, _ in sorted(flags)
-               if c != "GOLDEN_FAIL"]
-    KNOWN.write_text("# Flags `pipeline qa` has seen and a person has reviewed (check + hospital). Each cites the DQ entry in\n"
-                     "# docs/data-quality.md it belongs to; remove an entry once the underlying problem is fixed.\n"
-                     + yaml.safe_dump(entries, sort_keys=False, width=120))
+    entries = _known_entries(flags, names)
+    _write_known(entries)
     print(f"recorded {len(entries)} known flags in {KNOWN}")
 
 
@@ -578,18 +509,12 @@ def write_public_qa(flags, table, hospitals, names, have_files, manifest, n_gold
         "sentinel": sum(t.get("n_sentinel", 0) for t in table),
     }
     total_rows = sum(t.get("n_rows", 0) for t in table)
-    # Per-state coverage: [total_hospitals, with_parsed_prices, missing_or_blocked]
     by_state: dict[str, list[int]] = {}
     for ccn, h in hospitals.items():
-        st = h.get("state")
-        if not st:
-            continue
-        s = by_state.setdefault(st, [0, 0, 0])
-        s[0] += 1
-        if ccn in parsed_ccns:
-            s[1] += 1
-        else:
-            s[2] += 1
+        if st := h.get("state"):
+            s = by_state.setdefault(st, [0, 0, 0])
+            s[0] += 1
+            s[1 if ccn in parsed_ccns else 2] += 1
     hosp_flags: dict[str, list[str]] = {}
     for c, k, _ in sorted(flags):
         if c in PUBLIC_HOSPITAL_FLAGS:
@@ -715,9 +640,10 @@ def run(seed: bool = False, quiet_samples: bool = False, record: bool = False, c
     flags, table = check_rules(rows, cols, hospitals, have_files, ccns, all_ccns=names)
     f, n_parse_files, n_parse_rows = check_parse(file_ccn, ccns)
     flags += f
-    flags += check_stale(file_ccns, ccns)
-    flags += check_fallback(file_ccns, ccns)
-    cms_val_flags, cms_val_summary = check_cms_validator(file_ccns, ccns)
+    charge_metas = _load_charge_metas()
+    flags += check_stale(file_ccns, ccns, charge_metas)
+    flags += check_fallback(file_ccns, ccns, charge_metas)
+    cms_val_flags, cms_val_summary = check_cms_validator(file_ccns, ccns, charge_metas)
     flags += cms_val_flags
     flags += [(r["kind"], r["ccn"], r["reason"]) for r in manual.needed() if not ccns or r["ccn"] in ccns]
     anchor_hits, n_golden, diff_note = {}, 0, "skipped (no build in this run)"
@@ -755,7 +681,8 @@ def run(seed: bool = False, quiet_samples: bool = False, record: bool = False, c
               f"Golden: {n_golden} cases. Raw-vs-parsed: {n_parse_rows:,} parsed rows from {n_parse_files} files. Diff: {diff_note}.", "",
               "## By check", ""]
     report += [f"- {c} ({CHECKS[c][0]}): {n}" for c, n in by_check.most_common()]
-    for title, items in (("NEW", new), ("Known", [x for x in flags if x not in new])):
+    new_set = set(new)
+    for title, items in (("NEW", new), ("Known", [x for x in flags if x not in new_set])):
         report += ["", f"## {title}", ""]
         report += [f"- {c} {k} {names.get(k.split(':')[0], '')}: {msg}" for c, k, msg in sorted(items)]
     (QA / f"report{tag}.md").write_text("\n".join(report) + "\n")
