@@ -168,7 +168,6 @@ class DataQualityRulesTest(unittest.TestCase):
         )
         defaults.update(row)
         con = duckdb.connect()
-        cols = list(defaults.keys())
         vals = list(defaults.values())
         con.execute(
             "create table t (code_type varchar, code varchar, gross double, cash double, max double, "
