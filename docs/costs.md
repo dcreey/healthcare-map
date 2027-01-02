@@ -1,24 +1,22 @@
-# What it costs to finish and run: all 50 states, one year
+# What it costs to run at scale and finish coverage: all 50 states, one year
 
-An estimate, made December 2026, for running the full site: every state, prices refreshed once a month, with modest traffic, served through Cloudflare's free plan in front of the Cloud Run service ([cdn.md](cdn.md)). The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
+An estimate, updated January 2027 (after the 2026-12-30 50-state launch: 3,529 of 4,514 hospitals live), for running the full site at scale with monthly price refreshes and filling in the remaining 985 missing or blocked hospitals, served through Cloudflare in front of Cloud Run ([cdn.md](cdn.md)). The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
 
-It covers running costs, plus the one-time cost of finishing the build with AI coding help. **It does not include anyone's time.**
+It covers running costs at scale, plus the one-time AI coding help to track down the remaining missing hospitals. **It does not include anyone's time.**
 
 ## Result
 
 | Item | Per month | One year |
 | --- | --- | --- |
-| Monthly price update (cloud machine for about 2 days) | $7 | $84 |
-| Storage (site files, working data, backups) | $3 | $36 |
-| Refilling the CDN after each update | $8 | $96 |
-| Serving visitors through the CDN (Cloudflare free plan) | $0 | $0 |
-| **Running total** | **$18** | **$216** |
-| First full national run (once) | | $20 |
-| AI matching everyday words to billing codes (once) | | $20 |
-| AI coding help while building the rest: Claude Pro plan for 2 months (once) | | $40 |
-| Subtotal | | $296 |
-| Margin for error (25%) | | $74 |
-| **Estimated total** | | **$370** |
+| Monthly price update across all 50 states (cloud machine for about 2 days) | $7 | $84 |
+| Storing the site, price packs, and working data | $3 | $36 |
+| Refilling the CDN after each monthly update | $8 | $96 |
+| Serving high traffic at scale (CDN and Cloud Run headroom beyond free tiers) | $5 | $60 |
+| **Running total** | **$23** | **$276** |
+| Filling in the remaining 985 missing or blocked hospitals (Claude Pro plan, 2 months) | | $40 |
+| Subtotal | | $316 |
+| Margin for error (25%) | | $79 |
+| **Estimated total** | | **$395** |
 | **Funding goal, one year (rounded up)** | | **$400** |
 
 ## While in beta (until funded)
@@ -37,11 +35,10 @@ Measured from git history and the Claude Code session logs for this repo:
 | Actual cost | covered by a Claude Pro plan ($20 a month) | the Pro plan for 2 months, $40 |
 
 **What's left to build:**
-- All 50 states, and reviewing each state's quality flags.
-- Wait-time and quality signals: finding public sources, adding them to the pipeline, and showing them next to prices.
-- Searching in everyday words, in English and Spanish.
-- Testing with 10–15 people.
-- The public CDN setup, and getting ready for launch.
+- Filling in the remaining 985 missing or blocked hospitals (independent rural hospitals, non-standard CSVs, and outreach for bot-blocked health systems).
+- Wait-time and additional quality signals: finding public sources, adding them to the pipeline, and showing them next to prices.
+- Testing with real patients in English and Spanish.
+- Moving quarterly local updates to automated monthly cloud refreshes.
 
 That's roughly twice the work done so far, at about the same pace (about 5 hours a working day).
 
@@ -70,15 +67,11 @@ The bucket operations from `push` add only pennies.
 
 **Refilling the CDN: $8.** Most price packs change every month and are published under new names, so Cloudflare fetches the new files from Cloud Run. Google bills that at internet egress rates, about $0.12/GB; Cloud Run's own charges for these requests fall inside its free allowance. The estimate assumes 30–100 GB a month (each file about once, more where Cloudflare drops rarely used files and fetches them again), about $8 in the middle. It could be close to $0: Google's free tier may cover the first 100 GB a month, and traffic to Cloudflare may get Google's lower CDN Interconnect rate (about $0.04/GB). Neither is confirmed for Cloud Run.
 
-**Serving visitors: $0.** "Modest traffic" here means 50,000 visits a month. One visit loads about 10 MB of map tiles and pieces of price files, so 500 GB a month in total. Cloudflare's free plan doesn't charge for traffic, wherever visitors are.
-- More visitors barely change the cost: the refill depends on how much data changes each month, not on how many people visit.
-- The page and small index files are re-checked with Cloud Run every 60 seconds. With Cloudflare's Smart Tiered Caching (free) that is under 0.5 million requests a month at any traffic, inside Cloud Run's free allowance. Without it, millions of visits a month could cost about $40–60 a month.
+**Serving high traffic at scale: $5/month headroom.** Modest traffic (about 50,000 visits a month, ~500 GB) is free on Cloudflare's free plan with Smart Tiered Caching keeping Cloud Run under 0.5M requests/month. The $5/month allowance covers Cloud Run / egress overage if the site spikes sharply after press or social sharing.
 
-**First full national run: $20.** The first run downloads and parses every hospital in all 50 states from scratch. Assumed to take about 5 days on the same machine. Later runs re-read only files that changed.
+**Filling in the remaining 985 missing or blocked hospitals: $40 (once).** Two months of Claude Pro to add parser support for non-standard hospital files, locate missing independent rural hospitals, and maintain per-system overrides.
 
-**Matching everyday words to billing codes: $20, once.** The planned search turns phrases like "having a baby" into billing codes. That matching is worked out ahead of time, during a build, not on every search: about 2,000 common phrases at a few thousand tokens each with a capable Claude model, then kept. New phrases are added in later monthly runs for pennies.
-
-**Margin for error: $74.** 25% on the subtotal. It covers the estimate being off (everything is scaled up from 5 states, and nobody has timed a full national run yet), as well as re-runs after a failed quality check, busy months and price changes.
+**Margin for error: $79.** 25% on the subtotal for re-runs after failed quality checks, busy months, and price changes.
 
 ## Not included
 
